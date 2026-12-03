@@ -1,4 +1,167 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Posts on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/posts/</link><description>Recent content in Posts on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Tue, 01 Dec 2026 10:24:24 +0900</lastBuildDate><atom:link href="https://klifehack.com/posts/index.xml" rel="self" type="application/rss+xml"/><item><title>Docker Compose v2におけるpg_isreadyとhealthcheckを用いたDB起動制御</title><link>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</link><pubDate>Tue, 01 Dec 2026 10:24:24 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</guid><description>&lt;p&gt;マルチコンテナ構成をDocker Composeで運用する際、単純な依存関係の定義だけではデータベースのコールドスタート時にアプリケーション側で&lt;code&gt;ECONNREFUSED&lt;/code&gt;や接続タイムアウトが頻発する問題に直面します。コンテナエンジンがプロセスを起動してステートが&lt;code&gt;running&lt;/code&gt;に遷移した時点と、内部のPostgreSQLなどのデータベースエンジンがTCPソケットをオープンして接続を受理できる準備が整った時点には明確なタイムラグが存在します。本稿では、プロセスの起動順序制御とサービスレベルの利用可能状態の検出を分離し、起動時のソケット接続拒否を排除するための設定設計について解説します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Posts on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/posts/</link><description>Recent content in Posts on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Thu, 03 Dec 2026 11:42:17 +0900</lastBuildDate><atom:link href="https://klifehack.com/posts/index.xml" rel="self" type="application/rss+xml"/><item><title>自律型AIエージェントを組み込むDevOpsパイプラインの制御設計とGit Worktreeによる開発コンテキスト分離</title><link>https://klifehack.com/p/agentic-devops-git-worktree-architecture/</link><pubDate>Thu, 03 Dec 2026 11:42:17 +0900</pubDate><guid>https://klifehack.com/p/agentic-devops-git-worktree-architecture/</guid><description>&lt;h2 id="1-traditional-devopsからagentic-devopsへの移行と制御アーキテクチャ"&gt;1. Traditional DevOpsからAgentic DevOpsへの移行と制御アーキテクチャ
+&lt;/h2&gt;&lt;p&gt;Agentic DevOpsは、既存のCI/CDパイプラインやKubernetes基盤を置き換えるものではなく、その上位にAI Agent Control Planeを構築するアーキテクチャです。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------------------------+
+| AI Agent Control Plane |
+| [Agent Identity] [Agent-Aware CI/CD] [Quality Gates] [Observability] [Governance]|
++-----------------------------------------------------------------------------------+
+| Enterprise Foundation Tier |
+| [CI/CD Pipelines] [GitOps Engine] [IaC / SRE] [Kubernetes] |
++-----------------------------------------------------------------------------------+
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;自律型エージェントを組み込むにあたり、従来のDevOpsモデルから以下の構成要素が変化します。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;従来のDevOps&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Agentic DevOps&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;開発主体&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;人間エンジニア&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;人間エンジニアと協調するAIエージェント&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;タスク分解&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;人間が手動で設計・アサイン&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;AIエージェントが要求仕様を解析しタスクに自律分解&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;CI/CDループ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;決定論的な事前定義パイプライン&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プルリクエスト作成前にエージェントがテスト＆修正の内部ループを実行&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;セキュリティ/アイデンティティ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的なユーザー権限 / サービスアカウント&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;エージェント単位の暗号的アイデンティティ、最小権限RBAC、短命トークン&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;オブザーバビリティ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;APM、システムログ、分散トレース&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プロンプト履歴、ツール呼び出しトレース、タスク系統（Lineage）の可視化&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;品質ゲート&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的解析、単体/結合テスト passing&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;テスク達成度の意味的検証、非関連ファイルの非変更検証、無限リトライ制御&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr&gt;
+&lt;h2 id="2-git-worktreeを用いたマルチエージェント並列開発の分離設計"&gt;2. Git Worktreeを用いたマルチエージェント並列開発の分離設計
+&lt;/h2&gt;&lt;p&gt;AIエージェントが複数の機能開発を並行して実行する場合、単一の作業ディレクトリで作業を行うと、ファイル変更のオーバーラップやGitインデックスのロック、テスト実行時の競合状態（Race Condition）が発生します。&lt;/p&gt;
+&lt;p&gt;Git Worktreeを使用することで、単一の&lt;code&gt;.git&lt;/code&gt;オブジェクトデータベースを共有しながら、独立した作業ディレクトリとブランチを各エージェントに割り当てることが可能になります。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt; +----------------------------------+
+ | Central `.git` Repository Store |
+ +----------------------------------+
+ / | \
+ / | \
+ +-----------------------+ +-------------------+ +-----------------------+
+ | Worktree: Auth | | Worktree: Cache | | Worktree: Helm |
+ | Path: ../w-auth | | Path: ../w-cache | | Path: ../w-helm |
+ | Branch: feature/auth | | Branch: feature/c | | Branch: feature/helm |
+ +-----------------------+ +-------------------+ +-----------------------+
+ | | |
+ [Agent Session 1] [Agent Session 2] [Agent Session 3]
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="21-ワークツリー自動生成スクリプトの実装"&gt;2.1 ワークツリー自動生成スクリプトの実装
+&lt;/h3&gt;&lt;p&gt;以下は、マルチエージェントタスク用に分離されたワークツリー環境を安全にプロビジョニングするシェルスクリプトの実装例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/usr/bin/env bash
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -euo pipefail
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;REPO_ROOT&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;git rev-parse --show-toplevel&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;WORKTREE_BASE_DIR&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;REPO_ROOT&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;/../agent-worktrees&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;WORKTREE_BASE_DIR&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;create_agent_worktree&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; local branch_name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; local target_path&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;WORKTREE_BASE_DIR&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;/&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;branch_name////_&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -d &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;target_path&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;[WARN] Target directory already exists: &lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;target_path&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;[INFO] Creating worktree for branch &amp;#39;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;branch_name&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39; at &amp;#39;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;target_path&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;...&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; git worktree add -b &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;branch_name&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;target_path&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; main
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 複数エージェント用作業領域のプロビジョニング&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;create_agent_worktree &lt;span style="color:#e6db74"&gt;&amp;#34;feature/payment-auth-api&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;create_agent_worktree &lt;span style="color:#e6db74"&gt;&amp;#34;feature/redis-cache-layer&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;create_agent_worktree &lt;span style="color:#e6db74"&gt;&amp;#34;feature/helm-chart-refactor&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;[INFO] Active worktrees list:&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git worktree list
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;各エージェントは指定された絶対パス配下でのみファイル操作を行い、作業完了後にプルリクエストを発行します。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="3-troubleshooting"&gt;3. Troubleshooting
+&lt;/h2&gt;&lt;p&gt;Agentic DevOps環境においてGit Worktreeおよび並行エージェント運用時に発生する代表的な摩擦点（Friction Points）と対応手順です。&lt;/p&gt;
+&lt;h3 id="障害ケース1-エージェント異常終了に伴う-git-worktree-ロックと未クリーンアップ状態"&gt;障害ケース1: エージェント異常終了に伴う &lt;code&gt;git worktree&lt;/code&gt; ロックと未クリーンアップ状態
+&lt;/h3&gt;&lt;p&gt;⚠️ &lt;b&gt;現象:&lt;/b&gt; エージェントのプロセスがタイムアウトやパニックで異常終了した場合、&lt;code&gt;.git/worktrees/&lt;/code&gt; 内にメタデータが残り、同じブランチ名やパスで再作成を試みると &lt;code&gt;fatal: already exists&lt;/code&gt; エラーが発生する。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;解決ワークフロー:&lt;/b&gt;&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;残存する不整合なワークツリーメタデータを検出して削除します。&lt;/li&gt;
+&lt;li&gt;トラッキングされていない不要なパスを明示的にパージします。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 不整合のあるワークツリー情報をパージ&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git worktree prune --verbose
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 手動で特定のワークツリーを安全に削除する場合&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git worktree remove --force ../agent-worktrees/feature_payment-auth-api
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ブランチの強制整理（必要な場合）&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git branch -D feature/payment-auth-api
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="障害ケース2-並列ワークツリー間での依存関係ビルドファイル膨張によるストレージ枯渇"&gt;障害ケース2: 並列ワークツリー間での依存関係ビルドファイル膨張によるストレージ枯渇
+&lt;/h3&gt;&lt;p&gt;⚠️ &lt;b&gt;現象:&lt;/b&gt; 各ワークツリー内で &lt;code&gt;npm install&lt;/code&gt; や &lt;code&gt;pip install&lt;/code&gt; が個別に実行され、&lt;code&gt;node_modules&lt;/code&gt; やビルドキャッシュが重複作成されてディスク容量を急激に圧迫する。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;解決ワークフロー:&lt;/b&gt;
+共有キャッシュディレクトリを参照するようにシンボリックリンクまたは環境変数を制御するか、作業完了時に自動的にガベージコレクションを実行します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/usr/bin/env bash
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -euo pipefail
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 削除済みワークツリーに紐づく不要なビルドキャッシュのクリーンアップスクリプト&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;[INFO] Running periodic workspace sanitation...&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git worktree list | awk &lt;span style="color:#e6db74"&gt;&amp;#39;NR&amp;amp;gt;1 {print $1}&amp;#39;&lt;/span&gt; | &lt;span style="color:#66d9ef"&gt;while&lt;/span&gt; read -r wt_path; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; ! -d &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;wt_path&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;[WARN] Stale worktree directory detected in git index, pruning...&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; git worktree prune
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# パージ後のディスク使用量確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;df -h .
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-運用検証ログ-verification-log-protocol"&gt;4. 運用検証ログ (Verification Log Protocol)
+&lt;/h2&gt;&lt;p&gt;以下は、マルチエージェント環境においてGit Worktreeの分離状態および実行状態を検証したターミナル出力のログ例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ git worktree list
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/home/deploy/workspace/payment-service a8f3b21 [main]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/home/deploy/workspace/agent-worktrees/feature_payment-auth-api c1d9e43 [feature/payment-auth-api]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/home/deploy/workspace/agent-worktrees/feature_redis-cache-layer f4e8a12 [feature/redis-cache-layer]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/home/deploy/workspace/agent-worktrees/feature_helm-chart-refactor b9a2c56 [feature/helm-chart-refactor]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ cd /home/deploy/workspace/agent-worktrees/feature_payment-auth-api
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ git status
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;On branch feature/payment-auth-api
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nothing to commit, working tree clean
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep 8080
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 128 127.0.0.1:8080 0.0.0.0:* users:((&amp;#34;node&amp;#34;,pid=41209,fd=19))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I http://127.0.0.1:8080/healthz
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Thu, 03 Dec 2026 09:14:22 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 15
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="5-lessons-learned"&gt;5. Lessons Learned
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;エージェントのコンテキスト分離:&lt;/b&gt; 複数エージェントを同一リポジトリで動作させる際、単一作業ディレクトリの共有は絶対に行わず、Git Worktree等を用いた物理ディレクトリ分離を徹底する必要があります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;権限とガバナンスの分離:&lt;/b&gt; CI/CDパイプラインにおいてエージェントのPR作成は自動化しつつも、本番環境や重要モジュールへの変更にはポリシーベースの承認ゲート（Policy Gate）を設ける設計が不可欠です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ライフサイクル管理の自動化:&lt;/b&gt; ワークツリーの作成からタスク完了後のクリーンアップ（&lt;code&gt;git worktree prune&lt;/code&gt;）までのライフサイクルをスクリプト化し、リソースの肥大化を防ぐことが安定運用の鍵となります。&lt;/li&gt;
+&lt;/ol&gt;</description></item><item><title>Docker Compose v2におけるpg_isreadyとhealthcheckを用いたDB起動制御</title><link>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</link><pubDate>Tue, 01 Dec 2026 10:24:24 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</guid><description>&lt;p&gt;マルチコンテナ構成をDocker Composeで運用する際、単純な依存関係の定義だけではデータベースのコールドスタート時にアプリケーション側で&lt;code&gt;ECONNREFUSED&lt;/code&gt;や接続タイムアウトが頻発する問題に直面します。コンテナエンジンがプロセスを起動してステートが&lt;code&gt;running&lt;/code&gt;に遷移した時点と、内部のPostgreSQLなどのデータベースエンジンがTCPソケットをオープンして接続を受理できる準備が整った時点には明確なタイムラグが存在します。本稿では、プロセスの起動順序制御とサービスレベルの利用可能状態の検出を分離し、起動時のソケット接続拒否を排除するための設定設計について解説します。&lt;/p&gt;
 &lt;h2 id="depends_onの簡易構文における限界"&gt;&lt;code&gt;depends_on&lt;/code&gt;の簡易構文における限界
 &lt;/h2&gt;&lt;p&gt;従来から使われてきた配列形式の&lt;code&gt;depends_on&lt;/code&gt;宣言は、コンテナプロセスの生成順序のみを制御します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# プロセスの起動順序のみを制御する形式（サービス準備完了は保証しない）&lt;/span&gt;
