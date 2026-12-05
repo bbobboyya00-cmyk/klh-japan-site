@@ -1,4 +1,176 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/</link><description>Recent content on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Thu, 03 Dec 2026 11:42:19 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/index.xml" rel="self" type="application/rss+xml"/><item><title>Control Design of DevOps Pipelines Integrating Autonomous AI Agents and Development Context Isolation Using Git Worktree</title><link>https://klifehack.com/en/p/agentic-devops-git-worktree-architecture/</link><pubDate>Thu, 03 Dec 2026 11:42:19 +0900</pubDate><guid>https://klifehack.com/en/p/agentic-devops-git-worktree-architecture/</guid><description>&lt;h2 id="1-transition-from-traditional-devops-to-agentic-devops-and-control-architecture"&gt;1. Transition from Traditional DevOps to Agentic DevOps and Control Architecture
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/</link><description>Recent content on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 05 Dec 2026 10:06:36 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/index.xml" rel="self" type="application/rss+xml"/><item><title>Implementation Architecture of GitOps Sync Control Using Argo CD and Helm in Amazon EKS Environments</title><link>https://klifehack.com/en/p/eks-argo-cd-helm-gitops-reconciliation/</link><pubDate>Sat, 05 Dec 2026 10:06:36 +0900</pubDate><guid>https://klifehack.com/en/p/eks-argo-cd-helm-gitops-reconciliation/</guid><description>&lt;p&gt;As the scale of Kubernetes cluster operations expands alongside microservices adoption, manual &lt;code&gt;kubectl apply&lt;/code&gt; and direct deployments from CI pipelines lead to configuration drift and loss of traceability. To prevent discrepancies between the live operational state of the cluster (Live State) and the configuration definitions (Desired State) and to eliminate misconfigurations resulting from human intervention, adopting a GitOps pipeline that declaratively synchronizes the cluster using a Git repository as the Single Source of Truth is essential. Particularly in environments combining manifest standardization via Helm charts with continuous diff detection via Argo CD, container image tag management and sync lifecycle design directly impact delivery reliability.&lt;/p&gt;
+&lt;h2 id="separation-architecture-of-the-deployment-lifecycle"&gt;Separation Architecture of the Deployment Lifecycle
+&lt;/h2&gt;&lt;p&gt;In the GitOps approach, the application repository managing business logic is strictly separated from the GitOps configuration repository managing the deployment configurations of Kubernetes resources. By preventing the CI process from holding permissions to communicate directly with the EKS cluster, the risk of direct cluster modifications is eliminated.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Developer]
+ │ (1) Feature Branch PR Merge
+ ▼
+[Application Repo (main)]
+ │ (2) CI Pipeline Triggered
+ ▼
+[Amazon ECR] ──&amp;amp;gt; Container Image Push (Tag: Git Commit SHA)
+ │
+ │ (3) CI commits new tag to values.yaml
+ ▼
+[GitOps Repo (Helm Values)]
+ │
+ │ (4) Polling &amp;amp;amp; Drift Detection (OutOfSync)
+ ▼
+[Argo CD Controller]
+ │ (5) Apply Manifests (Sync Action)
+ ▼
+[Amazon EKS Cluster] ──&amp;amp;gt; RollingUpdate Execution
+&lt;/code&gt;&lt;/pre&gt;&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;Integration into the Mainline&lt;/b&gt;: Application code changes are reviewed via Pull Requests and merged into the &lt;code&gt;main&lt;/code&gt; branch.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Build and Registry Registration&lt;/b&gt;: The CI pipeline (GitHub Actions, GitLab CI, etc.) builds the container image, tags it with the commit SHA, and pushes it to Amazon ECR.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Configuration Value Update in the GitOps Repository&lt;/b&gt;: The CI pipeline checks out the GitOps repository, updates &lt;code&gt;image.tag&lt;/code&gt; within the target service&amp;rsquo;s Helm value definition (&lt;code&gt;values.yaml&lt;/code&gt;) to the generated commit SHA, and commits the change.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Drift Detection&lt;/b&gt;: Argo CD detects changes in the GitOps repository, identifies the diff against the actual resources on the cluster, and transitions to the &lt;code&gt;OutOfSync&lt;/code&gt; status.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Application to Cluster&lt;/b&gt;: Based on manual approval by an operator or a defined sync policy, Argo CD applies the manifests via the Kubernetes API.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="helm-template-design-and-diff-detection-mechanism"&gt;Helm Template Design and Diff Detection Mechanism
+&lt;/h2&gt;&lt;p&gt;In a microservices architecture, the fundamental structure of Deployment, Service, Ingress, etc., is standardized, and only per-service variations are injected as parameters.&lt;/p&gt;
+&lt;h3 id="common-template-definition"&gt;Common Template Definition
+&lt;/h3&gt;&lt;p&gt;The base Helm template (&lt;code&gt;templates/deployment.yaml&lt;/code&gt;) is abstracted as follows:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;apiVersion&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;apps/v1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;kind&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deployment&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Release.Name }}-service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Release.Name }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;replicas&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Values.replicaCount }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;strategy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;type&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;RollingUpdate&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;rollingUpdate&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;maxSurge&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;25&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;%&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;maxUnavailable&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;selector&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;matchLabels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Release.Name }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Release.Name }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;application&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;{{ .Values.image.repository }}:{{ .Values.image.tag }}&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;imagePullPolicy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;IfNotPresent&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;containerPort&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Values.service.targetPort }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;http&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;readinessProbe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;httpGet&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;path&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Values.probes.readiness.path }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;http&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;initialDelaySeconds&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;periodSeconds&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;10&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;livenessProbe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;httpGet&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;path&lt;/span&gt;: {{ &lt;span style="color:#ae81ff"&gt;.Values.probes.liveness.path }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;http&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;initialDelaySeconds&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;15&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;periodSeconds&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;20&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;resources&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; {{- &lt;span style="color:#ae81ff"&gt;toYaml .Values.resources | nindent 12 }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="environment-specific-diff-definition-via-valuesyaml"&gt;Environment-Specific Diff Definition via values.yaml
+&lt;/h3&gt;&lt;p&gt;Specific tags and resource constraints are specified in &lt;code&gt;values.yaml&lt;/code&gt; placed in environment-specific repositories or directories.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;replicaCount&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;image&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repository&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;123456789012.&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;dkr.ecr.ap-northeast-1.amazonaws.com/profile-api&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tag&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;a1b2c3d&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;type&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ClusterIP&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;targetPort&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;8080&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;probes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;readiness&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;path&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/healthz&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;liveness&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;path&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/livez&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;resources&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;limits&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;cpu&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;500m&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;memory&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;512Mi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;requests&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;cpu&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;250m&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;memory&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;256Mi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="failure-characteristics-of-mutable-tag-operations-and-immutable-control"&gt;Failure Characteristics of Mutable Tag Operations and Immutable Control
+&lt;/h2&gt;&lt;p&gt;When mutable tags such as &lt;code&gt;latest&lt;/code&gt; or fixed branch names are used for container image tags, the GitOps synchronization control loop breaks down.&lt;/p&gt;
+&lt;p&gt;Argo CD&amp;rsquo;s drift detection algorithm relies on evaluating the difference between the desired manifest string generated from the Git repository and the resource definition held by the cluster&amp;rsquo;s API Server.&lt;/p&gt;
+&lt;p&gt;$$\Delta = \text{Desired State (Git)} - \text{Live State (EKS)}$$&lt;/p&gt;
+&lt;p&gt;Even if the content of the &lt;code&gt;latest&lt;/code&gt; tag is overwritten with a new binary in the container registry, as long as &lt;code&gt;image.tag&lt;/code&gt; in the GitOps repository remains &lt;code&gt;latest&lt;/code&gt;, no textual diff exists. Argo CD evaluates the cluster state as &lt;code&gt;Synced&lt;/code&gt; and &lt;code&gt;Healthy&lt;/code&gt;, resulting in an issue where outdated container images continue running on the EKS cluster.&lt;/p&gt;
+&lt;p&gt;To eliminate this problem, tagging with a unique Git commit SHA in the CI pipeline and directly updating the value in Git ensures that the state transition is reliably communicated to Argo CD.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Initial State]
+ ECR Tag: profile-api:a1b2c3d
+ Git Definition: image.tag = &amp;#34;a1b2c3d&amp;#34;
+ Sync Status: Synced (Live == Desired)
+
+[New Commit Merge (e4f5a6b)]
+ CI Process: Push profile-api:e4f5a6b to ECR
+ CI Process: Commit update of image.tag to &amp;#34;e4f5a6b&amp;#34; in GitOps repository
+
+[Argo CD Evaluation]
+ Live State: image: profile-api:a1b2c3d
+ Desired State: image: profile-api:e4f5a6b
+ Sync Status: OutOfSync (Diff detected)
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;When synchronization is triggered, the Kubernetes Deployment Controller starts new Pods incrementally and safely drives the rolling update, terminating old Pods only after confirming that Readiness Probes succeed.&lt;/p&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;p&gt;Common configuration discrepancies and resolution procedures in GitOps integration are outlined below.&lt;/p&gt;
+&lt;h3 id="1-repository-authentication-error-and-sync-halt"&gt;1. Repository Authentication Error and Sync Halt
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Symptom&lt;/b&gt;: The Argo CD application status becomes &lt;code&gt;ComparisonError&lt;/code&gt;, and logs such as &lt;code&gt;Failed to load target state: rpc error: code = Unknown desc = repository not found&lt;/code&gt; are output.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cause&lt;/b&gt;: The Argo CD Repo Server running inside the EKS cluster cannot connect to the Git host due to an expired access token or SSH Deploy Key for the private GitOps repository, or due to network constraints (Security Group, NAT Gateway connectivity issues).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Resolution Procedure&lt;/b&gt;: Verify the validity of the credentials stored as Secrets and validate the network path of the Argo CD controller.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n argocd get secrets -l argocd.argoproj.io/secret-type&lt;span style="color:#f92672"&gt;=&lt;/span&gt;repository
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n argocd logs deployment/argocd-repo-server -c argocd-repo-server --tail&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;50&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-imagepullbackoff-due-to-insufficient-ecr-permissions"&gt;2. ImagePullBackOff Due to Insufficient ECR Permissions
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Symptom&lt;/b&gt;: Manifest synchronization succeeds, but newly created Pods halt in &lt;code&gt;ImagePullBackOff&lt;/code&gt; or &lt;code&gt;ErrImagePull&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cause&lt;/b&gt;: The IAM role of the EKS worker nodes or the IRSA (IAM Roles for Service Accounts) lacks read permissions for ECR, such as &lt;code&gt;ecr:GetDownloadUrlForLayer&lt;/code&gt; and &lt;code&gt;ecr:BatchGetImage&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Resolution Procedure&lt;/b&gt;: Re-verify the IAM role of the target node group or the IAM policy associated with the ServiceAccount in the target Namespace.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n production describe pod -l app.kubernetes.io/name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;profile-api
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="verification-logs"&gt;Verification Logs
+&lt;/h2&gt;&lt;p&gt;Verification protocol logs of the synchronization status and rolling update completion using the Argo CD CLI and &lt;code&gt;kubectl&lt;/code&gt;.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ argocd app get profile-api-production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Name: argocd/profile-api-production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: https://kubernetes.default.svc
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Namespace: production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;URL: https://argocd.internal.net/applications/profile-api-production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Repo: https://github.com/internal-corp/gitops-manifests.git
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Target: main
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Path: apps/profile-api/envs/production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Sync Window: Sync Allowed
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Sync Status: Synced to main (e4f5a6b)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Health Status: Healthy
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GROUP KIND NAMESPACE NAME STATUS HEALTH HOOK MESSAGE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;apps Deployment production profile-api-service Synced Healthy deployment.apps/profile-api-service configured
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Service production profile-api-service Synced Healthy service/profile-api-service unchanged
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl -n production rollout status deployment/profile-api-service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Waiting for deployment &amp;#34;profile-api-service&amp;#34; rollout to finish: 1 out of 3 new replicas have been updated...
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Waiting for deployment &amp;#34;profile-api-service&amp;#34; rollout to finish: 2 out of 3 new replicas have been updated...
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Waiting for deployment &amp;#34;profile-api-service&amp;#34; rollout to finish: 1 old replicas are pending termination...
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Waiting for deployment &amp;#34;profile-api-service&amp;#34; rollout to finish: 1 old replicas are pending termination...
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;deployment &amp;#34;profile-api-service&amp;#34; successfully rolled out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl -n production get pods -l app.kubernetes.io/name=profile-api -o wide
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME READY STATUS RESTARTS AGE IP NODE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;profile-api-service-78f9c8d57-b2x91 1/1 Running 0 92s 10.0.12.44 ip-10-0-12-10.ap-northeast-1.compute.internal
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;profile-api-service-78f9c8d57-m4z7q 1/1 Running 0 71s 10.0.13.102 ip-10-0-13-11.ap-northeast-1.compute.internal
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;profile-api-service-78f9c8d57-k8w2c 1/1 Running 0 50s 10.0.11.89 ip-10-0-11-12.ap-northeast-1.compute.internal
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Separation of Configuration Repositories&lt;/b&gt;: By physically separating the application code and Kubernetes configuration definitions into distinct repositories, the principle of least privilege can be enforced for CI permissions and cluster update permissions.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Ensuring Tag Immutability&lt;/b&gt;: Fully standardizing container image tags with Git commit SHAs enables Argo CD diff detection to function correctly and facilitates commit-level rollbacks in the event of an incident.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Combining with Manual Sync&lt;/b&gt;: In production environments, restricting the synchronization trigger after &lt;code&gt;OutOfSync&lt;/code&gt; detection to manual execution or maintenance windows prevents rolling updates from initiating at unintended times.&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Control Design of DevOps Pipelines Integrating Autonomous AI Agents and Development Context Isolation Using Git Worktree</title><link>https://klifehack.com/en/p/agentic-devops-git-worktree-architecture/</link><pubDate>Thu, 03 Dec 2026 11:42:19 +0900</pubDate><guid>https://klifehack.com/en/p/agentic-devops-git-worktree-architecture/</guid><description>&lt;h2 id="1-transition-from-traditional-devops-to-agentic-devops-and-control-architecture"&gt;1. Transition from Traditional DevOps to Agentic DevOps and Control Architecture
 &lt;/h2&gt;&lt;p&gt;Agentic DevOps is an architecture that does not replace existing CI/CD pipelines or Kubernetes infrastructure, but constructs an AI Agent Control Plane on top of them.&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------------------------+
 | AI Agent Control Plane |

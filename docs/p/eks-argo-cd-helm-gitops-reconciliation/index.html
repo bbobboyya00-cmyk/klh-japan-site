@@ -1,0 +1,177 @@
+<!doctype html><html lang=ja dir=ltr><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=description content="Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。"><title>Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造</title><link rel=canonical href=https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/><link rel=preconnect href=https://fonts.googleapis.com><link rel=preconnect href=https://fonts.gstatic.com crossorigin><link rel=preload as=style href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap"><link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&display=swap"><link rel=stylesheet href=/scss/style.min.be862372ca5cef247644d5f42c9fb0dffbaf2dbb3fd3c94697744c196e470022.css><meta property='og:title' content="Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造"><meta property='og:description' content="Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。"><meta property='og:url' content='https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/'><meta property='og:site_name' content='K-Life Hack | システムアーキテクチャ & DevOps'><meta property='og:type' content='article'><meta property='article:section' content='Posts'><meta property='article:tag' content='argocd'><meta property='article:tag' content='helm'><meta property='article:tag' content='eks'><meta property='article:tag' content='kubectl'><meta property='article:tag' content='gitops'><meta property='article:published_time' content='2026-12-05T10:06:35+09:00'><meta property='article:modified_time' content='2026-12-05T10:06:35+09:00'><meta name=twitter:title content="Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造"><meta name=twitter:description content="Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。"><script async src="https://www.googletagmanager.com/gtag/js?id=G-4KGC4HJF0E"></script><script>var doNotTrack=!1,dnt=navigator.doNotTrack||window.doNotTrack||navigator.msDoNotTrack,doNotTrack=dnt=="1"||dnt=="yes";if(!doNotTrack){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date),gtag("config","G-4KGC4HJF0E")}</script><link rel=icon href=/favicon.ico type=image/x-icon><link rel="shortcut icon" href=/favicon.ico type=image/x-icon><script type=application/ld+json>{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"K-Life Hack | システムアーキテクチャ \u0026 DevOps","item":"https:\/\/klifehack.com\/"},{"@type":"ListItem","position":2,"name":"Posts","item":"https:\/\/klifehack.com\/posts/"},{"@type":"ListItem","position":3,"name":"Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造","item":"https:\/\/klifehack.com\/p\/eks-argo-cd-helm-gitops-reconciliation\/"}]}</script><link rel=alternate hreflang=ja href=https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/><meta property="og:image" content="https://klifehack.com/img/logo.webp"><meta property="twitter:image" content="https://klifehack.com/img/logo.webp"><style>@media(max-width:640px){.pagination{display:flex!important;flex-wrap:nowrap!important;justify-content:center!important;align-items:center!important;overflow:hidden!important;width:100%!important;padding:15px 0!important;margin:0!important;gap:3px!important;box-sizing:border-box!important}.pagination>*{min-width:28px!important;height:32px!important;padding:0 4px!important;text-decoration:none!important;box-sizing:border-box!important;border-radius:4px!important;flex:initial!important}.pagination>:first-child,.pagination>:last-child,.pagination>.pagination-link{min-width:24px!important;padding:0!important}.pagination svg{width:16px!important;height:16px!important;margin:0!important}.pagination>*{display:none!important}.pagination>:first-child,.pagination>:last-child,.pagination>:nth-child(2),.pagination>:nth-last-child(2),.pagination>.pagination-link,.pagination>.current{display:inline-flex!important}.pagination>.current+*,.pagination>.current+*+*{display:inline-flex!important}.pagination>*:has(+.current),.pagination>*:has(+*+.current){display:inline-flex!important}}</style></head><body class=article-page><script>(function(){const e="StackColorScheme";localStorage.getItem(e)||localStorage.setItem(e,"auto")})()</script><script>(function(){const t="StackColorScheme",e=localStorage.getItem(t),n=window.matchMedia("(prefers-color-scheme: dark)").matches===!0;e=="dark"||e==="auto"&&n?document.documentElement.dataset.scheme="dark":document.documentElement.dataset.scheme="light"})()</script><div class="container main-container flex on-phone--column extended"><aside class="sidebar left-sidebar sticky"><button class="hamburger hamburger--spin" type=button id=toggle-menu aria-label=メニューを開く・閉じる>
+<span class=hamburger-box><span class=hamburger-inner></span></span></button><header><figure class=site-avatar><a href=/><img src=/img/persona_k_ambient.webp width=559 height=559 class=site-logo loading=lazy alt=Avatar></a></figure><div class=site-meta><h1 class=site-name><a href=/>K-Life Hack | システムアーキテクチャ & DevOps</a></h1><h2 class=site-description>ソウル在住のITアーキテクト「K」が綴る、データで読み解く最新の韓国トレンドと洗練された日常。</h2></div></header><ol class=menu id=main-menu><li><a href=/search/><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a7 7 0 1014 0A7 7 0 103 10"/><path d="M21 21l-6-6"/></svg>
+<span>検索</span></a></li><li><a href=/><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H3l9-9 9 9h-2"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/><path d="M9 21v-6a2 2 0 012-2h2a2 2 0 012 2v6"/></svg>
+<span>ホーム</span></a></li><li><a href=/archives/><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 012-2h14a2 2 0 012 2 2 2 0 01-2 2H5A2 2 0 013 6"/><path d="M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8"/><path d="M10 12h4"/></svg>
+<span>アーカイブ</span></a></li><li><a href=/about/><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 108 0A4 4 0 008 7"/><path d="M6 21v-2a4 4 0 014-4h4a4 4 0 014 4v2"/></svg>
+<span>紹介</span></a></li><li><a href=mailto:contact@klifehack.com><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7"/><path d="M3 7l9 6 9-6"/></svg>
+<span>お問い合わせ</span></a></li><li class=menu-bottom-section><ol class=menu><li id=i18n-switch><svg class="icon icon-tabler icon-tabler-language" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 5h7"/><path d="M9 3v2c0 4.418-2.239 8-5 8"/><path d="M5 9c-.003 2.144 2.952 3.908 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg>
+<select name=language title=language onchange="window.location.href=this.selectedOptions[0].value"><option value=/p/eks-argo-cd-helm-gitops-reconciliation/ selected>日本語</option><option value=/en/p/eks-argo-cd-helm-gitops-reconciliation/>English</option></select></li><li id=dark-mode-toggle><svg class="icon icon-tabler icon-tabler-toggle-left" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><circle cx="8" cy="12" r="2"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>
+<svg class="icon icon-tabler icon-tabler-toggle-right" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><circle cx="16" cy="12" r="2"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>
+<span>ダークモード</span></li></ol></li></ol></aside><aside class="sidebar right-sidebar sticky"><form action=/search/ class="search-form widget"><p><label>検索</label>
+<input name=keyword required placeholder=入力...>
+<button title=検索>
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a7 7 0 1014 0A7 7 0 103 10"/><path d="M21 21l-6-6"/></svg></button></p></form><section class="widget archives"><div class=widget-icon><svg class="icon icon-tabler icon-tabler-hash" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/><line x1="11" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="13" y2="20"/></svg></div><h2 class="widget-title section-title">目次</h2><div class=widget--toc><nav class=toc-nav id=TableOfContents><ul><li><a href=#デプロイメントライフサイクルの分離構造>デプロイメントライフサイクルの分離構造</a></li><li><a href=#helmテンプレート設計と差分検知のメカニズム>Helmテンプレート設計と差分検知のメカニズム</a><ul><li><a href=#共通テンプレート定義>共通テンプレート定義</a></li><li><a href=#valuesyamlによる環境差分の定義>values.yamlによる環境差分の定義</a></li></ul></li><li><a href=#ミュータブルタグ運用の障害特性とイミュータブル制御>ミュータブルタグ運用の障害特性とイミュータブル制御</a></li><li><a href=#troubleshooting>Troubleshooting</a><ul><li><a href=#1-リポジトリ認証エラーおよび同期停止>1. リポジトリ認証エラーおよび同期停止</a></li><li><a href=#2-ecrアクセス権限不足によるimagepullbackoff>2. ECRアクセス権限不足によるImagePullBackOff</a></li></ul></li><li><a href=#稼働検証ログ>稼働検証ログ</a></li><li><a href=#operational-notes>Operational Notes</a></li></ul></nav></div></section></aside><main class="main full-width"><article class=main-article><header class=article-header><div class=article-details><div class=article-category><a href=/categories/devops-logistics/ style=background-color:#cdbeef;color:#1e0f3d>DevOps Logistics</a></div><div class=article-title-wrapper><h2 class=article-title><a href=/p/eks-argo-cd-helm-gitops-reconciliation/>Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造</a></h2><h3 class=article-subtitle>Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。</h3></div><div class=article-meta><div class=inline-meta><svg class="icon icon-tabler icon-tabler-calendar-time" width="56" height="56" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><path d="M11.795 21H5a2 2 0 01-2-2V7a2 2 0 012-2h12a2 2 0 012 2v4"/><circle cx="18" cy="18" r="4"/><path d="M15 3v4"/><path d="M7 3v4"/><path d="M3 11h16"/><path d="M18 16.496V18l1 1"/></svg>
+<time class=article-time--published datetime=2026-12-05T10:06:35+09:00>2026/12/05</time>
+<svg class="icon icon-tabler icon-tabler-clock" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z"/><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+<span class=article-time--reading>読了時間: 7分</span></div><div class=inline-meta><svg class="icon icon-tabler icon-tabler-language" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 5h7"/><path d="M9 3v2c0 4.418-2.239 8-5 8"/><path d="M5 9c-.003 2.144 2.952 3.908 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg>
+<a href=/en/p/eks-argo-cd-helm-gitops-reconciliation/ class=link>English</a></div></div></div></header><aside class=article-toc><details><summary><div class=article-toc-title><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-right"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M9 6l6 6-6 6"/></svg>
+<span>目次</span></div></summary><nav class=toc-nav><ul><li><a href=#デプロイメントライフサイクルの分離構造>デプロイメントライフサイクルの分離構造</a></li><li><a href=#helmテンプレート設計と差分検知のメカニズム>Helmテンプレート設計と差分検知のメカニズム</a><ul><li><a href=#共通テンプレート定義>共通テンプレート定義</a></li><li><a href=#valuesyamlによる環境差分の定義>values.yamlによる環境差分の定義</a></li></ul></li><li><a href=#ミュータブルタグ運用の障害特性とイミュータブル制御>ミュータブルタグ運用の障害特性とイミュータブル制御</a></li><li><a href=#troubleshooting>Troubleshooting</a><ul><li><a href=#1-リポジトリ認証エラーおよび同期停止>1. リポジトリ認証エラーおよび同期停止</a></li><li><a href=#2-ecrアクセス権限不足によるimagepullbackoff>2. ECRアクセス権限不足によるImagePullBackOff</a></li></ul></li><li><a href=#稼働検証ログ>稼働検証ログ</a></li><li><a href=#operational-notes>Operational Notes</a></li></ul></nav></details></aside><section class=article-content><p>Kubernetesクラスタの運用規模がマイクロサービス化に伴って拡大すると、手動の<code>kubectl apply</code>やCIパイプラインからの直接デプロイは構成ドリフトとトレーサビリティの喪失を招きます。クラスタの運用状態（Live State）と設定定義（Desired State）の乖離を防ぎ、人的介入による誤設定を排除するためには、Gitリポジトリを唯一の信頼できる情報源（Single Source of Truth）として宣言的に同期するGitOpsパイプラインの導入が求められます。特にHelmチャートによるマニフェスト共通化とArgo CDによる継続的差分検知を組み合わせる環境では、コンテナイメージのタグ管理や同期ライフサイクルの設計が配信信頼性を左右します。</p><h2 id=デプロイメントライフサイクルの分離構造>デプロイメントライフサイクルの分離構造</h2><p>GitOpsアプローチでは、ビジネスロジックを管理するアプリケーションリポジトリと、Kubernetesリソースの配備構成を管理するGitOps構成リポジトリを厳密に分離します。CIプロセスが直接EKSクラスタと通信する権限を持たせないことにより、クラスタへの直接変更リスクを遮断します。</p><pre tabindex=0><code>[Developer]
+  │ (1) Feature Branch PR Merge
+  ▼
+[Application Repo (main)]
+  │ (2) CI Pipeline Triggered
+  ▼
+[Amazon ECR] ──&amp;gt; Container Image Push (Tag: Git Commit SHA)
+  │
+  │ (3) CI commits new tag to values.yaml
+  ▼
+[GitOps Repo (Helm Values)]
+  │
+  │ (4) Polling &amp;amp; Drift Detection (OutOfSync)
+  ▼
+[Argo CD Controller]
+  │ (5) Apply Manifests (Sync Action)
+  ▼
+[Amazon EKS Cluster] ──&amp;gt; RollingUpdate Execution
+</code></pre><ol><li><b>メインラインへの統合</b>: アプリケーションコードの変更はPull Request経由でレビューを経て<code>main</code>ブランチへマージされます。</li><li><b>ビルドおよびレジストリ登録</b>: CIパイプライン（GitHub Actions、GitLab CIなど）がコンテナイメージをビルドし、コミットSHAを付与してAmazon ECRへプッシュします。</li><li><b>GitOpsリポジトリの構成値更新</b>: CIパイプラインはGitOpsリポジトリをチェックアウトし、対象サービスのHelm値定義（<code>values.yaml</code>）内の<code>image.tag</code>を生成されたコミットSHAで更新してコミットします。</li><li><b>ドリフト検出</b>: Argo CDがGitOpsリポジトリの変更を検知し、クラスタ上の実態リソースとの差分を識別して<code>OutOfSync</code>ステータスへ遷移します。</li><li><b>クラスタへの適用</b>: オペレータによる手動承認または定義された同期ポリシーに基づき、Argo CDがKubernetes APIを経由してマニフェストを反映します。</li></ol><h2 id=helmテンプレート設計と差分検知のメカニズム>Helmテンプレート設計と差分検知のメカニズム</h2><p>マイクロサービスアーキテクチャでは、Deployment、Service、Ingressなどの基本骨格は共通化し、サービスごとの差異のみをパラメータとして注入する構造をとります。</p><h3 id=共通テンプレート定義>共通テンプレート定義</h3><p>基底となるHelmテンプレート（<code>templates/deployment.yaml</code>）は以下のように抽象化されます。</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-yaml data-lang=yaml><span style=display:flex><span><span style=color:#f92672>apiVersion</span>: <span style=color:#ae81ff>apps/v1</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>kind</span>: <span style=color:#ae81ff>Deployment</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>metadata</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>name</span>: {{ <span style=color:#ae81ff>.Release.Name }}-service</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>labels</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>app.kubernetes.io/name</span>: {{ <span style=color:#ae81ff>.Release.Name }}</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>spec</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>replicas</span>: {{ <span style=color:#ae81ff>.Values.replicaCount }}</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>strategy</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>type</span>: <span style=color:#ae81ff>RollingUpdate</span>
+</span></span><span style=display:flex><span>    <span style=color:#f92672>rollingUpdate</span>:
+</span></span><span style=display:flex><span>      <span style=color:#f92672>maxSurge</span>: <span style=color:#ae81ff>25</span><span style=color:#ae81ff>%</span>
+</span></span><span style=display:flex><span>      <span style=color:#f92672>maxUnavailable</span>: <span style=color:#ae81ff>0</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>selector</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>matchLabels</span>:
+</span></span><span style=display:flex><span>      <span style=color:#f92672>app.kubernetes.io/name</span>: {{ <span style=color:#ae81ff>.Release.Name }}</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>template</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>metadata</span>:
+</span></span><span style=display:flex><span>      <span style=color:#f92672>labels</span>:
+</span></span><span style=display:flex><span>        <span style=color:#f92672>app.kubernetes.io/name</span>: {{ <span style=color:#ae81ff>.Release.Name }}</span>
+</span></span><span style=display:flex><span>    <span style=color:#f92672>spec</span>:
+</span></span><span style=display:flex><span>      <span style=color:#f92672>containers</span>:
+</span></span><span style=display:flex><span>        - <span style=color:#f92672>name</span>: <span style=color:#ae81ff>application</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>image</span>: <span style=color:#e6db74>&#34;{{ .Values.image.repository }}:{{ .Values.image.tag }}&#34;</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>imagePullPolicy</span>: <span style=color:#ae81ff>IfNotPresent</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>ports</span>:
+</span></span><span style=display:flex><span>            - <span style=color:#f92672>containerPort</span>: {{ <span style=color:#ae81ff>.Values.service.targetPort }}</span>
+</span></span><span style=display:flex><span>              <span style=color:#f92672>name</span>: <span style=color:#ae81ff>http</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>readinessProbe</span>:
+</span></span><span style=display:flex><span>            <span style=color:#f92672>httpGet</span>:
+</span></span><span style=display:flex><span>              <span style=color:#f92672>path</span>: {{ <span style=color:#ae81ff>.Values.probes.readiness.path }}</span>
+</span></span><span style=display:flex><span>              <span style=color:#f92672>port</span>: <span style=color:#ae81ff>http</span>
+</span></span><span style=display:flex><span>            <span style=color:#f92672>initialDelaySeconds</span>: <span style=color:#ae81ff>5</span>
+</span></span><span style=display:flex><span>            <span style=color:#f92672>periodSeconds</span>: <span style=color:#ae81ff>10</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>livenessProbe</span>:
+</span></span><span style=display:flex><span>            <span style=color:#f92672>httpGet</span>:
+</span></span><span style=display:flex><span>              <span style=color:#f92672>path</span>: {{ <span style=color:#ae81ff>.Values.probes.liveness.path }}</span>
+</span></span><span style=display:flex><span>              <span style=color:#f92672>port</span>: <span style=color:#ae81ff>http</span>
+</span></span><span style=display:flex><span>            <span style=color:#f92672>initialDelaySeconds</span>: <span style=color:#ae81ff>15</span>
+</span></span><span style=display:flex><span>            <span style=color:#f92672>periodSeconds</span>: <span style=color:#ae81ff>20</span>
+</span></span><span style=display:flex><span>          <span style=color:#f92672>resources</span>:
+</span></span><span style=display:flex><span>            {{- <span style=color:#ae81ff>toYaml .Values.resources | nindent 12 }}</span>
+</span></span></code></pre></div><h3 id=valuesyamlによる環境差分の定義>values.yamlによる環境差分の定義</h3><p>環境別リポジトリまたはディレクトリに配置される<code>values.yaml</code>で具体的なタグやリソース制約を指定します。</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-yaml data-lang=yaml><span style=display:flex><span><span style=color:#f92672>replicaCount</span>: <span style=color:#ae81ff>3</span>
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span><span style=color:#f92672>image</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>repository</span>: <span style=color:#ae81ff>123456789012.</span><span style=color:#ae81ff>dkr.ecr.ap-northeast-1.amazonaws.com/profile-api</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>tag</span>: <span style=color:#e6db74>&#34;a1b2c3d&#34;</span>
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span><span style=color:#f92672>service</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>type</span>: <span style=color:#ae81ff>ClusterIP</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>port</span>: <span style=color:#ae81ff>80</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>targetPort</span>: <span style=color:#ae81ff>8080</span>
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span><span style=color:#f92672>probes</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>readiness</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>path</span>: <span style=color:#ae81ff>/healthz</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>liveness</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>path</span>: <span style=color:#ae81ff>/livez</span>
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span><span style=color:#f92672>resources</span>:
+</span></span><span style=display:flex><span>  <span style=color:#f92672>limits</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>cpu</span>: <span style=color:#ae81ff>500m</span>
+</span></span><span style=display:flex><span>    <span style=color:#f92672>memory</span>: <span style=color:#ae81ff>512Mi</span>
+</span></span><span style=display:flex><span>  <span style=color:#f92672>requests</span>:
+</span></span><span style=display:flex><span>    <span style=color:#f92672>cpu</span>: <span style=color:#ae81ff>250m</span>
+</span></span><span style=display:flex><span>    <span style=color:#f92672>memory</span>: <span style=color:#ae81ff>256Mi</span>
+</span></span></code></pre></div><h2 id=ミュータブルタグ運用の障害特性とイミュータブル制御>ミュータブルタグ運用の障害特性とイミュータブル制御</h2><p>コンテナイメージのタグに<code>latest</code>や固定ブランチ名などのミュータブルタグを使用した場合、GitOpsの同期制御ループが破綻します。</p><p>Argo CDのドリフト検知アルゴリズムは、Gitリポジトリから生成された期待マニフェスト文字列と、クラスタのAPI Serverが保持するリソース定義の差分評価に基づきます。</p><p>$$\Delta = \text{Desired State (Git)} - \text{Live State (EKS)}$$</p><p>コンテナレジストリ側で<code>latest</code>タグの内容が新しいバイナリに上書きプッシュされても、GitOpsリポジトリ内の<code>image.tag</code>が<code>latest</code>のままであれば、文字列としての差分は存在しません。Argo CDはクラスタ状態を<code>Synced</code>および<code>Healthy</code>と判定し、EKSクラスタ上では古いコンテナイメージが動作し続ける問題が発生します。</p><p>この問題を排除するため、CIパイプラインで一意なGitコミットSHAをタグとして付与し、Git側の値を直接更新することで、確実にArgo CD側へ状態遷移を通知します。</p><pre tabindex=0><code>[初期状態]
+  ECRタグ: profile-api:a1b2c3d
+  Git定義: image.tag = &#34;a1b2c3d&#34;
+  同期状態: Synced (Live == Desired)
+
+[新規コミットマージ (e4f5a6b)]
+  CI処理: ECRへ profile-api:e4f5a6b をプッシュ
+  CI処理: GitOpsリポジトリの image.tag を &#34;e4f5a6b&#34; に更新コミット
+
+[Argo CDの判定]
+  Live State:    image: profile-api:a1b2c3d
+  Desired State: image: profile-api:e4f5a6b
+  同期状態:       OutOfSync (差分検出)
+</code></pre><p>同期を実行すると、Kubernetes Deployment Controllerが段階的に新しいPodを起動し、Readiness Probeの成功を確認した後に古いPodを終了するローリングアップデートを安全に進行させます。</p><h2 id=troubleshooting>Troubleshooting</h2><p>GitOps連携において発生しやすい設定齟齬と対応手順を整理します。</p><h3 id=1-リポジトリ認証エラーおよび同期停止>1. リポジトリ認証エラーおよび同期停止</h3><ul><li><b>事象</b>: Argo CDのアプリケーションステータスが<code>ComparisonError</code>となり、<code>Failed to load target state: rpc error: code = Unknown desc = repository not found</code>等のログが出力される。</li><li><b>原因</b>: EKSクラスタ内で稼働するArgo CD Repo Serverが、プライベートGitOpsリポジトリに対するアクセストークンやSSH Deploy Keyの失効、またはネットワーク制約（Security Group、NAT Gatewayの疎通障害）によってGitホストに接続できない。</li><li><b>対処手順</b>: Secretとして保持されている資格情報の有効性を確認し、Argo CDコントローラの通信ルートを検証します。</li></ul><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>kubectl -n argocd get secrets -l argocd.argoproj.io/secret-type<span style=color:#f92672>=</span>repository
+</span></span><span style=display:flex><span>kubectl -n argocd logs deployment/argocd-repo-server -c argocd-repo-server --tail<span style=color:#f92672>=</span><span style=color:#ae81ff>50</span>
+</span></span></code></pre></div><h3 id=2-ecrアクセス権限不足によるimagepullbackoff>2. ECRアクセス権限不足によるImagePullBackOff</h3><ul><li><b>事象</b>: マニフェスト同期は成功するものの、新規作成されたPodが<code>ImagePullBackOff</code>または<code>ErrImagePull</code>で停止する。</li><li><b>原因</b>: EKSワーカーノードのIAMロール、またはIRSA（IAM Roles for Service Accounts）にECRに対する<code>ecr:GetDownloadUrlForLayer</code>、<code>ecr:BatchGetImage</code>等の読み取り権限が不足している。</li><li><b>対処手順</b>: 対象ノードグループのIAMロールまたは対象NamespaceのServiceAccountに関連付けられたIAMポリシーを再検証します。</li></ul><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>kubectl -n production describe pod -l app.kubernetes.io/name<span style=color:#f92672>=</span>profile-api
+</span></span></code></pre></div><h2 id=稼働検証ログ>稼働検証ログ</h2><p>Argo CD CLIおよび<code>kubectl</code>を用いた同期状態とローリングアップデート完了時の検証プロトコルログです。</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>$ argocd app get profile-api-production
+</span></span><span style=display:flex><span>Name:               argocd/profile-api-production
+</span></span><span style=display:flex><span>Server:             https://kubernetes.default.svc
+</span></span><span style=display:flex><span>Namespace:          production
+</span></span><span style=display:flex><span>URL:                https://argocd.internal.net/applications/profile-api-production
+</span></span><span style=display:flex><span>Repo:               https://github.com/internal-corp/gitops-manifests.git
+</span></span><span style=display:flex><span>Target:             main
+</span></span><span style=display:flex><span>Path:               apps/profile-api/envs/production
+</span></span><span style=display:flex><span>Sync Window:        Sync Allowed
+</span></span><span style=display:flex><span>Sync Status:        Synced to main (e4f5a6b)
+</span></span><span style=display:flex><span>Health Status:      Healthy
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>GROUP  KIND        NAMESPACE   NAME                 STATUS  HEALTH   HOOK  MESSAGE
+</span></span><span style=display:flex><span>apps   Deployment  production  profile-api-service  Synced  Healthy        deployment.apps/profile-api-service configured
+</span></span><span style=display:flex><span>       Service     production  profile-api-service  Synced  Healthy        service/profile-api-service unchanged
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>$ kubectl -n production rollout status deployment/profile-api-service
+</span></span><span style=display:flex><span>Waiting for deployment &#34;profile-api-service&#34; rollout to finish: 1 out of 3 new replicas have been updated...
+</span></span><span style=display:flex><span>Waiting for deployment &#34;profile-api-service&#34; rollout to finish: 2 out of 3 new replicas have been updated...
+</span></span><span style=display:flex><span>Waiting for deployment &#34;profile-api-service&#34; rollout to finish: 1 old replicas are pending termination...
+</span></span><span style=display:flex><span>Waiting for deployment &#34;profile-api-service&#34; rollout to finish: 1 old replicas are pending termination...
+</span></span><span style=display:flex><span>deployment &#34;profile-api-service&#34; successfully rolled out
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>$ kubectl -n production get pods -l app.kubernetes.io/name=profile-api -o wide
+</span></span><span style=display:flex><span>NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE
+</span></span><span style=display:flex><span>profile-api-service-78f9c8d57-b2x91   1/1     Running   0          92s   10.0.12.44    ip-10-0-12-10.ap-northeast-1.compute.internal
+</span></span><span style=display:flex><span>profile-api-service-78f9c8d57-m4z7q   1/1     Running   0          71s   10.0.13.102   ip-10-0-13-11.ap-northeast-1.compute.internal
+</span></span><span style=display:flex><span>profile-api-service-78f9c8d57-k8w2c   1/1     Running   0          50s   10.0.11.89    ip-10-0-11-12.ap-northeast-1.compute.internal
+</span></span></code></pre></div><h2 id=operational-notes>Operational Notes</h2><ul><li><b>設定リポジトリの分離</b>: アプリケーションコードとKubernetes構成定義を物理的に別リポジトリとすることで、CI権限とクラスタ反映権限の最小化を担保できます。</li><li><b>タグの一意性担保</b>: コンテナイメージタグをGitコミットSHAと完全に一元化することで、Argo CDによる差分検知を正常に機能させ、障害発生時のコミット単位のロールバックを可能にします。</li><li><b>手動同期の併用</b>: 本番運用環境においては、<code>OutOfSync</code>検知後の同期トリガーを手動実行またはメンテナンスタスクに限定することで、意図しないタイミングでのローリングアップデート開始を抑止できます。</li></ul></section><footer class="article-meta article-footer"><section class=article-tags><a href=/tags/argocd/>Argocd</a>
+<a href=/tags/helm/>Helm</a>
+<a href=/tags/eks/>Eks</a>
+<a href=/tags/kubectl/>Kubectl</a>
+<a href=/tags/gitops/>Gitops</a></section></footer></article><aside><h2 class=section-title>関連するコンテンツ</h2><div class=subsection-list><div class=article-list--tile><article><a href=/p/helm-kubernetes-prometheus-grafana-observability/><div class=article-details><h2 class=article-title>Helmを用いたKubernetesアプリケーション管理とPrometheus監視スタックの構築</h2></div></a></article><article><a href=/p/gitaiops-gke-argocd-integration/><div class=article-details><h2 class=article-title>AI協調型GitOpsによる宣言的インフラ管理の設計手法</h2></div></a></article><article><a href=/p/kubebuilder-crd-controller-implementation/><div class=article-details><h2 class=article-title>Kubebuilderによる独自CRD設計とコントローラー実装の基本検証</h2></div></a></article><article><a href=/p/helm-k8s-ai-chatbot-deployment/><div class=article-details><h2 class=article-title>医療系AIチャットボットをKubernetesへ展開するHelm v3チャート構成とGitOpsパイプライン</h2></div></a></article><article><a href=/p/claude-code-k8s-helm-migration/><div class=article-details><h2 class=article-title>Claude CodeによるKubernetesマニフェ生成とHelm移行の自動化</h2></div></a></article></div></div></aside><div class=disqus-container></div><style>.disqus-container{background-color:var(--card-background);border-radius:var(--card-border-radius);box-shadow:var(--shadow-l1);padding:var(--card-padding)}</style><script>window.addEventListener("onColorSchemeChange",e=>{typeof DISQUS=="object"&&DISQUS.reset({reload:!0})})</script><footer class=site-footer><div class=copyright>&copy;
+2026 K-Life Hack | システムアーキテクチャ & DevOps</div><div class=powerby><a href=https://gohugo.io/ target=_blank rel=noopener>Hugo</a> で構築されています。<br>テーマ <b><a href=https://github.com/CaiJimmy/hugo-theme-stack target=_blank rel=noopener data-version=4.0.0>Stack</a></b> は <a href=https://jimmycai.com target=_blank rel=noopener>Jimmy</a> によって設計されています。</div></footer><script type=module>
+    import gallery from '\/ts\/gallery.js';
+
+    const articleContent = document.querySelector('.article-content');
+    const shouldLoad = articleContent && (articleContent.querySelectorAll('figure').length > 0 || articleContent.querySelectorAll('img.gallery-image').length > 0);
+    
+    if (shouldLoad) {
+        gallery(articleContent);
+
+        const PhotoSwipeLightbox = (await import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe-lightbox.esm.min.js")).default;
+        const styleHref = "https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.css";
+
+        const styleTag = document.createElement('link');
+        styleTag.rel = 'stylesheet';
+        styleTag.href = styleHref;
+        document.head.appendChild(styleTag);
+
+        const lightbox = new PhotoSwipeLightbox({
+            gallerySelector: '.article-content',
+            childSelector: 'figure a.image-link',
+            pswpModule: () => import("https:\/\/cdn.jsdelivr.net\/npm\/photoswipe@5.4.4\/dist\/photoswipe.esm.min.js")
+        });
+        lightbox.init();
+    }
+</script></main></div><script src=/ts/main.acaf849f2b273f6a8368a58b001f336738d0c948d92e79b116467d0c7515f932.js defer></script><div style=text-align:center;margin-top:15px;font-size:.85em;opacity:.6><a href=/privacy-policy/ style="color:inherit;text-decoration:none;margin:0 10px">Privacy Policy</a>
+<a href=/disclaimer/ style="color:inherit;text-decoration:none;margin:0 10px">Disclaimer</a>
+<a href=mailto:contact@klifehack.com style="color:inherit;text-decoration:none;margin:0 10px">Contact</a></div></body></html>
