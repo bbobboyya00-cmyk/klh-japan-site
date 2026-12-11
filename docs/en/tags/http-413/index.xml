@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Http-413 on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/http-413/</link><description>Recent content in Http-413 on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Fri, 11 Dec 2026 10:13:13 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/http-413/index.xml" rel="self" type="application/rss+xml"/><item><title>Identifying the Cause of HTTP 413 Errors in Nginx and Hierarchical Design of client_max_body_size</title><link>https://klifehack.com/en/p/nginx-http-413-body-size-fix/</link><pubDate>Fri, 11 Dec 2026 10:13:13 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-http-413-body-size-fix/</guid><description>&lt;p&gt;In web infrastructures where Nginx is deployed upstream as a reverse proxy or API gateway, failures where &lt;code&gt;HTTP 413 Request Entity Too Large&lt;/code&gt; is returned during client file uploads occur frequently. This issue arises because the request body is inspected and dropped by the Nginx edge layer before the request reaches the backend application runtime (Node.js, Python, Go, Java, etc.).&lt;/p&gt;
+&lt;p&gt;In infrastructure operations, indiscriminately relaxing global limits increases the risk of buffer exhaustion and DoS attacks caused by massive HTTP POST requests. Therefore, understanding the inheritance behavior of Nginx&amp;rsquo;s context hierarchy (&lt;code&gt;http&lt;/code&gt;, &lt;code&gt;server&lt;/code&gt;, &lt;code&gt;location&lt;/code&gt;) and designing configurations that apply appropriate thresholds per endpoint following the principle of least privilege is essential.&lt;/p&gt;
+&lt;h2 id="internal-mechanism-of-http-413"&gt;Internal Mechanism of HTTP 413
+&lt;/h2&gt;&lt;p&gt;When verifying received HTTP request headers and streams, Nginx references the value of the &lt;code&gt;client_max_body_size&lt;/code&gt; directive provided by the &lt;code&gt;ngx_http_core_module&lt;/code&gt;.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Default Threshold&lt;/b&gt;: As specified in the official documentation, the default value is &lt;code&gt;1m&lt;/code&gt; (1 megabyte).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Interception Process&lt;/b&gt;: The moment the value of the &lt;code&gt;Content-Length&lt;/code&gt; header sent by the client or the total size of the request body actually read via chunked transfer exceeds the configured value, Nginx aborts the proxy pass to the upstream and immediately returns an &lt;code&gt;HTTP 413&lt;/code&gt; status code.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Client-Side Display Inconsistencies&lt;/b&gt;: If the TCP connection is severed or the stream is reset in the middle of transferring the HTTP body, the browser or client library may fail to parse the HTTP status correctly, surfacing instead as a &amp;ldquo;connection reset&amp;rdquo; or &amp;ldquo;network error.&amp;rdquo;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Due to this behavior, no trace of the request is left in the backend logs; therefore, when troubleshooting, it is necessary to first inspect the Nginx access and error logs.&lt;/p&gt;
+&lt;h2 id="context-hierarchy-and-scope-design"&gt;Context Hierarchy and Scope Design
+&lt;/h2&gt;&lt;p&gt;The &lt;code&gt;client_max_body_size&lt;/code&gt; directive can be specified in the &lt;code&gt;http&lt;/code&gt;, &lt;code&gt;server&lt;/code&gt;, and &lt;code&gt;location&lt;/code&gt; context blocks. The Nginx configuration engine applies settings specified in narrower, more nested scopes with higher priority.&lt;/p&gt;
+&lt;p&gt;To maintain system-wide security margins, keep limits low in tiers handling general API calls and static requests, and apply expanded thresholds only to specific URI paths responsible for file uploads.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;api.example.internal&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Default limit for the entire virtual host (2 megabytes)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;2m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# General API endpoint (inherits 2m)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://backend_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Dedicated endpoint for large uploads (overrides the outer scope)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/upload/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;20m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://storage_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="risks-of-client_max_body_size-0"&gt;Risks of client_max_body_size 0;
+&lt;/h3&gt;&lt;p&gt;Setting the value to &lt;code&gt;0&lt;/code&gt; completely disables request body size verification. While this allows payloads of arbitrary size to pass through, it risks disk buffer bloat (&lt;code&gt;client_body_temp_path&lt;/code&gt;), rapid exhaustion of free disk space, and upstream thread starvation. Unless upstream and downstream rate limits are strictly designed in streaming infrastructures or similar environments, setting this value to &lt;code&gt;0&lt;/code&gt; should generally be avoided.&lt;/p&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;p&gt;When performing configuration changes and operational verification, verify configuration integrity using the following steps:&lt;/p&gt;
+&lt;h3 id="1-syntax-testing-and-zero-downtime-reload"&gt;1. Syntax Testing and Zero-Downtime Reload
+&lt;/h3&gt;&lt;p&gt;After editing configuration files directly, always run &lt;code&gt;nginx -t&lt;/code&gt; before executing a reload to prevent abnormal process termination due to syntax errors.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Check configuration syntax&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Reload configuration without stopping the process&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -s reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# For systemd environments&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-verification-and-log-inspection"&gt;2. Verification and Log Inspection
+&lt;/h3&gt;&lt;p&gt;To verify that the intended size limits are applied, send an oversized request using the &lt;code&gt;curl&lt;/code&gt; command and check the status code.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Send dummy data exceeding the limit to verify a 413 response&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -s -o /dev/null -w &lt;span style="color:#e6db74"&gt;&amp;#34;%{http_code}
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -X POST https://api.example.internal/upload/ --data-binary @oversized_payload.bin
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;A terminal execution log demonstrates expected protocol handling when detection and reload complete normally:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl status nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-11 09:12:44 UTC; 2h 15min ago
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 41822 ExecReload=/usr/sbin/nginx -g &amp;#39;daemon on; master_process on;&amp;#39; -s reload (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 30125 (nginx)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4683)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 6.8M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 1.412s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─30125 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─41823 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─41824 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# tail -n 1 /var/log/nginx/error.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026/12/11 11:28:01 [error] 41823#41823: *1204 client intended to send too large body: 25165824 bytes, client: 192.168.1.10, server: api.example.internal, request: &amp;#34;POST /upload/ HTTP/1.1&amp;#34;, host: &amp;#34;api.example.internal&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;By confirming the &lt;code&gt;client intended to send too large body&lt;/code&gt; message output in the error log, you can identify that the defense mechanism triggered by Nginx&amp;rsquo;s threshold evaluation functioned as expected, rather than an upstream failure.&lt;/p&gt;
+&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;p&gt;In architectures involving file uploads, it is critical not only to implement client-side error handling, but also to design consistent acceptable payload sizes across both Nginx and the backend application. If the threshold is expanded solely on the Nginx side while backend framework limits (e.g., multipart parser caps) remain untouched, requests passing through Nginx will cause the application layer to return different errors (such as HTTP 400 or 5xx series). Align the limit thresholds across both layers while restricting modifications to the narrowest possible scope.&lt;/p&gt;</description></item></channel></rss>

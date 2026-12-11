@@ -1,4 +1,86 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Reverse-Proxy on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/reverse-proxy/</link><description>Recent content in Reverse-Proxy on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Wed, 09 Dec 2026 10:26:05 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/reverse-proxy/index.xml" rel="self" type="application/rss+xml"/><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Reverse-Proxy on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/reverse-proxy/</link><description>Recent content in Reverse-Proxy on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Fri, 11 Dec 2026 10:13:12 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/reverse-proxy/index.xml" rel="self" type="application/rss+xml"/><item><title>Nginxで発生するHTTP 413エラーの原因特定とclient_max_body_sizeの階層設計</title><link>https://klifehack.com/p/nginx-http-413-body-size-fix/</link><pubDate>Fri, 11 Dec 2026 10:13:12 +0900</pubDate><guid>https://klifehack.com/p/nginx-http-413-body-size-fix/</guid><description>&lt;p&gt;リバースプロキシやAPIゲートウェイとしてNginxを前段に配置したWebインフラストラクチャにおいて、クライアントからのファイルアップロード時に&lt;code&gt;HTTP 413 Request Entity Too Large&lt;/code&gt;が返却される障害は頻繁に発生します。この事象はバックエンドのアプリケーションランタイム（Node.js、Python、Go、Javaなど）にリクエストが到達する前の段階で、Nginxのエッジレイヤーによってリクエストボディが検査・破棄されることによって生じます。&lt;/p&gt;
+&lt;p&gt;インフラ運用の現場において、無差別にグローバル設定の許容量を緩和すると、巨大なHTTP POSTリクエストによるバッファ枯渇やDoS攻撃のリスクを高めることになります。そのため、Nginxのコンテキスト階層（&lt;code&gt;http&lt;/code&gt;、&lt;code&gt;server&lt;/code&gt;、&lt;code&gt;location&lt;/code&gt;）の継承仕様を把握し、最小特権の原則に沿ってエンドポイントごとに適切な閾値を適用する設計が不可欠です。&lt;/p&gt;
+&lt;h2 id="http-413発生の内部メカニズム"&gt;HTTP 413発生の内部メカニズム
+&lt;/h2&gt;&lt;p&gt;Nginxは受信したHTTPリクエストのヘッダーおよびストリームを検証する際、&lt;code&gt;ngx_http_core_module&lt;/code&gt;に含まれる&lt;code&gt;client_max_body_size&lt;/code&gt;ディレクティブの値を参照します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;デフォルト閾値&lt;/b&gt;: 公式ドキュメントの規定通り、初期設定値は&lt;code&gt;1m&lt;/code&gt;（1メガバイト）です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;遮断処理&lt;/b&gt;: クライアントが送信した&lt;code&gt;Content-Length&lt;/code&gt;ヘッダーの値、またはチャンク転送などで実際に読み込まれたリクエストボディの合計サイズが設定値を超過した瞬間、Nginxはアップストリームへのプロキシ転送を中断し、直ちに&lt;code&gt;HTTP 413&lt;/code&gt;ステータスコードを返却します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;クライアント側での表示不整合&lt;/b&gt;: HTTPボディの転送途中でTCP接続の切断やストリームのリセットが行われた場合、ブラウザやクライアントライブラリ側ではHTTPステータスが正しくパースされず、「接続リセット」や「ネットワークエラー」として表面化することがあります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;この挙動により、バックエンド側のログにはリクエストの痕跡すら残らないため、トラブルシューティング時にはまずNginxのアクセスログおよびエラーログを確認する必要があります。&lt;/p&gt;
+&lt;h2 id="コンテキスト階層とスコープ設計"&gt;コンテキスト階層とスコープ設計
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;client_max_body_size&lt;/code&gt;ディレクティブは、&lt;code&gt;http&lt;/code&gt;、&lt;code&gt;server&lt;/code&gt;、&lt;code&gt;location&lt;/code&gt;の各コンテキストブロックで指定可能です。Nginxのコンフィグレーションエンジンは、より内側の狭いスコープで明示された設定を優先して適用します。&lt;/p&gt;
+&lt;p&gt;システム全体のセキュリティマージンを確保するため、一般的なAPIや静的リクエストを扱う階層では小さな許容量を維持し、ファイルアップロードを担当する特定のURIパスに対してのみ拡張された閾値を付与します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;api.example.internal&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# バーチャルホスト全体のデフォルト制限（2メガバイト）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;2m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 一般的なAPIエンドポイント（2mが継承される）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://backend_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 大容量アップロード専用エンドポイント（外側のスコープをオーバーライド）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/upload/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;20m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://storage_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="client_max_body_size-0-のリスク"&gt;client_max_body_size 0; のリスク
+&lt;/h3&gt;&lt;p&gt;値を&lt;code&gt;0&lt;/code&gt;に設定した場合、リクエストボディのサイズ検証が完全に無効化されます。これにより任意のサイズのペイロードが通過可能になりますが、ディスクバッファ（&lt;code&gt;client_body_temp_path&lt;/code&gt;）の肥大化やディスク空き容量の急激な枯渇、アップストリームのスレッド枯渇を招く恐れがあります。ストリーミング処理基盤等で前段・後段のレートリミットが厳密に設計されている場合を除き、原則として&lt;code&gt;0&lt;/code&gt;の指定は避けるべきです。&lt;/p&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;p&gt;設定変更作業および運用検証時には、以下のステップで設定の整合性を検証します。&lt;/p&gt;
+&lt;h3 id="1-構文テストとゼロダウンタイムリロード"&gt;1. 構文テストとゼロダウンタイムリロード
+&lt;/h3&gt;&lt;p&gt;設定ファイルを直接編集した後は、構文エラーによるプロセスの異常終了を防ぐため、必ず&lt;code&gt;nginx -t&lt;/code&gt;を実行した上でリロードを実施します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# コンフィグ構文チェック&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# プロセスを停止させずに設定を再読み込み&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -s reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# systemd環境の場合&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-動作確認とログの検証"&gt;2. 動作確認とログの検証
+&lt;/h3&gt;&lt;p&gt;意図したサイズ制限が反映されているか、&lt;code&gt;curl&lt;/code&gt;コマンドを用いてサイズ超過リクエストを送信し、ステータスコードを検証します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 制限値を超えるダミーデータを送信して413の返却を確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -s -o /dev/null -w &lt;span style="color:#e6db74"&gt;&amp;#34;%{http_code}
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -X POST https://api.example.internal/upload/ --data-binary @oversized_payload.bin
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;正常に検知およびリロードが完了している場合のLinuxターミナルにおける実行ログのプロトコル例は以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl status nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-11 09:12:44 UTC; 2h 15min ago
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 41822 ExecReload=/usr/sbin/nginx -g &amp;#39;daemon on; master_process on;&amp;#39; -s reload (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 30125 (nginx)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4683)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 6.8M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 1.412s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─30125 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─41823 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─41824 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# tail -n 1 /var/log/nginx/error.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026/12/11 11:28:01 [error] 41823#41823: *1204 client intended to send too large body: 25165824 bytes, client: 192.168.1.10, server: api.example.internal, request: &amp;#34;POST /upload/ HTTP/1.1&amp;#34;, host: &amp;#34;api.example.internal&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;エラーログに出力される&lt;code&gt;client intended to send too large body&lt;/code&gt;のメッセージを確認することで、アップストリームの問題ではなくNginxの閾値判定による防御機構が機能したことを特定できます。&lt;/p&gt;
+&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;p&gt;ファイルアップロードを伴うアーキテクチャでは、クライアント側のエラーハンドリングだけでなく、Nginxとバックエンドアプリケーションの双方で受け入れ可能サイズを一貫して設計することが重要です。Nginx側のみ閾値を拡大し、バックエンドフレームワーク側の最大値（例: マルチパートパーサーの上限）を据え置いた場合、Nginxを通過した後にアプリケーション側から別のエラー（HTTP 400や500番台）が返却される要因となります。両レイヤーの制限値を整合させつつ、最小限のスコープに絞って変更を適用してください。&lt;/p&gt;</description></item><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt; +---------------------------------------+
  | Client / Web Browser |
  +-------------------+-------------------+
