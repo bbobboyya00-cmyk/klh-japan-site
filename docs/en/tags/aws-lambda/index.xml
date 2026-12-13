@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Aws-Lambda on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/aws-lambda/</link><description>Recent content in Aws-Lambda on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sun, 13 Dec 2026 10:10:06 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/aws-lambda/index.xml" rel="self" type="application/rss+xml"/><item><title>Verification of Boundary Authentication Architecture Using API Gateway HTTP API and Cognito JWT Authorizer</title><link>https://klifehack.com/en/p/api-gateway-cognito-jwt-authorizer/</link><pubDate>Sun, 13 Dec 2026 10:10:06 +0900</pubDate><guid>https://klifehack.com/en/p/api-gateway-cognito-jwt-authorizer/</guid><description>&lt;p&gt;As microservice architectures expand, designing the backend compute layer (such as AWS Lambda) to individually perform token validation and permission verification leads to increased execution costs and duplicated implementations. When unverified requests reach internal networks and compute resources, operational risks materialize, including cold start latency and throttling due to surges in function invocations, as well as throughput exhaustion of data stores. To prevent these issues, an architectural design is required that cryptographically verifies the JWT (JSON Web Token) issued by Amazon Cognito at the API Gateway HTTP API layer—the API boundary—and blocks traffic that does not match authorization scopes at the edge.&lt;/p&gt;
+&lt;p&gt;This article outlines the implementation specifications of a native JWT authorizer using Cognito as an IdP (Identity Provider), route-level control via OAuth 2.0 scopes, and troubleshooting procedures for HTTP 401 and 403 status codes from a practical engineering perspective.&lt;/p&gt;
+&lt;h2 id="1-jwt-authorizer-architecture-and-verification-boundary"&gt;1. JWT Authorizer Architecture and Verification Boundary
+&lt;/h2&gt;&lt;p&gt;The native JWT authorizer of API Gateway HTTP API automatically validates bearer tokens issued by Cognito at the edge layer. It constitutes defense-in-depth by blocking unauthenticated and unauthorized requests before they reach downstream Lambda or DynamoDB resources.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ Client Application ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (1) Client Credentials Flow
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ Amazon Cognito ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (2) Returns Signed Access Token (JWT)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ API Gateway HTTP API (Edge Layer) ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ JWT Authorizer ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── Signature validation (JWKS retrieval and validation)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── Validity period verification (nbf &amp;amp;lt; Current Time &amp;amp;lt; exp)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── Issuer validation (iss claim == Issuer URL)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── Audience validation (aud / client_id claim == Audience)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └── OAuth 2.0 scope resolution (Matching against route definitions)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (3) Propagate context only upon successful authentication/authorization
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ AWS Lambda ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (4) PutItem / UpdateItem / GetItem
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ Amazon DynamoDB ]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="authorizer-internal-evaluation-process"&gt;Authorizer Internal Evaluation Process
+&lt;/h3&gt;&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;Cryptographic Signature Verification&lt;/b&gt;: Retrieves the public key from the IdP&amp;rsquo;s JWKS endpoint (&lt;code&gt;https://cognito-idp.&amp;lt;region&amp;gt;.amazonaws.com/&amp;lt;user_pool_id&amp;gt;/.well-known/jwks.json&lt;/code&gt;) and verifies signature validity.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Token Claim Verification&lt;/b&gt;: Evaluates &lt;code&gt;exp&lt;/code&gt; (expiration time), &lt;code&gt;nbf&lt;/code&gt; (not before time), and &lt;code&gt;iss&lt;/code&gt; (Issuer URL).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Audience Evaluation Logic&lt;/b&gt;: The configured &lt;code&gt;Audience&lt;/code&gt; value is matched against the &lt;code&gt;aud&lt;/code&gt; claim in the token. However, when &lt;code&gt;aud&lt;/code&gt; does not exist, such as in an Access Token issued via Cognito&amp;rsquo;s Client Credentials flow, the &lt;code&gt;client_id&lt;/code&gt; claim is evaluated as a fallback.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Scope Verification&lt;/b&gt;: Evaluates whether the authorization scopes defined on the route are included in the token&amp;rsquo;s &lt;code&gt;scope&lt;/code&gt; claim.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="2-api-gateway-configuration-parameters"&gt;2. API Gateway Configuration Parameters
+&lt;/h2&gt;&lt;p&gt;The required parameters specified in the console or via IaC (Terraform/CloudFormation) are as follows:&lt;/p&gt;
+&lt;h3 id="authorizer-configuration-values"&gt;Authorizer Configuration Values
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Authorizer Type&lt;/b&gt;: &lt;code&gt;JWT&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Identity Source&lt;/b&gt;: &lt;code&gt;$request.header.Authorization&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Issuer URL&lt;/b&gt;: &lt;code&gt;https://cognito-idp.ap-northeast-2.amazonaws.com/&amp;lt;user_pool_id&amp;gt;&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Audience&lt;/b&gt;: &lt;code&gt;&amp;lt;cognito_app_client_id&amp;gt;&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="route-and-scope-design"&gt;Route and Scope Design
+&lt;/h3&gt;&lt;p&gt;Below is the route authorization mapping assuming a Short URL Engine service.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;HTTP Method&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Route Path&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Authorizer&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Authorization Scopes&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Expected Use Case&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;POST&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/createUrl&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Cognito-JWT-Authorizer&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;surl/create&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;New short URL creation&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;PUT&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/updateUrl/{token}&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Cognito-JWT-Authorizer&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;surl/update&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Updating target of existing short URL&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;GET&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/redirect/{token}&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;NONE&lt;/code&gt; (No authentication)&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;None&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Public redirect for end users&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;⚠️ &lt;b&gt;Caution (Logical OR Evaluation Specification)&lt;/b&gt;: When multiple scopes are specified for a single route, API Gateway evaluates them as a &lt;b&gt;logical OR&lt;/b&gt;. Because a token satisfying any one of the specified scopes will pass, operations must bind the minimum necessary single scope per method to prevent privilege escalation.&lt;/p&gt;
+&lt;h2 id="3-troubleshooting-logic-for-http-401-unauthorized-and-http-403-forbidden"&gt;3. Troubleshooting Logic for HTTP 401 Unauthorized and HTTP 403 Forbidden
+&lt;/h2&gt;&lt;p&gt;When a failure occurs, the root cause must be isolated quickly based on the returned HTTP status code.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ Client Request Received ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ Token Signature, Validity &amp;amp;amp; Claims Match? ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; No Yes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼ ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ HTTP 401 ] [ Required Scope Present in Token? ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Unauthorized │ │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; No Yes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼ ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ HTTP 403 ] [ Proceed to Lambda Execution ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Forbidden
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="http-401-unauthorized-authentication-layer-failure"&gt;HTTP 401 Unauthorized (Authentication Layer Failure)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;The &lt;code&gt;Bearer &lt;/code&gt; prefix is missing from the &lt;code&gt;Authorization&lt;/code&gt; header, or the header itself was not sent.&lt;/li&gt;
+&lt;li&gt;The token&amp;rsquo;s expiration time (&lt;code&gt;exp&lt;/code&gt;) has elapsed.&lt;/li&gt;
+&lt;li&gt;The &lt;code&gt;Issuer&lt;/code&gt; configured on the authorizer does not match the token&amp;rsquo;s &lt;code&gt;iss&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;The &lt;code&gt;client_id&lt;/code&gt; (or &lt;code&gt;aud&lt;/code&gt;) in the token does not match the authorizer&amp;rsquo;s &lt;code&gt;Audience&lt;/code&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="http-403-forbidden-authorization-layer-failure"&gt;HTTP 403 Forbidden (Authorization Layer Failure)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;The token itself is properly signed and verified, but the scope specified by the route (e.g., &lt;code&gt;surl/update&lt;/code&gt;) is not included in the token&amp;rsquo;s &lt;code&gt;scope&lt;/code&gt; claim (e.g., when a client possessing only &lt;code&gt;surl/create&lt;/code&gt; executes a PUT).&lt;/li&gt;
+&lt;li&gt;Note: Since a 403 may also be returned due to rejection by business logic inside Lambda or AWS WAF, trace &lt;code&gt;$context.authorizer.error&lt;/code&gt; in CloudWatch Access Logs to identify whether it is an edge rejection or an application-layer rejection.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
+&lt;/h2&gt;&lt;p&gt;Typical error cases in real environments, along with verification logs and recovery workflows.&lt;/p&gt;
+&lt;h3 id="case-1-401-unauthorized-occurring-after-token-acquisition"&gt;Case 1: 401 Unauthorized Occurring After Token Acquisition
+&lt;/h3&gt;&lt;p&gt;When sending a request with a token acquired from the Cognito token endpoint, a 401 may be returned immediately. A representative cause is the absence of the &lt;code&gt;aud&lt;/code&gt; claim in tokens acquired via Client Credentials and a mismatch with the &lt;code&gt;Audience&lt;/code&gt; configuration.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Decode and verify token claims&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;lt;jwt_access_token&amp;gt;&amp;#34;&lt;/span&gt; | cut -d. -f2 | base64 -d 2&amp;amp;gt;/dev/null | jq .
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;When the decode result contains no &lt;code&gt;aud&lt;/code&gt; key and only a &lt;code&gt;client_id&lt;/code&gt; key is present, recheck whether the value registered in API Gateway&amp;rsquo;s &lt;code&gt;Audience&lt;/code&gt; field matches the Cognito App Client ID exactly.&lt;/p&gt;
+&lt;h3 id="case-2-scope-verification-and-terminal-logs-when-403-forbidden-occurs"&gt;Case 2: Scope Verification and Terminal Logs When 403 Forbidden Occurs
+&lt;/h3&gt;&lt;p&gt;Verification procedure when a 403 is returned on the update endpoint (PUT) despite sending a valid token.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X PUT &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/updateUrl/xyz890&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer eyJraWQiOiJ4eXoiLCJhbGciOiJSUzI1NiJ9...&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/updated&amp;#34;}&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 403 Forbidden
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:12:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 23
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;message&amp;#34;:&amp;#34;Forbidden&amp;#34;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Verify authorization denial in the API Gateway access logs.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws logs tail /aws/vendedlogs/http-api --since 5m --format short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-12-13T06:12:00.104Z [AUTHORIZER] Request denied: Token scopes [surl/create] do not match required route scopes [surl/update]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Allow authorization to pass successfully by adding &lt;code&gt;surl/update&lt;/code&gt; to Cognito&amp;rsquo;s OAuth Scope settings (custom scopes) during token reissuance and modifying the token request payload.&lt;/p&gt;
+&lt;h3 id="case-3-status-transition-logs-during-normal-connectivity"&gt;Case 3: Status Transition Logs During Normal Connectivity
+&lt;/h3&gt;&lt;p&gt;Terminal execution logs after correcting the configuration. Verify that creation via POST (201), update via PUT (200), and redirect on the public endpoint (302) are consistent.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 1. Create Request (POST)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X POST &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/createUrl&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer $ACCESS_TOKEN&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/target&amp;#34;}&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 201 Created
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:01 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 64
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;short_token&amp;#34;:&amp;#34;xyz890&amp;#34;,&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/target&amp;#34;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 2. Update Destination Request (PUT)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X PUT &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/updateUrl/xyz890&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer $ACCESS_TOKEN&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/updated&amp;#34;}&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:02 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 57
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;status&amp;#34;:&amp;#34;success&amp;#34;,&amp;#34;message&amp;#34;:&amp;#34;URL updated successfully&amp;#34;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 3. Unauthenticated Redirect (GET)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/redirect/xyz890&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 302 Found
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Location: https://example.com/updated
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:03 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-backend-data-store-consistency-and-lambda-console-testing-caveats"&gt;5. Backend Data Store Consistency and Lambda Console Testing Caveats
+&lt;/h2&gt;&lt;p&gt;When running test events using the AWS Lambda console &amp;ldquo;Test&amp;rdquo; feature and injecting mock claims (&lt;code&gt;requestContext.authorizer.jwt.claims&lt;/code&gt;), verifying writes between the function logic and DynamoDB is possible. However, this method does not pass through any of the following actual layers:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;TLS handshake and network transport&lt;/li&gt;
+&lt;li&gt;Header parsing and signature verification by API Gateway&lt;/li&gt;
+&lt;li&gt;Key matching against the Cognito JWKS endpoint&lt;/li&gt;
+&lt;li&gt;Route-level scope compliance evaluation&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Therefore, even if an HTTP 200/201 is returned in a console test, it does not prove that the JWT authentication infrastructure is functioning correctly. Verification work must be conducted by executing requests via an HTTP client against the actual API Gateway public URL, tracking state transitions (&lt;code&gt;PutItem&lt;/code&gt;, &lt;code&gt;UpdateItem&lt;/code&gt;) in the DynamoDB table in tandem.&lt;/p&gt;
+&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;💡 &lt;b&gt;Ensuring Changes Take Effect&lt;/b&gt;: After modifying authorizer definitions or route scopes in an API Gateway HTTP API, if &amp;ldquo;Auto-deploy&amp;rdquo; is not enabled for the stage, changes will not take effect unless an explicit deployment is executed.&lt;/li&gt;
+&lt;li&gt;⚠️ &lt;b&gt;Avoiding Fail-Open&lt;/b&gt;: Modifying an authorizer to &lt;code&gt;NONE&lt;/code&gt; for troubleshooting purposes during authorization error investigations is strictly prohibited. The moment changes are deployed to the stage, internal endpoints become exposed to the internet without authentication; therefore, address issues by separating stages or utilizing log-based analysis.&lt;/li&gt;
+&lt;li&gt;🛠️ &lt;b&gt;Protecting Public Redirects&lt;/b&gt;: For the unauthenticated &lt;code&gt;GET /redirect/{token}&lt;/code&gt; route, implement Open Redirect validation logic inside Lambda to prevent redirection to malicious destinations, and combine this with request rate control via rate limiting or AWS WAF.&amp;lt;/jwt_access_token&amp;gt;&amp;lt;/cognito_app_client_id&amp;gt;&amp;lt;/user_pool_id&amp;gt;&amp;lt;/user_pool_id&amp;gt;&lt;/region&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>
