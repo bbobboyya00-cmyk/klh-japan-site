@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Auto-Restart on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/auto-restart/</link><description>Recent content in Auto-Restart on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Thu, 17 Dec 2026 10:54:03 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/auto-restart/index.xml" rel="self" type="application/rss+xml"/><item><title>Building Nginx Process Auto-Recovery and Slack Incident Notification Hooks via systemd Unit Extensions</title><link>https://klifehack.com/en/p/systemd-nginx-auto-restart-slack-notification/</link><pubDate>Thu, 17 Dec 2026 10:54:03 +0900</pubDate><guid>https://klifehack.com/en/p/systemd-nginx-auto-restart-slack-notification/</guid><description>&lt;h2 id="1-architectural-background-and-failure-bottlenecks"&gt;1. Architectural Background and Failure Bottlenecks
+&lt;/h2&gt;&lt;p&gt;As infrastructure scale expands, web server or reverse proxy process termination becomes a critical issue that must be avoided. Specifically, if the upstream DNS fails to respond temporarily during Nginx startup or reload, Nginx outputs an &lt;code&gt;nginx: [emerg] host not found in upstream&lt;/code&gt; error and immediately exits.&lt;/p&gt;
+&lt;p&gt;If the process does not automatically restart even after network or DNS connectivity is restored, a risk exists that the service outage will persist until manual intervention occurs. Even for issues where root-cause identification takes only a few minutes, the delay in detection often accounts for the majority of the total outage duration. This configuration note covers the setup procedures and operational considerations for automatic process recovery (Auto-Restart) using systemd unit overrides, as well as a lightweight Slack notification system using &lt;code&gt;ExecStopPost&lt;/code&gt; / &lt;code&gt;ExecStartPost&lt;/code&gt; hooks.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="2-nginx-dns-resolution-trap-and-system-behavior"&gt;2. Nginx DNS Resolution Trap and System Behavior
+&lt;/h2&gt;&lt;p&gt;In a standard configuration, Nginx&amp;rsquo;s operational specification performs DNS resolution for hostnames specified in the &lt;code&gt;upstream&lt;/code&gt; block only once at startup.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Nginx Startup] ──&amp;amp;gt; [Queries DNS for Upstream Hostnames] ──&amp;amp;gt; [DNS Unresponsive] ──&amp;amp;gt; [Nginx Fatal Crash]
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;If the DNS server is unreachable immediately after startup, Nginx terminates abnormally (Exit Status &amp;gt; 0). Because this issue is caused by temporary network connectivity failures rather than configuration syntax errors, a mechanism to restart the process after network restoration is required. Executing automatic retries at the process control layer prevents service outages caused by transient DNS downtime.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="3-auto-restart-configuration-via-systemd-unit-override"&gt;3. Auto-Restart Configuration via systemd Unit Override
+&lt;/h2&gt;&lt;p&gt;Direct editing of &lt;code&gt;/lib/systemd/system/nginx.service&lt;/code&gt; managed by a package manager results in changes being overwritten during package updates. Therefore, &lt;code&gt;systemctl edit nginx&lt;/code&gt; is used to generate a drop-in override file.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl edit nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Inject the following override configuration.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Service]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;Restart&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;on-failure&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;RestartSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;1s&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStopPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh down&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStartPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh up&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Unit]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;StartLimitIntervalSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="parameter-roles-and-constraints"&gt;Parameter Roles and Constraints
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;Restart=on-failure&lt;/code&gt; executes a restart only upon abnormal termination or signal reception, excluding normal exits (exit code 0 or &lt;code&gt;systemctl stop&lt;/code&gt;). &lt;code&gt;RestartSec=1s&lt;/code&gt; sets the backoff time from process termination to restart attempt to 1 second. &lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; disables systemd&amp;rsquo;s default restart rate limit (StartLimitBurst). This is a required parameter to continuously maintain restart attempts even during prolonged DNS outages.&lt;/p&gt;
+&lt;p&gt;Commands for applying the settings and verifying reflection are as follows.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl daemon-reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl show nginx -p Restart -p StartLimitIntervalSec
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-implementation-of-event-driven-slack-notification-script"&gt;4. Implementation of Event-Driven Slack Notification Script
+&lt;/h2&gt;&lt;p&gt;In addition to simply auto-restarting the process, implement a configuration that notifies engineers upon anomaly detection. Rather than using periodic polling via crontab, systemd service execution hooks (&lt;code&gt;ExecStopPost&lt;/code&gt;, &lt;code&gt;ExecStartPost&lt;/code&gt;) are utilized to invoke the notification script in an event-driven manner.&lt;/p&gt;
+&lt;p&gt;The prefix &lt;code&gt;-&lt;/code&gt; when invoking the script (e.g., &lt;code&gt;- /usr/local/bin/nginx-slack.sh&lt;/code&gt;) is an error-ignore flag to ensure that even if the notification script fails, it does not block the management of the Nginx process itself.&lt;/p&gt;
+&lt;p&gt;The implementation code for &lt;code&gt;/usr/local/bin/nginx-slack.sh&lt;/code&gt; is as follows.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/bin/bash
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Path: /usr/local/bin/nginx-slack.sh&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Permissions: root:root 700&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;WEBHOOK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;https://hooks.slack.com/services/YOUR/MANAGED/WEBHOOK_URL&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;MARK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/run/nginx-alert.down
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HOST&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;hostname&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;send&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; curl -s -m &lt;span style="color:#ae81ff"&gt;5&lt;/span&gt; -X POST -H &lt;span style="color:#e6db74"&gt;&amp;#39;Content-type: application/json&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --data &lt;span style="color:#e6db74"&gt;&amp;#34;{\&amp;#34;text\&amp;#34;:\&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;\&amp;#34;}&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$WEBHOOK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;amp;gt;/dev/null
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; down&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Do not notify if stopped by normal administrative action (systemctl stop)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;success&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Spam prevention: Suppress consecutive notifications within 10 minutes (600 seconds)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$((&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;date +%s&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;-&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;stat -c %Y &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;))&lt;/span&gt; -lt &lt;span style="color:#ae81ff"&gt;600&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; touch &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;🚨 [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process aborted unexpectedly (result=&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;) - Initiating auto-restart sequence.&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; up&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Do not send recovery notification if not in a failure state (flag file does not exist)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rm -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;✅ [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process recovered and operating normally.&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Grant execution permissions.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chmod &lt;span style="color:#ae81ff"&gt;700&lt;/span&gt; /usr/local/bin/nginx-slack.sh
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chown root:root /usr/local/bin/nginx-slack.sh
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="script-logic-structure"&gt;Script Logic Structure
+&lt;/h3&gt;&lt;p&gt;The &lt;code&gt;SERVICE_RESULT&lt;/code&gt; environment variable is an internal variable passed by systemd to the hook process. Because it evaluates to &lt;code&gt;success&lt;/code&gt; during &lt;code&gt;systemctl stop&lt;/code&gt;, false alerts during manual maintenance are reliably avoided. The flag file (&lt;code&gt;/run/nginx-alert.down&lt;/code&gt;) is created only during abnormal termination and deleted upon successful restart. This prevents false recovery notifications from being sent during normal OS boots or manual startups. Furthermore, a cooldown mechanism based on a 10-minute timestamp comparison is implemented to prevent Webhook spam if a continuous DNS outage causes a restart loop.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="5-troubleshooting"&gt;5. Troubleshooting
+&lt;/h2&gt;&lt;p&gt;Summary of typical configuration friction points and mitigation methods encountered during failures or testing.&lt;/p&gt;
+&lt;h3 id="test-failures-caused-by-systemctl-stop"&gt;Test Failures Caused by systemctl stop
+&lt;/h3&gt;&lt;p&gt;Executing &lt;code&gt;systemctl stop nginx&lt;/code&gt; does not satisfy the &lt;code&gt;Restart=on-failure&lt;/code&gt; condition, so automatic restart and down notifications are not triggered. To verify functionality, kill the master process directly using &lt;code&gt;kill -9&lt;/code&gt;.&lt;/p&gt;
+&lt;h3 id="process-delays-due-to-webhook-unresponsiveness"&gt;Process Delays Due to Webhook Unresponsiveness
+&lt;/h3&gt;&lt;p&gt;If &lt;code&gt;-m 5&lt;/code&gt; (5-second timeout) is omitted from &lt;code&gt;curl&lt;/code&gt;, the notification process may hang during network failures. Additionally, omitting &lt;code&gt;ExecStopPost=-&lt;/code&gt; on the systemd side allows the exit code of the notification process to impact systemd&amp;rsquo;s status transitions.&lt;/p&gt;
+&lt;h3 id="monitoring-halt-due-to-restart-limits"&gt;Monitoring Halt Due to Restart Limits
+&lt;/h3&gt;&lt;p&gt;If setting &lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; is omitted, systemd gives up restarting due to default rate limits (e.g., 5 attempts in 10 seconds) and leaves the service permanently halted in a &lt;code&gt;failed&lt;/code&gt; state.&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="6-terminal-verification-protocols"&gt;6. Terminal Verification Protocols
+&lt;/h2&gt;&lt;p&gt;Example verification logs for status checking and failure simulation after applying settings.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo systemctl daemon-reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl show nginx -p Restart -p StartLimitIntervalSec
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Restart=on-failure
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;StartLimitIntervalSecUSec=0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo kill -9 $(cat /run/nginx.pid)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sleep 2
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl status nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Drop-In: /etc/systemd/system/nginx.service.d
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─override.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-17 10:15:02 UTC; 1s ago
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14205 ExecStopPost=/usr/local/bin/nginx-slack.sh down (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14208 ExecStartPost=/usr/local/bin/nginx-slack.sh up (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 14207 (nginx)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4663)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 4.2M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 12ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14207 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14209 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─14210 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="7-operational-notes"&gt;7. Operational Notes
+&lt;/h2&gt;&lt;p&gt;As a routine maintenance procedure, stopping Nginx for maintenance work must always be executed with &lt;code&gt;systemctl stop nginx&lt;/code&gt;. Using &lt;code&gt;kill -9&lt;/code&gt; or improper termination commands on the process will unintentionally trigger auto-recovery logic and alert notifications.&lt;/p&gt;
+&lt;p&gt;When testing notification channel connectivity, verifying the notification script individually can be performed safely by executing it directly with dummy environment variables: &lt;code&gt;sudo SERVICE_RESULT=exit-code /usr/local/bin/nginx-slack.sh down&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;To implement dual monitoring, combining host-internal self-healing via systemd with external monitoring probes (such as GitLab CI Probe or external HTTP monitoring tools) completes a resilient architecture capable of handling hung states where the process is alive but non-responsive.&lt;/p&gt;</description></item></channel></rss>

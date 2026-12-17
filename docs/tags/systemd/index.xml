@@ -1,4 +1,117 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/systemd/</link><description>Recent content in Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Wed, 09 Dec 2026 10:26:05 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/systemd/index.xml" rel="self" type="application/rss+xml"/><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/systemd/</link><description>Recent content in Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Thu, 17 Dec 2026 10:54:01 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/systemd/index.xml" rel="self" type="application/rss+xml"/><item><title>systemdユニット拡張によるNginxプロセス自動復旧とSlack障害通知フックの構築</title><link>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</link><pubDate>Thu, 17 Dec 2026 10:54:01 +0900</pubDate><guid>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</guid><description>&lt;h2 id="1-建築的背景と障害のボトルネック"&gt;1. 建築的背景と障害のボトルネック
+&lt;/h2&gt;&lt;p&gt;インフラストラクチャの規模が拡大するにつれ、Webサーバーやリバースプロキシプロセスの停止は回避すべき重要な課題となります。特にNginxの起動時やリロード時にアップストリームDNSが一時的に応答しない場合、Nginxは &lt;code&gt;nginx: [emerg] host not found in upstream&lt;/code&gt; エラーを出力して即座に終了します。&lt;/p&gt;
+&lt;p&gt;ネットワークやDNSの疎通が復旧した後もプロセスが自動再開されない場合、手動介入が行われるまでサービス停止が継続するリスクが存在します。原因特定自体が数分で完了する問題であっても、検知までの遅延が障害全体の大部分を占めることになります。本構成ノートでは、systemdのユニットオーバーライド機能を活用した自動プロセス復旧（Auto-Restart）および &lt;code&gt;ExecStopPost&lt;/code&gt; / &lt;code&gt;ExecStartPost&lt;/code&gt; フックを用いた軽量なSlack通知システムの構築手順と運用上の注意点を解説します。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="2-nginxのdns名前解決トラップとシステム動作"&gt;2. NginxのDNS名前解決トラップとシステム動作
+&lt;/h2&gt;&lt;p&gt;Nginxは標準的な構成において、起動時に &lt;code&gt;upstream&lt;/code&gt; ブロックへ指定されたホスト名のDNS解決を1度だけ実行する動作仕様を持っています。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Nginx Startup] ──&amp;amp;gt; [Queries DNS for Upstream Hostnames] ──&amp;amp;gt; [DNS Unresponsive] ──&amp;amp;gt; [Nginx Fatal Crash]
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;起動直後のタイミングでDNSサーバーに到達できない場合、Nginxは異常終了（Exit Status &amp;gt; 0）します。この問題は設定ファイルの文法エラーではなく、一時的なネットワークの疎通障害に起因するため、ネットワーク復旧後にプロセスを再起動する仕組みが必要です。プロセス制御レイヤーで自動再試行を行うことで、過渡的なDNSダウンによるサービス障害を防ぐことができます。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="3-systemd-unit-overrideによる自動再起動設定"&gt;3. systemd Unit Overrideによる自動再起動設定
+&lt;/h2&gt;&lt;p&gt;パッケージ管理下の &lt;code&gt;/lib/systemd/system/nginx.service&lt;/code&gt; を直接編集すると、パッケージ更新時に変更が上書きされます。そのため &lt;code&gt;systemctl edit nginx&lt;/code&gt; を使用してドロップインのオーバーライドファイルを生成します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl edit nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;以下のオーバーライド設定を注入します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Service]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;Restart&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;on-failure&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;RestartSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;1s&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStopPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh down&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStartPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh up&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Unit]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;StartLimitIntervalSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="パラメーターの役割と制約"&gt;パラメーターの役割と制約
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;Restart=on-failure&lt;/code&gt; は、正常終了（exit code 0 や &lt;code&gt;systemctl stop&lt;/code&gt;）以外の異常終了やシグナル受信時のみ再起動を実行します。&lt;code&gt;RestartSec=1s&lt;/code&gt; は、プロセス停止から再起動試行までのバックオフ時間を1秒に設定します。&lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; は、systemdのデフォルト再起動回数制限（StartLimitBurst）を無効化します。長時間のDNS障害時にも再起動試行を継続維持するために必須のパラメーターです。&lt;/p&gt;
+&lt;p&gt;設定の適用と反映確認コマンドは以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl daemon-reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl show nginx -p Restart -p StartLimitIntervalSec
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-イベント駆動型slack通知スクリプトの実装"&gt;4. イベント駆動型Slack通知スクリプトの実装
+&lt;/h2&gt;&lt;p&gt;単にプロセスを自動再起動するだけでなく、異常検知時にエンジニアへ通知を行う構成を実装します。crontabによる定期ポーリングではなく、systemdのサービス実行フック（&lt;code&gt;ExecStopPost&lt;/code&gt;, &lt;code&gt;ExecStartPost&lt;/code&gt;）を利用してイベント駆動型で通知スクリプトを呼び出します。&lt;/p&gt;
+&lt;p&gt;スクリプト呼び出し時のプレフィックス &lt;code&gt;-&lt;/code&gt;（例: &lt;code&gt;- /usr/local/bin/nginx-slack.sh&lt;/code&gt;）は、通知スクリプトが失敗した場合でもNginxプロセスの管理自体をブロックさせないためのエラー無視フラグです。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;/usr/local/bin/nginx-slack.sh&lt;/code&gt; の実装コードは以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/bin/bash
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Path: /usr/local/bin/nginx-slack.sh&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Permissions: root:root 700&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;WEBHOOK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;https://hooks.slack.com/services/YOUR/MANAGED/WEBHOOK_URL&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;MARK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/run/nginx-alert.down
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HOST&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;hostname&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;send&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; curl -s -m &lt;span style="color:#ae81ff"&gt;5&lt;/span&gt; -X POST -H &lt;span style="color:#e6db74"&gt;&amp;#39;Content-type: application/json&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --data &lt;span style="color:#e6db74"&gt;&amp;#34;{\&amp;#34;text\&amp;#34;:\&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;\&amp;#34;}&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$WEBHOOK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;amp;gt;/dev/null
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; down&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 正常な管理者操作による停止（systemctl stop）の場合は通知しない&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;success&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# スパム防止：10分（600秒）以内の連続通知を抑制&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$((&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;date +%s&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;-&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;stat -c %Y &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;))&lt;/span&gt; -lt &lt;span style="color:#ae81ff"&gt;600&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; touch &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;🚨 [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process aborted unexpectedly (result=&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;) - Initiating auto-restart sequence.&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; up&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 過去に障害状態（フラグファイルが存在）でない場合は復旧通知を出さない&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rm -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;✅ [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process recovered and operating normally.&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実行権限の付与を行います。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chmod &lt;span style="color:#ae81ff"&gt;700&lt;/span&gt; /usr/local/bin/nginx-slack.sh
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chown root:root /usr/local/bin/nginx-slack.sh
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="スクリプトのロジック構造"&gt;スクリプトのロジック構造
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;SERVICE_RESULT&lt;/code&gt; 環境変数は、systemdがフックプロセスに渡す内部変数です。&lt;code&gt;systemctl stop&lt;/code&gt; 実行時は &lt;code&gt;success&lt;/code&gt; となるため、手動保守時の誤アラートを確実に回避します。フラグファイル（&lt;code&gt;/run/nginx-alert.down&lt;/code&gt;）は異常停止時のみ作成され、再起動成功時に削除されます。これにより、通常OS起動時や手動起動時に復旧通知が誤送信されるのを防止します。さらに、10分間のタイムスタンプ比較によるクールダウン機構を搭載し、DNS障害が継続して再起動ループに陥った際のWebhookスパムを防ぎます。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="5-troubleshooting"&gt;5. Troubleshooting
+&lt;/h2&gt;&lt;p&gt;障害発生時やテスト時に直面する代表的な設定上の摩擦要因（Friction Points）と対処法をまとめます。&lt;/p&gt;
+&lt;h3 id="systemctl-stop-によるテストの失敗"&gt;systemctl stop によるテストの失敗
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;systemctl stop nginx&lt;/code&gt; を実行しても &lt;code&gt;Restart=on-failure&lt;/code&gt; の条件を満たさないため、自動再起動およびダウン通知は発動しません。動作確認を行う場合は、&lt;code&gt;kill -9&lt;/code&gt; でマスタープロセスを直接終了させる必要があります。&lt;/p&gt;
+&lt;h3 id="webhookの無応答によるプロセス遅延"&gt;Webhookの無応答によるプロセス遅延
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;curl&lt;/code&gt; に &lt;code&gt;-m 5&lt;/code&gt;（タイムアウト5秒）を指定しない場合、ネットワーク障害時に通知処理がハングアップする恐れがあります。また、systemd側の &lt;code&gt;ExecStopPost=-&lt;/code&gt; の記述を漏らすと、通知処理の終了コードがsystemdのステータス遷移に影響を与えます。&lt;/p&gt;
+&lt;h3 id="再起動上限による監視停止"&gt;再起動上限による監視停止
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; を設定し忘れると、systemdはデフォルトのレート制限（10秒間に5回など）によって再起動を諦め、サービスを &lt;code&gt;failed&lt;/code&gt; 状態で永久停止させます。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h2 id="6-terminal-verification-protocols"&gt;6. Terminal Verification Protocols
+&lt;/h2&gt;&lt;p&gt;設定適用後の状態確認および障害シミュレーションの検証ログ例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo systemctl daemon-reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl show nginx -p Restart -p StartLimitIntervalSec
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Restart=on-failure
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;StartLimitIntervalSecUSec=0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo kill -9 $(cat /run/nginx.pid)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sleep 2
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl status nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Drop-In: /etc/systemd/system/nginx.service.d
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─override.conf
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-17 10:15:02 UTC; 1s ago
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14205 ExecStopPost=/usr/local/bin/nginx-slack.sh down (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14208 ExecStartPost=/usr/local/bin/nginx-slack.sh up (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 14207 (nginx)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4663)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 4.2M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 12ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14207 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14209 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─14210 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="7-operational-notes"&gt;7. Operational Notes
+&lt;/h2&gt;&lt;p&gt;定期保守手順として、保守作業によるNginxの停止は必ず &lt;code&gt;systemctl stop nginx&lt;/code&gt; で実行してください。プロセスの &lt;code&gt;kill -9&lt;/code&gt; や不適切な終了コマンドの使用は自動復旧ロジックおよびアラート通知を意図せず誘発します。&lt;/p&gt;
+&lt;p&gt;通知チャネルの疎通テストを行う場合、通知スクリプト単体の検証は環境変数をダミー付与して直接実行することで安全に行えます: &lt;code&gt;sudo SERVICE_RESULT=exit-code /usr/local/bin/nginx-slack.sh down&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;二重監視の導入として、ホスト内部のsystemdによる自己修復機構に加えて、外部の監視プローブ（GitLab CI Probeや外部HTTP監視ツール）を併用することで、プロセスは生存していてもレスポンスを返さないハングアップ状態にも対処できる堅牢な構成が完成します。&lt;/p&gt;</description></item><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt; +---------------------------------------+
  | Client / Web Browser |
  +-------------------+-------------------+
