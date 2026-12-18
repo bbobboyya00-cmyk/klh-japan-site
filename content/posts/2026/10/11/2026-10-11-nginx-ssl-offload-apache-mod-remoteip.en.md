@@ -3,6 +3,7 @@ title: "Implementing SSL Offloading with Nginx Reverse Proxy and Apache mod_remo
 slug: "nginx-ssl-offload-apache-mod-remoteip"
 date: 2026-10-11T10:07:10+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Technical note documenting client real IP restoration procedures and configuration verification logs using mod_remoteip when terminating SSL at Nginx and forwarding traffic to backend Apache."
 categories: ["Linux System Admin"]
@@ -171,9 +172,9 @@ Common friction points during the initial deployment of a reverse proxy configur
 - <b>Verification Procedure</b>:
 
   ```bash
-  # SELinuxによるHTTPネットワーク接続許可フラグの確認
+  # Check SELinux HTTP network permissions
   getsebool httpd_can_network_connect
-  # 無効（off）の場合は有効化
+  # Review policy before enabling access
   setsebool -P httpd_can_network_connect 1
   ```
 
@@ -224,7 +225,7 @@ It can be confirmed that the client's real source IP address (`203.0.113.45`) is
   ```nginx
   upstream backend_cluster {
       server 192.168.20.12:80 max_fails=3 fail_timeout=10s;
-      # 追加のバックエンドノードを順次定義
+      # Add backend nodes here
   }
   ```
 

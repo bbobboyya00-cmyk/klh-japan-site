@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache-Httpd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/apache-httpd/</link><description>Recent content in Apache-Httpd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Wed, 23 Sep 2026 10:20:37 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/apache-httpd/index.xml" rel="self" type="application/rss+xml"/><item><title>mod_proxyによるApache HTTP ServerとTomcatの連携制御手法</title><link>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</link><pubDate>Wed, 23 Sep 2026 10:20:37 +0900</pubDate><guid>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</guid><description>&lt;p&gt;マルチティアWebアーキテクチャの設計において、静的コンテンツと動的アプリケーションロジックの処理を分離することは、システム全体の可用性とリソース効率を向上させるための標準的なアプローチです。Tomcat単体で静的ファイル（HTML、CSS、JavaScript、画像など）を処理させる構成は、JVMのガベージコレクション（GC）のオーバーヘッドを増加させ、スレッドプールを不要に消費する原因となります。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache-Httpd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/apache-httpd/</link><description>Recent content in Apache-Httpd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/apache-httpd/index.xml" rel="self" type="application/rss+xml"/><item><title>mod_proxyによるApache HTTP ServerとTomcatの連携制御手法</title><link>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</link><pubDate>Wed, 23 Sep 2026 10:20:37 +0900</pubDate><guid>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</guid><description>&lt;p&gt;マルチティアWebアーキテクチャの設計において、静的コンテンツと動的アプリケーションロジックの処理を分離することは、システム全体の可用性とリソース効率を向上させるための標準的なアプローチです。Tomcat単体で静的ファイル（HTML、CSS、JavaScript、画像など）を処理させる構成は、JVMのガベージコレクション（GC）のオーバーヘッドを増加させ、スレッドプールを不要に消費する原因となります。&lt;/p&gt;
 &lt;p&gt;本稿では、フロントエンドのWebサーバーおよびリバースプロキシとしてApache HTTP Server（以下、Apache）を配置し、バックエンドのWebアプリケーションサーバー（WAS）であるApache Tomcat（以下、Tomcat）へ動的リクエストを転送する連携基盤の構築手順を解説します。連携モジュールには、バイナリプロトコルであるAJP（mod_jk）に比べ、設定がシンプルでHTTP/1.1の標準的なセマンティクスを維持しやすい&lt;code&gt;mod_proxy_http&lt;/code&gt;を採用します。&lt;/p&gt;
 &lt;h2 id="システムトポロジーと検証環境"&gt;システムトポロジーと検証環境
 &lt;/h2&gt;&lt;p&gt;本構成は、同一ホスト内にApacheとTomcatを共存させるコロケーションモデルを前提としています。マルチノード構成に拡張する場合は、プロキシ転送先のアドレスを対象WASのIPアドレスに適宜変更してください。&lt;/p&gt;
@@ -67,21 +67,19 @@
 &lt;h2 id="検証用jspアーティファクトの作成"&gt;検証用JSPアーティファクトの作成
 &lt;/h2&gt;&lt;p&gt;プロキシ経由での動的スクリプト実行を検証するため、Tomcatのドキュメントルートにシステム時刻を出力するJSPファイルを配置します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nano /opt/tomcat/webapps/ROOT/test.jsp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;```&lt;/span&gt;jsp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;amp;lt;%@ page contentType&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;text/html; charset=UTF-8&amp;#34;&lt;/span&gt; %&amp;amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;amp;lt;%@ page import&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;java.util.Date&amp;#34;&lt;/span&gt; %&amp;amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;html&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;head&amp;gt;&amp;lt;title&amp;gt;Integration Test&amp;lt;/title&amp;gt;&amp;lt;/head&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;body&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;h1&amp;gt;Apache &amp;amp;amp; Tomcat Integration Test&amp;lt;/h1&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;h3&amp;gt;Current Time: &amp;amp;lt;%&lt;span style="color:#f92672"&gt;=&lt;/span&gt; new Date&lt;span style="color:#f92672"&gt;()&lt;/span&gt; %&amp;amp;gt;&amp;lt;/h3&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Request URI: &amp;amp;lt;%&lt;span style="color:#f92672"&gt;=&lt;/span&gt; request.getRequestURI&lt;span style="color:#f92672"&gt;()&lt;/span&gt; %&amp;amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;/body&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;/html&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;pre tabindex="0"&gt;&lt;code class="language-jsp" data-lang="jsp"&gt;&amp;amp;lt;%@ page contentType=&amp;#34;text/html; charset=UTF-8&amp;#34; %&amp;amp;gt;
+&amp;amp;lt;%@ page import=&amp;#34;java.util.Date&amp;#34; %&amp;amp;gt;
+&amp;lt;html&amp;gt;
+&amp;lt;head&amp;gt;&amp;lt;title&amp;gt;Integration Test&amp;lt;/title&amp;gt;&amp;lt;/head&amp;gt;
+&amp;lt;body&amp;gt;
+&amp;lt;h1&amp;gt;Apache &amp;amp;amp; Tomcat Integration Test&amp;lt;/h1&amp;gt;
+&amp;lt;h3&amp;gt;Current Time: &amp;amp;lt;%= new Date() %&amp;amp;gt;&amp;lt;/h3&amp;gt;
+Request URI: &amp;amp;lt;%= request.getRequestURI() %&amp;amp;gt;
+
+
+&amp;lt;/body&amp;gt;
+&amp;lt;/html&amp;gt;
+&lt;/code&gt;&lt;/pre&gt;&lt;hr&gt;
 &lt;h2 id="mod_proxyによる連携設定"&gt;mod_proxyによる連携設定
 &lt;/h2&gt;&lt;p&gt;Apacheでリバースプロキシ機能を有効化するには、&lt;code&gt;proxy&lt;/code&gt;モジュールおよびHTTPプロトコルを処理する&lt;code&gt;proxy_http&lt;/code&gt;モジュールを有効化する必要があります。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo a2enmod proxy proxy_http

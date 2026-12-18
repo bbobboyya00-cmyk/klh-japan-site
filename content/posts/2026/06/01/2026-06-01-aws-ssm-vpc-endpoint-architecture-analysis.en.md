@@ -3,6 +3,7 @@ title: "Design and Implementation of VPC Endpoints in AWS Systems Manager: Struc
 slug: "aws-ssm-vpc-endpoint-architecture-analysis"
 date: 2026-05-27T10:40:20+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "A VPC endpoint design guide for operating AWS Systems Manager (SSM) in private subnets. Detailed explanation of the differences between Interface and Gateway types, security group settings, and CLI verification procedures."
 categories: ["Linux System Admin"]
@@ -10,9 +11,6 @@ tags: ["aws-ssm", "vpc-endpoint", "privatelink", "security-group", "aws-cli"]
 author: "K-Life Hack"
 ---
 
-# AWS VPC Endpoint Design and Implementation: Structural Understanding of Secure Private Connections
-
-<b>meta_description</b>: Detailed explanation of the operating principles of Interface and Gateway VPC endpoints, security design for SSM operations, and CLI verification processes from a system architect's perspective.
 
 ## 1. Basic Concepts and Design Philosophy of VPC Endpoints
 

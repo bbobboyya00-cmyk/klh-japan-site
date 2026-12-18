@@ -3,6 +3,7 @@ title: "Git Worktreeと暗号化コミット署名で構成するマルチブラ
 slug: "advanced-git-worktree-cherrypick-signing"
 date: 2026-12-07T10:59:21+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "GitのDAG構造に基づいたWorktreeによる作業分離、zdiff3やrerereを活用したコンフリクト自動解決、SSHおよびoct-gitを用いた暗号化コミット署名の構築手順とトラブルシューティングを解説します。"
 categories: ["DevOps Logistics"]
@@ -44,6 +45,8 @@ author: "K-Life Hack"
 # ~/.gitconfig
 [includeIf "gitdir:~/work/"]
     path = ~/.gitconfig-work
+
+```
 
 ```ini
 # ~/.gitconfig-work

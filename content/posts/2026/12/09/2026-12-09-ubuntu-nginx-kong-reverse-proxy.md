@@ -3,6 +3,7 @@ title: "Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gatew
 slug: "ubuntu-nginx-kong-reverse-proxy"
 date: 2026-12-09T10:26:05+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Ubuntu 24.04 LTS環境にてNginx公式APTリポジトリから安定版を導入し、静的ファイル配信とKong Gatewayへの/api/転送ルーティングを構成する検証手順。"
 categories: ["Linux System Admin"]
@@ -55,6 +56,8 @@ sudo apt-get update &gt;/dev/null &amp;&amp; sudo apt-get install -y curl gnupg2
 curl -s https://nginx.org/keys/nginx_signing.key | gpg --dearmor | sudo tee /usr/share/keyrings/nginx-archive-keyring.gpg &gt;/dev/null
 ls -l /usr/share/keyrings/nginx-archive-keyring.gpg
 
+```
+
 ```text
 -rw-r--r-- 1 root root 8538 Dec  6 17:10 /usr/share/keyrings/nginx-archive-keyring.gpg
 ```
@@ -65,6 +68,8 @@ ls -l /usr/share/keyrings/nginx-archive-keyring.gpg
 
 ```bash
 echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/packages/ubuntu $(lsb_release -cs) nginx" | sudo tee /etc/apt/sources.list.d/nginx.list
+
+```
 
 ```text
 deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/packages/ubuntu noble nginx
@@ -77,6 +82,8 @@ deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/
 ```bash
 sudo apt-get update &gt;/dev/null &amp;&amp; sudo apt-get install -y nginx 2&gt;&amp;1 | grep -vE "^debconf|dpkg-preconfigure"
 nginx -v; apt-cache policy nginx | grep -E "Installed|nginx.org" | head -2
+
+```
 
 ```text
 Setting up nginx (1.30.8-1~noble) ...
@@ -131,6 +138,8 @@ EOF
 sudo rm -f /etc/nginx/conf.d/default.conf
 sudo nginx -t
 
+```
+
 ```text
 nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
@@ -147,6 +156,8 @@ echo '<!DOCTYPE html>
 <title>Test Page</title><h1>Service Active</h1>' | sudo tee /usr/share/nginx/html/index.html &gt;/dev/null
 sudo systemctl enable --now nginx 2&gt;&amp;1 | tail -1; systemctl is-active nginx
 
+```
+
 ```text
 Executing: /usr/lib/systemd/systemd-sysv-install enable nginx
 active
@@ -161,6 +172,8 @@ curl -s -o /dev/null -w '%{http_code}
 ' http://localhost/
 curl -s http://localhost/ | head -1
 
+```
+
 ```text
 200
 <!DOCTYPE html>
@@ -171,6 +184,8 @@ curl -s http://localhost/ | head -1
 
 ```bash
 curl -s -D - -o /dev/null http://localhost/api/sales/documents | grep -iE '^(server|via|x-trace-id):'
+
+```
 
 ```text
 Server: nginx/1.30.8

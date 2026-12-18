@@ -3,6 +3,7 @@ title: "Helmを用いたKubernetesアプリケーション管理とPrometheus監
 slug: "helm-kubernetes-prometheus-grafana-observability"
 date: 2026-07-27T10:09:04+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Helmを使用したKubernetesパッケージ管理の手順と、kube-prometheus-stackおよびカスタムマニフェストによるPrometheus/Grafana観測スタックのデプロイ構成を解説します。"
 categories: ["DevOps Logistics"]
@@ -111,13 +112,13 @@ Prometheus UIおよびGrafana Web UIへのポートフォワーディングを�
 
 ```bash
 # Prometheus UI ポートフォワード
-kubectl port-forward --address 0.0.0.0 svc/monitoring-kube-prometheus-prometheus 9090:9090 -n monitoring
+kubectl port-forward svc/monitoring-kube-prometheus-prometheus 9090:9090 -n monitoring
 
 # Grafana管理者パスワードの取得
 kubectl get secret --namespace monitoring -l app.kubernetes.io/component=admin-secret -o jsonpath="{.items[0].data.admin-password}" | base64 --decode ; echo
 
 # Grafana UI ポートフォワード
-kubectl port-forward --address 0.0.0.0 svc/monitoring-grafana 3000:80 -n monitoring
+kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
 ```
 
 カスタムの設定値（例: NodePortでの露出）を適用する場合は、オーバーライド用の <code>custom.yaml</code> を作成してインストールします。
@@ -128,6 +129,8 @@ grafana:
   service:
     type: NodePort
     nodePort: 30002
+
+```
 
 ```bash
 helm install monitoring . -f custom.yaml -n monitoring

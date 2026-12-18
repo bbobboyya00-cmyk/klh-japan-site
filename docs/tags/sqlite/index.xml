@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/sqlite/</link><description>Recent content in SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/sqlite/index.xml" rel="self" type="application/rss+xml"/><item><title>残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ</title><link>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:03 +0900</pubDate><guid>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;残席数を画面で確認してから購入ボタンを押すまでに、別の人が最後の1席を購入することがあります。予約を受け付ける側は、画面に表示した値を根拠にできません。&lt;/p&gt;
+&lt;h2 id="最小の例で差を確かめる"&gt;最小の例で差を確かめる
+&lt;/h2&gt;&lt;p&gt;Python 3.12.16 とインメモリの SQLite で、同じ席種に2回続けて更新をかけました。各試行の前に残数を1に戻します。外部の予約サービスには接続しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sqlite3&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(&lt;span style="color:#e6db74"&gt;&amp;#34;:memory:&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE seats (id INTEGER PRIMARY KEY, left_n INTEGER)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;INSERT INTO seats VALUES (1, 1)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; guarded &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (&lt;span style="color:#66d9ef"&gt;False&lt;/span&gt;, &lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;UPDATE seats SET left_n=1 WHERE id=1&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;UPDATE seats SET left_n=left_n-1 WHERE id=1&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; guarded:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;+=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34; AND left_n&amp;gt;0&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; counts &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(sql)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;rowcount &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; _ &lt;span style="color:#f92672"&gt;in&lt;/span&gt; range(&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; remaining &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT left_n FROM seats WHERE id=1&amp;#34;&lt;/span&gt;)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(guarded, counts, remaining)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;False [1, 1] -1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;True [1, 0] 0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;角括弧内はそれぞれの更新件数、最後の数字は残席数です。無条件の更新は2回とも成功して残数がマイナスになります。条件を付けると、2回目は SQL エラーにならずに更新件数が 0 になります。例外が出なかったという理由だけで予約完了を返すと、ここで誤受付が起きます。&lt;/p&gt;
+&lt;h2 id="実装で分けて考えること"&gt;実装で分けて考えること
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;更新件数が1のときだけ予約行を作り、同じトランザクションで確定します。予約行の作成に失敗したら残席の更新も取り消します。&lt;/li&gt;
+&lt;li&gt;更新件数が0の原因には、売り切れのほかに席種 ID の誤りもあります。表示メッセージを分ける場合は ID の存在を確認します。&lt;/li&gt;
+&lt;li&gt;決済後に通信が途切れた場合は、同じ申込 ID に対して前回の結果を返せるよう、一意制約と結果の保存を組み合わせます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;この例は逐次実行です。並行接続時のロック待ち、Redis と本体 DB の同期、処理性能は測っていません。次の試験では別々の接続から同時に申請し、残数と確定予約数の両方を照合します。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://www.sqlite.org/lang_update.html" target="_blank" rel="noopener"
+ &gt;SQLite UPDATE&lt;/a&gt; · &lt;a class="link" href="https://docs.python.org/3/library/sqlite3.html#sqlite3.Cursor.rowcount" target="_blank" rel="noopener"
+ &gt;Python sqlite3.Cursor.rowcount&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

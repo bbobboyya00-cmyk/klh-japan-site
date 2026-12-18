@@ -3,6 +3,7 @@ title: "Spring Cloud OpenFeignによる宣言的HTTPクライアントの実装�
 slug: "spring-cloud-openfeign-declarative-client"
 date: 2026-08-29T10:19:48+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Spring Cloud OpenFeignを用いた宣言的RESTクライアントの実装手順、インターフェース定義による通信抽象化、統合テストの検証ログおよび代表的な設定トラブルシューティングをまとめました。"
 categories: ["Backend Architecture"]
@@ -166,6 +167,8 @@ Hello, World!
 
 BUILD SUCCESSFUL in 3s
 3 actionable tasks: 1 executed, 2 up-to-date
+
+```
 
 ```text
 $ curl -i http://localhost:8080/test

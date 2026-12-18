@@ -1,207 +1,42 @@
 ---
-title: "resticとrest-serverのAppend-Only構成によるランサムウェア耐性バックアップ基盤の構築"
+title: "restic の追記専用バックアップから1ファイルを復元して確かめる"
 slug: "restic-rest-server-append-only-backup"
 date: 2026-11-27T10:34:44+09:00
 draft: false
 image: ""
-description: "Debian 13環境におけるDB整合性を保ったデータ退避と Synology NAS上のrest-serverによる変更不可バックアップ基盤の構築手順および検証ログ。"
+description: "テスト専用リポジトリで、保存した時点の内容と復元先を照合する手順。"
 categories: ["Linux System Admin"]
-tags: ["restic"]
+tags: ["restic", "backup"]
 author: "K-Life Hack"
+lastmod: 2026-12-19T06:00:00+09:00
 ---
 
-# Append-Onlyモデルによる堅牢なバックアップアーキテクチャの構築
+バックアップの終了コードだけでは、障害時に必要な内容を取り出せるかは分かりません。追記専用の rest-server を使っている場合も、復元のテストは別に行います。
 
-単一のLinux Mini PCホスト上で各種Dockerコンテナ（PostgreSQL、Redis、Qdrant）や自動化パイプライン、システム設定を単一NVMeストレージ上で運用する場合、ハードウェア劣化やファイルシステム破損に伴うデータ損失リスクが常につきまといます。ソースコード以外の動的な運用データを安全に維持するには、単一障害点（SPOF）を排除するバックアップ構成が不可欠です。
+## 準備
 
-本稿では、プライマリサーバからネットワーク上のNAS（Synology DS923+）へ対して、アプリケーション層のトランザクション整合性を保証しつつ、ホストが侵害された場合でもバックアップデータの後ろ倒し消去や改ざんを防ぐ「Append-Only（追記専用）」モデルのバックアップアーキテクチャ構築手順を整理します。
-
-## 構成比較と選定の背景
-
-Linuxホストのデータ退避において、Synology Active Backup for Business (ABB) や rsync、BorgBackup、restic などのアプローチが検討対象となりますが、カーネル互換性とセキュリティ境界の観点から慎重な評価が必要です。
-
-<b>Synology ABB Linux Agent</b>: 専用カーネルモジュール（`synosnap`）に依存します。Debian 13 (Linux Kernel 6.12) 環境ではカーネルパニックや自動更新時のビルド破損のリスクが高く、データベースの不整合防止メカニズムも備わっていません。
-
-<b>rsync over SSH/SMB</b>: 簡易的な同期は可能ですが、クライアント側での暗号化や重複排除、ポイントインタイムのバージョン管理が欠落します。また、ホスト側がランサムウェアに感染した場合、リモート側の同期済みファイルまで暗号化データで上書きされる恐れがあります。
-
-<b>BorgBackup</b>: 高度な重複排除と暗号化を提供しますが、DSM側でサードパーティ製バイナリを実行する必要があり、Append-Only制限のバイパス経路に関する課題が指摘されています。
-
-<b>restic + rest-server (採用)</b>: クライアント側で軽量な単一バイナリ `restic` を実行し、NAS側で公式の `rest-server` を `--append-only` モードでコンテナ起動します。この構成では、HTTP APIレベルで `DELETE` やファイル切詰リクエストが拒否（403 Forbidden）されるため、プライマリサーバのroot権限が奪取された場合でも過去のバックアップスナップショットが保護されます。
-
-## システムアーキテクチャとデータフロー
-
-```
-+-------------------------------------------------------------------------+
-| Linux Server (Debian 13, Kernel 6.12)                                   |
-|                                                                         |
-|  +----------------------+      +-------------------------------------+  |
-|  | DB Engine Containers |      | System Workspace &amp; Files            |  |
-|  | (Postgres, Redis,    |      | (Configs, Code, Container Mounts)   |  |
-|  |  Qdrant)             |      +------------------+------------------+  |
-|  +----------+-----------+                         |                     |
-|             | (Logical Dump)                      |                     |
-|             v                                     |                     |
-|  +----------------------+                         |                     |
-|  | ~/srv/backup/dumps/  |                         |                     |
-|  +----------+-----------+                         |                     |
-|             |                                     |                     |
-|             +------------------+------------------+                     |
-|                                |                                        |
-|                                v                                        |
-|             +-------------------------------------+                     |
-|             | restic CLI (Client Engine)          |                     |
-|             +------------------+------------------+                     |
-|                                |                                        |
-|                                | systemd Timer (Sat 02:00 JST/KST)      |
-+--------------------------------|----------------------------------------+
-                                 |
-                                 | REST API / HTTP Port 8000
-                                 v
-+-------------------------------------------------------------------------+
-| Synology DS923+ NAS                                                     |
-|                                                                         |
-|  +-------------------------------------------------------------------+  |
-|  | Container Manager: restic/rest-server                             |  |
-|  | Flags: --append-only | Auth: HTPasswd Authentication              |  |
-|  +---------------------------------+---------------------------------+  |
-|                                    | Mount                              |
-|                                    v                                    |
-|  +-------------------------------------------------------------------+  |
-|  | Target Btrfs Shared Volume (/volume2/server-backup)               |  |
-|  | Data Checksums: Enabled | Immutable Snapshots: 7-Day Retention    |  |
-|  +-------------------------------------------------------------------+  |
-+-------------------------------------------------------------------------+
+以下は手順例です。空の検証用リポジトリを初期化し、接続先とパスワードファイルを設定した同じシェルで実行します。実データには接続しないでください。復元には読み取り権限も必要です。
+```sh
+set -eu
+work=$(mktemp -d)
+mkdir "$work/source"
+printf 'snapshot-A\n' > "$work/source/marker.txt"
+restic backup --tag restore-probe "$work/source"
+restic snapshots --tag restore-probe
 ```
 
-&gt; ⚠️ <b>注意</b>: 稼働中のデータベースのデータディレクトリ（例: `/var/lib/postgresql/data`）を直接静止点なしでコピーすると、復元時にデータベースが壊れた状態になる確率が極めて高くなります。バックアップ処理の直前に必ず論理ダンプ（`pg_dump`等）を出力する必要があります。
+一覧の時刻、ホスト、パスを照合し、今回の ID を変数 `snapshot` に設定します。別のジョブが後から動くことがあるので、ここでは latest を使いません。
 
-## ステップ1: Synology NAS側のセットアップ
+## 元のファイルを書き換えた後で比較する
 
-### 1. Btrfs共有フォルダの作成
-DSMの <b>コントロールパネル -&gt; 共有フォルダ -&gt; 作成</b> へ移動し、名前を `server-backup` に設定してBtrfsストレージプールを指定します。restic内部でオブジェクトを管理するためごみ箱は無効化し、Btrfsのサイレントデータロト検出に必須である <b>データ整合性のためのデータチェックサムを有効化</b> をチェックします。なお、resticがクライアント側でAES-256暗号化を行うため、二重暗号化による性能低下を防ぐ目的でボリューム暗号化は無効化します。
-
-### 2. Snapshot Replicationによる不変スナップショットの設定
-
-DSMの <b>Snapshot Replication</b> を開き、`server-backup` フォルダに対して毎週土曜日 06:00 のスケジュールを設定します。保持ポリシーを8世代とし、<b>不変スナップショット（Immutable Snapshots）</b> を「7日間」有効化することで、万が一NASの管理者アカウントが侵入された場合でも物理的に一定期間データ消去が不可能な状態を構築します。
-
-### 3. Container Manager (`rest-server`) のデプロイ
-
-Container Managerから `restic/rest-server:latest` イメージを取得し、`--append-only` オプションを有効化してコンテナを起動します。ユーザー認証用アカウントの生成およびAPI疎通確認を行います。
-
-```yaml
-version: '3.8'
-services:
-  rest-server:
-    image: restic/rest-server:latest
-    container_name: rest-server
-    restart: always
-    ports:
-      - "8000:8000"
-    volumes:
-      - /volume2/server-backup:/data
-    environment:
-      - OPTIONS=--append-only
-      - PASSWORD_FILE=/data/.htpasswd
-
-
-コンテナ内ターミナルまたはホストシェルから認証ユーザーを作成します。
-
-```bash
-
+```sh
+printf 'changed\n' > "$work/source/marker.txt"
+restic restore "$snapshot" --target "$work/recovered"
+printf 'snapshot-A\n' | cmp - "$work/recovered$work/source/marker.txt"
 ```
 
-パスワード設定後、ファイアウォールで対象LinuxホストのIPからポート8000への通信のみを許可し、以下の疎通確認を行います。
+cmp が無出力で終了コード 0 なら、変更前の内容と一致します。ファイルが見つからない場合は `restic ls "$snapshot"` で保存されたパスを調べます。復元時に指定したディレクトリの下に元の階層ができます。
 
-```bash
+この比較で確認できるのは1ファイルの復元です。削除制限はサーバーの起動設定と権限から別途確認してください。データベースの場合は論理バックアップを隔離環境に読み込み、行数や整合性も確認します。
 
-## ステップ2: クライアントホスト（Linux Mini PC）環境の初期化と認証
-
-クライアントホスト側でバックアップ用ディレクトリ構造を作成し、秘密情報（認証パスワードおよびリポジトリ暗号化キー）を安全に保存した上で、共通ライブラリ定義ファイルとリポジトリ初期化を実行します。
-
-```
-
-## ステップ2: Linuxホスト側のスクリプトおよび自動化設定
-
-ホスト側では一般ユーザー権限で環境構築を行い、秘密情報はパーミッション `0600` で保護します。
-
-### 1. ディレクトリと認証情報の準備
-
-```bash
-
-```
-
-### 2. 共通環境変数定義 (`~/srv/backup/lib.sh`)
-
-```bash
-
-```
-
-### 3. リポジトリの初期化
-
-```bash
-
-## ステップ3: トランザクション整合性を保証するデータベースダンプスクリプト
-
-稼働中のコンテナ（PostgreSQL, Redis, Qdrant）のトランザクション静止点を確保し、整合性のある論理ダンプをアトミックに抽出するスクリプトを作成します。
-
-```
-
-### 4. データベース静止点出力スクリプト (`~/srv/backup/dump-dbs.sh`)
-
-重複排除の効率を最大化するため、DBダンプ時の圧縮オプション（`-Z0`）はオフに設定し、生データをrestic側のZstandard圧縮メカニズムに委ねます。
-
-```bash
-
-## ステップ4: アトミック実行とランダム検証を組み込んだメインバックアップスクリプト
-
-排他制御（`flock`）を適用したメインバックアップスクリプトを構築し、バックアップ完了後にリポジトリの5%をランダムサンプリング検証して整合性を担保します。
-
-```
-
-### 5. メインバックアップ処理 (`~/srv/backup/backup-files.sh`)
-
-```bash
-
-## ステップ5: systemd User Timerによる自動化と権限分離
-
-システム管理者権限ではなくユーザー空間の `systemd` サービスとタイマーを利用してバックアップタスクを実行し、権限分離と確実な自動実行を実現します。
-
-```
-
-### 6. systemd Timerによる自動実行化
-
-`~/.config/systemd/user/backup-files.service`:
-```ini
-
-```
-
-`~/.config/systemd/user/backup-files.timer`:
-```ini
-
-```
-
-ユーザーセッション終了後もタイマーを維持するため、Lingeringを有効化して起動します。
-
-```bash
-
-## ステップ6: Append-Onlyセキュリティ検証
-
-バックアップ設定完了後、クライアント側から過去のスナップショット削除コマンド（`forget` / `prune`）を実行し、`rest-server` が期待通り `403 Forbidden` を返して削除を拒否することを確認します。
-
-```
-
-## Troubleshooting
-
-### 1. HTTP 403 Forbidden による消去ブロックの動作検証
-
-クライアントホストからスナップショットの消去（`forget` / `prune`）を意図的に試行し、`--append-only` が正しく機能しているか検証します。
-
-```bash
-
-```
-
-実行結果プロトコルログ:
-
-```text
-
-検証結果が示す通り、クライアント側からのスナップショット削除要求は `rest-server` の Append-Only 制約により確実に遮断され、データベースの論理整合性とランダムチェックによるデータ健全性が正常に維持されていることが確認されました。
+[restic の復元手順](https://restic.readthedocs.io/en/stable/050_restore.html) · [rest-server](https://github.com/restic/rest-server)

@@ -3,6 +3,7 @@ title: "Design of System Log Aggregation and Periodic Delivery Using Logwatch an
 slug: "logwatch-postfix-log-monitoring-setup"
 date: 2026-10-13T10:14:12+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Implementation procedure for log monitoring using Logwatch and Postfix in an Ubuntu 24.04 environment. Covers configuration file definitions, cron integration, and Postfix delivery troubleshooting."
 categories: ["Linux System Admin"]
@@ -211,6 +212,8 @@ If the cron job is configured under an unprivileged user, ensure that it is plac
 sudo systemctl status postfix --no-pager
 sudo ss -tulpn | grep :25
 
+```
+
 ```text
 
 ● postfix@-.service - Postfix Mail Transport Agent (instance -)
@@ -230,8 +233,4 @@ tcp   LISTEN 0      100            [::1]:25           [::]:*    users:(("master"
 
 ```
 
-上記のようにPostfixのマスタープロセスがループバックアドレス（127.0.0.1）でリッスンしており、Logwatch実行時にエラーなくパイプラインが終了していれば、日次の監視基盤は正常に稼働しています。
-
-## Operational Notes
-
-💡 Logwatchは軽量かつ依存関係が少ないため、最小構成のLinuxサーバーにおける基本的なセキュリティ監査および死活状況の把握に適しています。ただし、ホスト数が増加した環境では個別のメールレポートを人が判読する負荷が急激に増大します。サーバ群の規模に応じて、LogwatchのHTML出力を集約スクリプトで統合するか、あるいはSyslogプロトコルを用いた集中ログ基盤（Fluentbit、OpenTelemetry、Vector等）への移行を検討する必要があります。
+A listener bound to loopback accepts local submissions. It does not establish that messages reach the destination. Trace one test report by queue ID from acceptance to delivery, then check the recipient mailbox. A deferred entry should be investigated before enabling repeated scheduled submissions.

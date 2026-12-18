@@ -3,6 +3,7 @@ title: "Vulnerabilities CVE-2026-120459 and CVE-2026-85394 in python-jose and Py
 slug: "fastapi-jwt-python-jose-migration"
 date: 2026-11-07T11:00:53+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Dissecting the structural risks of CVE-2026-120459 and CVE-2026-85394 identified in python-jose. Outlining step-by-step migration procedures and exception handling design for moving to PyJWT following maintenance discontinuation."
 categories: ["Backend Architecture"]
@@ -137,7 +138,7 @@ from fastapi import HTTPException, status
 
 credentials_exception = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
-    detail="認証情報を検証できませんでした",
+    detail="Could not validate credentials",
     headers={"WWW-Authenticate": "Bearer"},
 )
 

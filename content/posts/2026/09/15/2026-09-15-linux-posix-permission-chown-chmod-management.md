@@ -3,6 +3,7 @@ title: "Linux環境におけるPOSIXアクセス権限制御とアカウント�
 slug: "linux-posix-permission-chown-chmod-management"
 date: 2026-09-15T10:09:24+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Linuxシステムの任意アクセス制御（DAC）におけるchmod/chownによるパーミッション設計、設定ファイル操作、adduser/userdelによるアカウント削除時の動作検証を解説します。"
 categories: ["Linux System Admin"]
@@ -274,4 +275,4 @@ Password:
 user1@edge-node:~$ touch /home/master/dir1/test2.txt
 user1@edge-node:~$ ls -l /home/master/dir1/test2.txt
 -rw-r--r-- 1 user1 user1 0 Sep 15 10:03 /home/master/dir1/test2.txt
-```</username></username></pid></username></username></username></username></username></username>
+```

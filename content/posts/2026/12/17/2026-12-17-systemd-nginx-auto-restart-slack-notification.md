@@ -3,6 +3,7 @@ title: "systemdユニット拡張によるNginxプロセス自動復旧とSlack�
 slug: "systemd-nginx-auto-restart-slack-notification"
 date: 2026-12-17T10:54:01+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Nginx起動時のDNS解決失敗によるプロセス停止をsystemdの自動再起動とSlack notificationフックで対策するインフラ構成ノート。"
 categories: ["Linux System Admin"]
@@ -10,7 +11,7 @@ tags: ["systemd", "nginx", "auto-restart", "slack-webhook", "linux-service"]
 author: "K-Life Hack"
 ---
 
-## 1. 建築的背景と障害のボトルネック
+## 1. 起動失敗と復旧の遅れ
 
 インフラストラクチャの規模が拡大するにつれ、Webサーバーやリバースプロキシプロセスの停止は回避すべき重要な課題となります。特にNginxの起動時やリロード時にアップストリームDNSが一時的に応答しない場合、Nginxは <code>nginx: [emerg] host not found in upstream</code> エラーを出力して即座に終了します。
 

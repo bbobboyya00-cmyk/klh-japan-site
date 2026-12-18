@@ -3,6 +3,7 @@ title: "Migrating to a Self-Hosted Runner on AWS Lightsail and Building an Inbou
 slug: "aws-lightsail-github-actions-selfhosted-runner-cd"
 date: 2026-11-23T11:26:45+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Records the migration procedure and verification results for closing inbound Port 22 and establishing a secure CD pipeline using a GitHub Actions Self-Hosted Runner in an AWS Lightsail environment."
 categories: ["DevOps Logistics"]
@@ -215,12 +216,6 @@ $ sudo systemctl status Actions-Runner-Service
    Main PID: 14205 (Runner.Listener)
       Tasks: 18 (limit: 2282)
      Memory: 48.2M
+```
 
-
-外部端末からのSSH直接接続はタイムアウトとなり、ポートが遮断されていることが実証されました。同時に、`/health` エンドポイントからは更新された `app_version: v1.1` が正常に応答されています。
-
-## Lessons Learned
-
-1. **インバウンドアクセス全廃による攻撃対象領域の縮小**: デプロイ基盤をアウトバウンドのポーリング型（Self-Hosted Runner）へ変更したことで、本番サーバーのSSHポートをインターネットに露出させるリスクを排除できました。
-2. **コンテナとモデルバイナリの疎結合化**: アプリケーションコード（`v1.x`）とモデル（`m<date>`）のデプロイラインを分離したことで、無駄なコンテナイメージリビルドを防ぎ、帯域転送コストとデプロイ時間を削減できました。
-3. **ローカル実行に伴う排他制御の必須化**: Self-Hosted Runnerを同一ノードで運用する場合、ホスト側の設定ファイルやDockerデーモンへのアクセス競合を防止するため、ワークフロー側での `concurrency` 制御が不可欠です。</date></registration_token></username>
+A timeout alone does not establish which firewall rule applied. Check the instance policy separately. Compare the health endpoint version with the release tag, keep a tested recovery channel, and serialize deployments that share a Docker host. Restrict persistent runners to trusted workflows.

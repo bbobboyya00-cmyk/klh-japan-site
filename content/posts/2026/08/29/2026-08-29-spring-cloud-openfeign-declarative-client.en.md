@@ -3,6 +3,7 @@ title: "Implementation and Verification of Declarative HTTP Clients with Spring 
 slug: "spring-cloud-openfeign-declarative-client"
 date: 2026-08-29T10:19:50+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Summarizes implementation steps for declarative REST clients using Spring Cloud OpenFeign, communication abstraction via interface definitions, integration test verification logs, and typical configuration troubleshooting."
 categories: ["Backend Architecture"]
@@ -186,6 +187,8 @@ Hello, World!
 BUILD SUCCESSFUL in 3s
 3 actionable tasks: 1 executed, 2 up-to-date
 
+```
+
 ```text
 
 $ curl -i http://localhost:8080/test
@@ -198,8 +201,6 @@ Hello, World!
 
 ```
 
-## Key Takeaways
+## Before rollout
 
-- 💡 Spring Cloud OpenFeignを利用することで、低レイヤーのHTTPハンドリングをインターフェース定義に委譲でき、通信コードの記述量を削減できます。
-- 💡 `@EnableFeignClients` のスキャン範囲と `@FeignClient` のURL/名前解決設定を正確に管理することが、安定したクライアントプロキシ生成の基本要件です。
-- 💡 本番構成では、タイムアウト設定やロギングレベルをプロファイル単位で調整し、サービス障害時の連鎖遮断を考慮した設計を行う必要があります。
+Confirm that the package containing the client is scanned by `@EnableFeignClients`. With a test endpoint, compare a refused connection with a delayed response to distinguish connect and read timeouts. Record the number of attempts before enabling retries on requests that change state.

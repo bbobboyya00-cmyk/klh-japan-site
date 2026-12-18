@@ -1,10 +1,10 @@
 ---
-title: "Quorum Design to Prevent Split-Brain by Expanding MariaDB Galera Cluster from 2 to 3 Nodes"
+title: "Adding a third Galera node: when can it serve requests?"
 slug: "galera-cluster-three-node-expansion"
 date: 2026-06-29T11:53:21+09:00
 draft: false
 image: ""
-description: "Explains specific procedures and troubleshooting for expanding a MariaDB Galera Cluster from 2 to 3 nodes and optimizing quorum to prevent split-brain."
+description: "Compare cluster membership, readiness and state UUIDs before adding the new MariaDB node to the traffic pool."
 categories: ["Linux System Admin"]
 tags: ["mariadb-galera-cluster", "quorum", "mariabackup", "sst-synchronization", "split-brain"]
 author: "K-Life Hack"
@@ -144,41 +144,16 @@ Once connectivity is confirmed, start the MariaDB service on DB3 to begin synchr
 sudo systemctl start mariadb
 ```
 
-## Phase 4: Monitoring and Troubleshooting
+## Decide when to send traffic to the new node
 
-During the 1.1 TB data synchronization, the terminal may appear to have stopped responding. Monitor the progress from another session using the following commands. Determine if the synchronization is proceeding normally by monitoring logs and checking for disk capacity increases.
-
-
-
-```bash
-sudo journalctl -u mariadb.service -n 300 --no-pager -l
-
-```bash
-
-```
-
-## Troubleshooting
-
-⚠️ SST実行時にDonor側で認証エラーが発生する場合、`sstuser` のホスト制限や権限付与が正しく認識されていない可能性があります。その場合は、一度ユーザーを削除して再作成します。
+Run these read-only checks locally on each database node with an authorized SQL client.
 
 ```sql
-
+SHOW GLOBAL STATUS WHERE Variable_name IN
+('wsrep_cluster_size','wsrep_cluster_status','wsrep_ready',
+ 'wsrep_local_state_comment','wsrep_cluster_state_uuid');
 ```
 
-ローカルソケット経由での接続テストを実行し、認証が正常に通るか確認します。
+For a three-node cluster, look for size 3 and Primary on every member. Compare the UUIDs. A joining node may appear in the membership before it can serve requests. Keep it out of the application pool until its state reads Synced and ready is ON.
 
-```bash
-
-```
-
-## Operational Verifications
-
-同期完了後、クラスタのステータスおよびポートのリスン状態を確認します。
-
-```text
-
-```
-
-## Lessons Learned
-
-2ノード構成から3ノード構成への拡張により、スプリットブレインのリスクを排除し、クォーラムを維持した高可用性データベース基盤が確立されました。大容量データの同期においては、rsyncによるテーブルロックを避け、mariabackupによるノンブロッキングなSSTを選択することが、本番稼働中のサービス影響を最小限に抑えるための鍵となります。また、ネットワーク帯域とディスクI/Oの監視を並行して行うことで、同期プロセスの異常を早期に検知することが可能になります。</db3_ip_address>
+If a state transfer stops, compare donor and joiner logs for the same time window. An authentication error calls for checking the configured transfer account and method. A timeout calls for checking the advertised transfer address and reachability. Avoid bootstrapping a new cluster to resolve an ordinary join failure.

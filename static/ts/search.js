@@ -28,7 +28,7 @@ class Search {
 
     static highlight(text, keywords) {
         const regex = new RegExp(`(${keywords.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
-        return text.replace(regex, '<mark>$1</mark>');
+        return text.split(regex).map((part, i) => i % 2 ? '<mark>' + Search.escapeHTML(part) + '</mark>' : Search.escapeHTML(part)).join('');
     }
 
     async getData() {
@@ -45,6 +45,8 @@ class Search {
     }
 
     async doSearch(keywords) {
+        keywords = keywords.filter(Boolean);
+        if (!keywords.length) return;
         const start = performance.now();
         const data = await this.getData();
 
@@ -141,7 +143,7 @@ class Search {
 }
 
 window.addEventListener('load', () => {
-    const form = document.querySelector('.search-form');
+    const form = document.querySelector('form.search-form[data-json]');
     const input = form?.querySelector('input');
     const list = document.querySelector('.search-result--list');
     const title = document.querySelector('.search-result--title');

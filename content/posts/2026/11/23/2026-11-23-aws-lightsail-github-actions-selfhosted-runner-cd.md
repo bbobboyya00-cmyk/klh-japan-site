@@ -3,6 +3,7 @@ title: "AWS LightsailにおけるSelf-Hosted Runner移行とインバウンド�
 slug: "aws-lightsail-github-actions-selfhosted-runner-cd"
 date: 2026-11-23T11:26:44+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "AWS Lightsail環境において、インバウンドPort 22を閉鎖しGitHub Actions Self-Hosted Runnerを用いたセキュアなCDパイプラインへの移行手順と検証結果を記録します。"
 categories: ["DevOps Logistics"]
@@ -192,6 +193,7 @@ $ sudo systemctl status Actions-Runner-Service
    Main PID: 14205 (Runner.Listener)
       Tasks: 18 (limit: 2282)
      Memory: 48.2M
+```
 
 
 外部端末からのSSH直接接続はタイムアウトとなり、ポートが遮断されていることが実証されました。同時に、`/health` エンドポイントからは更新された `app_version: v1.1` が正常に応答されています。
