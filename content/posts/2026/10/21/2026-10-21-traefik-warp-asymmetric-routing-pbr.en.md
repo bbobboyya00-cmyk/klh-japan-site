@@ -1,16 +1,16 @@
 ---
-title: "Asymmetric Routing Failure When Combining Traefik and Cloudflare WARP, and Packet Trajectory Correction via PBR"
+title: "Diagnosing asymmetric replies on a Traefik host running WARP"
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:07+09:00
 draft: false
 image: ""
-description: "Root cause analysis of a connection timeout failure caused by asymmetric routing in a coexisting Traefik reverse proxy and Cloudflare WARP environment, and a technical record of packet trajectory correction using PBR."
+description: "Compare route lookups with and without an explicit source address to investigate a tunnel-related timeout."
 categories: ["Linux System Admin"]
 tags: ["traefik", "cloudflare-warp", "ip-rule", "policy-based-routing", "asymmetric-routing"]
 author: "K-Life Hack"
 ---
 
-In infrastructure running multi-homed configurations or tunneling clients on the same host, discrepancies between inbound and outbound communication paths (asymmetric routing) represent failure factors that are difficult to detect. In particular, in designs that expose services externally via containerized reverse proxies while encapsulating outbound traffic from the same host in private tunnels or VPNs, kernel routing decisions typically overwrite the default gateway, resulting in lost SYN-ACK responses to clients.
+If a request reaches Traefik but the client times out, trace the reply path. A tunnel can change the route selected for the response even when the inbound connection reached the intended interface.
 
 This document traces a packet delivery failure caused by routing policy conflicts between a Traefik proxy deployed on a Docker bridge network and a Cloudflare WARP client, and records the verification process of enforcing localized routing tables using Policy-Based Routing (PBR).
 
@@ -49,72 +49,20 @@ An investigation of the routing policy table of Cloudflare WARP running on the h
 
 For TCP sessions arriving from external clients via the physical NIC (<code>enp4s0</code>), server <code>SYN-ACK</code> responses were dispatched externally via the WARP tunnel. Consequently, packets were dropped on the client side and intermediate paths due to source IP address mismatches (NAT inconsistency) or stateful firewall classification as invalid packets, leading to connection timeouts.
 
+## Compare route selection with and without a source address
 
+On a host you administer, set CLIENT to the address of your own test client and LOCAL to the server address used for replies. These commands inspect the routing decision without changing it.
 
-## Workaround Verification and Policy-Based Routing (PBR) Implementation
-
-### Evaluation and Rejection of CONNMARK Alternative
-
-As an initial test, a configuration was evaluated that applied a Netfilter connection mark (<code>CONNMARK 0x80000</code>) to incoming packets on TCP port 443 and bypassed WARP rules using policy routing based on <code>fwmark</code>. However, due to priority conflicts with the high-priority routing rules registered by WARP, return packets for established sessions could not be deterministically routed to the physical interface. To prevent configuration drift, this Netfilter rule was promptly rolled back.
-
-
-
-### Surgical Route Enforcement via PBR (Policy-Based Routing)
-
-Precise routing rules were applied to force only HTTPS return traffic from Traefik to the physical gateway (the <code>main</code> table), while keeping all other host and container traffic routed via WARP.
-
-
-
-#### Target Parameters
-
-- Source IP address: <code>172.20.0.11</code> (Traefik internal container IP)
-- Ingress bridge interface: <code>br-77da1b8f5618</code>
-- Protocol and source port: <code>TCP</code>, <code>sport 443</code>
-- Referenced routing table: <code>main</code> (Standard table with physical gateway <code>192.168.1.1</code>)
-
-```bash
-sudo ip rule add from 172.20.0.11 iif br-77da1b8f5618 ipproto tcp sport 443 table main priority 1000
-
-```yaml
-
+```sh
+ip rule show
+ip route get "$CLIENT"
+ip route get "$CLIENT" from "$LOCAL"
 ```
 
-## Troubleshooting
+Compare the interface, gateway and selected source. If the lookup with a source still uses the tunnel, review rule priority and the matching table. If the source-specific lookup returns the expected interface, confirm the application actually uses that source. A container may use a separate network namespace.
 
-本構成を本番運用に組み込む際、以下の摩擦点（Friction Points）に対する対処が必要です。
+## Verify the fix survives a restart
 
-### 1. 動的評価スクリプトによる判定の偽陰性（False-Negative）
+Record the intended rules in the configuration managed by the host networking service. Recheck both route lookups after reconnecting the tunnel. A successful local HTTP response alone cannot confirm the external reply path.
 
-ルーティング適用確認時、<code>ip route get</code>の出力文字列を単純な正規表現でパースしていた検証スクリプトにおいて、出力順序の微細な変化を検知できず異常終了（FAIL）と判定される事象が発生しました。検証機構を自動化する際は、テキストマッチングに過度に依存せず、カーネルの戻り値判定および実際のパケットキャプチャを併用する必要があります。
-
-### 2. ホスト再起動時のルール揮発対策
-
-<code>ip rule</code>コマンドで動的に追加したポリシーはカーネルランタイムメモリにのみ保持されるため、ホスト再起動やネットワークデーモンのリロードで消失します。永続化のためには、Netplanまたはsystemd-networkdの設定ファイル、あるいはコンテナ起動前のネットワークフックスクリプトに組み込む必要があります。
-
-```yaml
-
-```
-
-## 検証結果とプロトコルログ
-
-ルーティングルールの適用後、ルーティングサブシステムに対するクエリおよび外部セルラー回線経由でのエンドツーエンド通信テストを実施しました。
-
-### ルーティング照合ログ
-
-```text
-
-```
-
-### パケットキャプチャおよびハンドシェイク検証
-
-外部モバイルネットワーク（WAN）から<code>https://copy.ds2qgd.dedyn.io</code>へアクセスし、ホスト物理NIC（<code>enp4s0</code>）上で<code>tcpdump</code>を実行しました。
-
-```text
-
-```
-
-外部クライアントとの間で3ウェイハンドシェイク（<code>SYN</code> $ightarrow$ <code>SYN-ACK</code> $ightarrow$ <code>ACK</code>）、TLSデータ転送、および正常なセッション終了（<code>FIN-ACK</code>）が物理NIC（<code>enp4s0</code>）上で完結し、パケットドロップが0件であることが実証されました。
-
-## Operational Notes
-
-オーバーレイネットワークや常時稼働型トンネルクライアント（WARP、Tailscale、WireGuard等）がホスト上で動作している場合、ルーティングの決定権がトンネル側に偏向するリスクを常に考慮する必要があります。接続タイムアウトが発生した際は、アプリケーションログの調査やプロキシの再起動を無作為に繰り返すのではなく、<code>tcpdump</code>を用いて物理インターフェースにおける往復パケットの到達状況を切り分け、戻り経路の非対称性を診断することが迅速な復旧につながります。
+[Linux ip-route documentation](https://man7.org/linux/man-pages/man8/ip-route.8.html)

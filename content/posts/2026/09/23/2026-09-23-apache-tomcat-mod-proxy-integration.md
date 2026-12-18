@@ -3,6 +3,7 @@ title: "mod_proxyによるApache HTTP ServerとTomcatの連携制御手法"
 slug: "apache-tomcat-mod-proxy-integration"
 date: 2026-09-23T10:20:37+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Apache HTTP ServerとApache Tomcatをmod_proxyモジュールで連携させ、静的・動的処理を分離するリバースプロキシ構成の構築手順、systemd管理、およびトラブルシューティングを解説します。"
 categories: ["Linux System Admin"]
@@ -118,6 +119,8 @@ sudo systemctl enable --now tomcat
 
 ```bash
 sudo nano /opt/tomcat/webapps/ROOT/test.jsp
+
+```
 
 ```jsp
 &lt;%@ page contentType="text/html; charset=UTF-8" %&gt;

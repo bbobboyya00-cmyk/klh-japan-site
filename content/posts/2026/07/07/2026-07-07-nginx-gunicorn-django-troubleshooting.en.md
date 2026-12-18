@@ -3,6 +3,7 @@ title: "Resolution Methods for 502 Bad Gateway and Permission Boundaries in Ngin
 slug: "nginx-gunicorn-django-troubleshooting"
 date: 2026-07-07T10:33:06+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Explains the causes of socket communication errors (502 Bad Gateway, 403 Forbidden) between Nginx and Gunicorn in Django deployments on EC2, along with solutions involving permission settings, systemd, and Docker environments."
 categories: ["Linux System Admin"]
@@ -109,17 +110,17 @@ Occurs when the Nginx execution user (usually `www-data`) does not have access p
 
 
 
-        ```bash
+```bash
         chmod 755 /home/ubuntu
-        ```
+```
 
 ⚠️ <b>Cause B</b>: Ownership inconsistency in the static files directory. Change the owner of the static files directory so that Nginx can read it.
 
 
 
-        ```bash
+```bash
         sudo chown -R www-data:www-data /home/ubuntu/myproject/static/
-        ```
+```
 
 ### 3. Port Conflict (Address already in use)
 
@@ -127,18 +128,11 @@ Occurs when a port is already in use during Docker container startup or when att
 
 
 
-        ```bash
-        sudo lsof -i :8000
+```bash
+sudo lsof -i :8000
+```
 
-        ```bash
-
-kill -15 &lt;PID&gt;
-
-
-
-        ```bash
-        kill -9 <pid>
-        ```
+Identify the owning service before changing its port or stopping it.
 
 ---
 

@@ -3,6 +3,7 @@ title: "DjangoアプリケーションにおけるNginx・Gunicorn連携時の50
 slug: "nginx-gunicorn-django-troubleshooting"
 date: 2026-07-07T10:33:05+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "EC2上のDjangoデプロイにおけるNginxとGunicornのソケット通信エラー（502 Bad Gateway、403 Forbidden）の原因と、権限設定、systemd、Docker環境での解決策を解説します。"
 categories: ["Linux System Admin"]
@@ -86,29 +87,25 @@ Nginxの実行ユーザー（通常は `www-data`）が、ソケットファイ�
 
 ⚠️ <b>原因A</b>: `/home/ubuntu` ディレクトリの権限制限。Ubuntuのデフォルト設定では、`/home/ubuntu` の権限が `700`（所有者のみ読み書き実行可能）になっていることがあります。この場合、Nginxは配下のソケットや静的ファイルにアクセスできません。ディレクトリの権限を `755` に変更するか、ソケットファイルの作成場所を `/run/` などの共有ディレクトリに変更します。
 
-        ```bash
+```bash
         chmod 755 /home/ubuntu
-        ```
+```
 
 ⚠️ <b>原因B</b>: 静的ファイルディレクトリの所有権不整合。静的ファイルディレクトリの所有者をNginxが読み込めるように変更します。
 
-        ```bash
+```bash
         sudo chown -R www-data:www-data /home/ubuntu/myproject/static/
-        ```
+```
 
 ### 3. Port Conflict (Address already in use)
 
 Dockerコンテナの起動時や、手動でDjangoのテストサーバーを起動しようとした際、ポートがすでに使用されている場合に発生します。
 
-        ```bash
-        sudo lsof -i :8000
+```bash
+sudo lsof -i :8000
+```
 
-        ```bash
-kill -15 <pid>
-
-        ```bash
-        kill -9 <pid>
-        ```
+ポートを変更する前に、どのサービスが使用しているかを確認します。
 
 ---
 

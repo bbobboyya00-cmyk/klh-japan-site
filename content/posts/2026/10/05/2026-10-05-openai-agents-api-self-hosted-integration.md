@@ -3,6 +3,7 @@ title: "OpenAI Agents APIにおけるセルフホスト型実行環境の統合�
 slug: "openai-agents-api-self-hosted-integration"
 date: 2026-10-05T10:12:34+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "OpenAI Agents APIのセルフホスト型実行環境（self_hosted）を自社インフラに統合するためのアーキテクチャ設計、codex-exec-serverの構築、セキュリティ境界の確立、およびトラブルシューティングを解説します。"
 categories: ["DevOps Logistics"]
@@ -96,6 +97,8 @@ LimitNOFILE=65536
 
 [Install]
 WantedBy=multi-user.target
+
+```
 
 ```bash
 # サービスの有効化と起動

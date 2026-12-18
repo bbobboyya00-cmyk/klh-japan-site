@@ -3,6 +3,7 @@ title: "Nginx Reverse Proxy Configuration and Apache Port Migration Procedure on
 slug: "nginx-reverse-proxy-apache-rocky-linux"
 date: 2026-09-07T10:03:59+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Covers introducing Nginx as a reverse proxy on Rocky Linux 9, from resolving port 80 conflicts with existing Apache to SELinux network relay configuration and 502 error troubleshooting."
 categories: ["Linux System Admin"]
@@ -224,10 +225,10 @@ Connection: keep-alive
 * <b>Verification and Recovery Procedure</b>:
 
   ```bash
-  # 80番ポートを占有しているプロセスの特定
+  # Identify the listener on port 80
   sudo ss -tulpn | grep :80
 
-  # httpdの設定を確認後、再起動して80番を解放
+  # Check httpd configuration before restarting
   sudo systemctl restart httpd
   sudo systemctl start nginx
   ```
@@ -239,15 +240,15 @@ Connection: keep-alive
 * <b>Verification and Recovery Procedure</b>:
 
   ```bash
-  # Apacheの稼働確認
+  # Check Apache status
   sudo systemctl status httpd
 
-  # SELinux Boolean状態の確認
+  # Inspect SELinux flags
   sudo getsebool httpd_can_network_connect
-  # off の場合は以下を実行
+  # Review the policy before enabling this flag
   sudo setsebool -P httpd_can_network_connect 1
 
-  # Nginxエラーログの詳細確認
+  # Inspect the Nginx error log
   sudo tail -n 20 /var/log/nginx/error.log
   ```
 

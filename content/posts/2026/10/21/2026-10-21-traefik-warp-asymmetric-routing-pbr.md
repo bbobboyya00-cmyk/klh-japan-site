@@ -3,6 +3,7 @@ title: "TraefikとCloudflare WARP併用時の非対称ルーティング障害�
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:06+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "TraefikリバースプロキシとCloudflare WARP共存環境で発生した非対称ルーティングによる接続タイムアウト障害の根本原因解析と、PBRを用いたパケット軌道修正の技術記録。"
 categories: ["Linux System Admin"]
@@ -60,6 +61,8 @@ TraefikからのHTTPS戻りトラフィックのみを物理ゲートウェイ�
 
 ```bash
 sudo ip rule add from 172.20.0.11 iif br-77da1b8f5618 ipproto tcp sport 443 table main priority 1000
+
+```
 
 ```yaml
 # 参考: プロキシ基盤で使用されているTraefikの構成定義

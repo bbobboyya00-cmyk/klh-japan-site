@@ -3,6 +3,7 @@ title: "npmエコシステムにおけるサプライチェーン攻撃「Mini S
 slug: "npm-typosquatting-mini-shai-hulud-analysis"
 date: 2026-05-30T12:33:07+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "2026年5月に発生したnpmパッケージを介した認証情報窃取攻撃「Mini Shai-Hulud」の解析。Bunランタイムを悪用したステルス手法とAWS/GitHub Secretsの漏洩リスク、および具体的な防御策について詳述します。"
 categories: ["DevOps Logistics"]
@@ -74,11 +75,11 @@ author: "K-Life Hack"
 
 ```bash
     npm install --ignore-scripts
-    ```
+```
 
 ```bash
     npm config set ignore-scripts true
-    ```
+```
 
 #### II. 認証情報の即時ローテーション
 

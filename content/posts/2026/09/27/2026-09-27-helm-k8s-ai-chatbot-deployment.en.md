@@ -1,17 +1,17 @@
 ---
-title: "Helm v3 Chart Configuration and GitOps Pipeline for Deploying a Healthcare AI Chatbot to Kubernetes"
+title: "Review a Helm chart for a chatbot before a staging rollout"
 slug: "helm-k8s-ai-chatbot-deployment"
 date: 2026-09-27T10:08:25+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
-description: "Explains the approach for securely and declaratively building an AI chatbot on Kubernetes using Helm v3 and ArgoCD, integrating with hospital EMR and using the OpenAI API."
+description: "Check service selectors, TLS references and credential rotation using synthetic inputs."
 categories: ["DevOps Logistics"]
 tags: ["kubernetes", "helm3", "argocd", "ingress-nginx", "deployment"]
 author: "K-Life Hack"
 ---
 
-In container operations for healthcare systems, when deploying microservices that integrate with internal Electronic Medical Record (EMR) APIs and external AI engines, managing environment-specific configuration differences, certificate lifecycle control, and secure credential distribution are critical operational challenges. Manual manifest editing and individual virtual host configurations increase the risk of outages caused by human operational errors during node scaling or multi-environment deployments.
-
+A chart can render successfully while its Service points to no pods. Check the generated resources together before connecting any external system. Use synthetic records throughout this walkthrough.
 
 This article describes packaging and abstraction methods using Helm v3 for a healthcare AI chatbot (<code>ai-chatbot</code>), an in-memory token-sharing architecture, and configuration specifications for GitOps continuous deployment using ArgoCD.
 
@@ -143,6 +143,8 @@ spec:
       port: {{ .Values.service.port }}
       targetPort: 3000
 
+```
+
 ```yaml
 
 {{- if .Values.ingress.enabled }}
@@ -174,125 +176,21 @@ secretName: chatbot-tls
 
 ```
 
-### 5. OpenAI 設定用 ConfigMap (`templates/configmap.yaml`)
+## Review the rendered workload
 
-モデル識別子やプロンプトパラメータをアプリケーション本体から切り離して外部化します。
+Use synthetic inputs for testing. Keep patient data, access tokens and connection strings out of chart values, sample prompts and build logs.
 
-```yaml
-
-apiVersion: v1
-kind: ConfigMap
-metadata:
-name: {{ .Release.Name }}-chatbot-config
-labels:
-app: ai-chatbot
-data:
-OPENAI_MODEL: "gpt-4o"
-OPENAI_MAX_TOKENS: "2048"
-OPENAI_TEMPERATURE: "0.2"
-SYSTEM_PROMPT: |
-You are an AI assistant designed for hospital settings.
-You assist medical personnel and patients by answering queries based on the hospital's EMR dataset.
-Always operate under medical protocol standards.
-
+```sh
+helm lint .
+helm template review . --namespace staging > rendered.yaml
 ```
 
-## EMR 認証トークン統合パターン
+Use a private scratch directory and example values. Compare service selectors against pod labels and verify the target port matches the process listener. Template rendering cannot tell you whether a referenced TLS secret exists in the target namespace.
 
-医療データ（PHI）の流出を防止するため、EMRアクセストークンは永続ストレージではなくメモリ上にのみ保持する設計を採用します。
+## Test failure paths in staging
 
-* <b>Sidecar/InitContainer パターン</b>: 認証サイドカーがEMR認証サーバー（`https://emr.myhospital.co.kr`）から短寿命JWTトークンを取得します。
-* <b>In-Memory ボリューム (`tmpfs`)</b>: 取得したトークンは `medium: Memory` で構成された `emptyDir` ボリューム（`/var/run/secrets/emr`）に書き込まれ、メインのチャットボットコンテナから参照されます。
-* <b>動的トークン更新</b>: チャットボットアプリケーション層のOAuth2クライアントモジュールが定期的にトークンの有効期限を検証し、Podを再起動することなくメモリ上のJWTを透過的に更新します。
+- For a rejected token, check expiry and audience without printing the credential. If a sidecar rotates a file, verify that the application rereads it.
+- For a permission error, compare the writer and reader identities with the mounted volume permissions. Give the reader only the access it needs.
+- For a failed rollout, compare the rendered image reference with the running pod. Check readiness before moving traffic.
 
-## GitOps パイプライン構成 (`argocd-application.yaml`)
-
-ArgoCDを用いてGitリポジトリの状態とクラスタの実体を自動同期します。
-
-```yaml
-
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-name: ai-chatbot-prod
-namespace: argocd
-finalizers:
-- resources-finalizer.argocd.argoproj.io
-spec:
-project: default
-source:
-repoURL: 'https://github.com/myhospital-org/helm-charts.git'
-targetRevision: HEAD
-path: ai-chatbot
-helm:
-valueFiles:
-- values.yaml
-destination:
-server: 'https://kubernetes.default.svc'
-namespace: ai-services
-syncPolicy:
-automated:
-prune: true
-selfHeal: true
-syncOptions:
-- CreateNamespace=true
-
-```
-
-## トラブルシューティング 🛠️
-
-### 1. `nindent` 関数適用不備による YAML パースエラー
-
-* <b>現象</b>: `helm template` 実行時に `error converting YAML to JSON: yaml: line X: did not find expected key` が発生します。
-* <b>原因</b>: `deployment.yaml` 内の `resources:` ブロック直下で `nindent` のインデント数が合致していない場合、構文エラーが発生します。
-* <b>対策</b>: `{{- toYaml .Values.resources | nindent 12 }}` のように、`resources` キーの配下に入る正確なスペース数（12スペース）を正しく指定します。
-
-### 2. Ingress の TLS Secret 不整合による 502/SSL エラー
-
-* <b>現象</b>: 外部からHTTPSアクセス時にデフォルトのKubernetes Ingress Fake Certificateが返却され、接続が拒否されます。
-* <b>原因</b>: `values.yaml` で定義した `chatbot-tls` Secretが対象のネームスペースに存在しない、またはIngressのhost名と証明書のSAN（Subject Alternative Name）が一致していません。
-* <b>対策</b>: 証明書管理コンポーネント（cert-manager等）を用いて、ターゲットネームスペース（`ai-services`）内に正しく `chatbot-tls` が生成されているかを検証します。
-
-### 3. メモリバックド emptyDir の書き込み権限エラー
-
-* <b>現象</b>: サイドカーコンテナからトークンファイル書き込み時に `Permission denied` が発生し、Podが `CrashLoopBackOff` に陥ります。
-* <b>原因</b>: セキュリティコンテキストで非rootユーザー実行を定義している際、マウントされた `emptyDir` ボリュームのオーナー権限が一致していません。
-* <b>対策</b>: `securityContext` の `fsGroup` 設定をPod仕様に追加し、書き込み権限を持つGIDを明示的に割り当てます。
-
-## 動作検証および検証ログ
-
-デプロイメント完了後、以下の検証用ターミナルコマンドを実行してオブジェクトの正常性を確認します。
-
-```text
-
-$ helm status chatbot -n ai-services
-NAME: chatbot
-LAST DEPLOYED: Sun Sep 27 10:15:22 2026
-NAMESPACE: ai-services
-STATUS: deployed
-REVISION: 1
-TEST SUITE: None
-
-$ kubectl get pods -n ai-services -l app=ai-chatbot -o wide
-NAME READY STATUS RESTARTS AGE IP NODE NOMINATED NODE READINESS GATES
-chatbot-ai-chatbot-67f9b87c-x92zk 1/1 Running 0 2m 10.244.1.45 k8s-worker-01 <none> <none>
-chatbot-ai-chatbot-67f9b87c-z4l8p 1/1 Running 0 2m 10.244.2.89 k8s-worker-02 <none> <none>
-
-$ kubectl get ingress -n ai-services
-NAME CLASS HOSTS ADDRESS PORTS AGE
-chatbot-ai-chatbot nginx chatbot.myhospital.co.kr 192.168.1.100 80, 443 2m
-
-$ curl -I -sS https://chatbot.myhospital.co.kr/
-HTTP/2 200
-server: nginx/1.25.3
-date: Sun, 27 Sep 2026 10:17:45 GMT
-content-type: text/html; charset=utf-8
-strict-transport-security: max-age=15724800; includeSubDomains
-
-```
-
-## 設定上の留意事項 💡
-
-1. <b>リソース制限の調整</b>: EMR応答の解析処理によりスパイクアクセスが発生する場合、`values.yaml` の `resources.limits.cpu` をノードのコア数に応じて適切にチューニングしてください。
-2. <b>プロンプト情報の管理</b>: ConfigMap内のシステムプロンプトの更新はPodの自動再起動を誘発しないため、設定反映にはArgoCDによるローリングアップデートまたはPodの再作成を伴う運用を推奨します。
-3. <b>ネットワークポリシー</b>: 医療データを取り扱う性質上、`ai-services` ネームスペースに対してEMR認証エンドポイントおよびIngress以外の外部アウトバウンド通信を制限するNetworkPolicyの併用を推奨します。</none></none></none></none>
+[Helm debugging guide](https://helm.sh/docs/chart_template_guide/debugging/)

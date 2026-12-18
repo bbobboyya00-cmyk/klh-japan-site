@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Django on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/django/</link><description>Recent content in Django on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Tue, 07 Jul 2026 10:33:05 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/django/index.xml" rel="self" type="application/rss+xml"/><item><title>DjangoアプリケーションにおけるNginx・Gunicorn連携時の502 Bad Gatewayおよび権限境界の解決手法</title><link>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</link><pubDate>Tue, 07 Jul 2026 10:33:05 +0900</pubDate><guid>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</guid><description>&lt;h1 id="django本番環境における3層デプロイ構成とトラブルシューティング"&gt;Django本番環境における3層デプロイ構成とトラブルシューティング
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Django on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/django/</link><description>Recent content in Django on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/django/index.xml" rel="self" type="application/rss+xml"/><item><title>DjangoアプリケーションにおけるNginx・Gunicorn連携時の502 Bad Gatewayおよび権限境界の解決手法</title><link>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</link><pubDate>Tue, 07 Jul 2026 10:33:05 +0900</pubDate><guid>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</guid><description>&lt;h1 id="django本番環境における3層デプロイ構成とトラブルシューティング"&gt;Django本番環境における3層デプロイ構成とトラブルシューティング
 &lt;/h1&gt;&lt;p&gt;インフラストラクチャのスケールアップや本番環境への移行において、Djangoの開発用サーバー（runserver）をそのままインターネットに公開することは、セキュリティおよび並行処理性能の観点から推奨されません。本番環境では、リバースプロキシ（Nginx）、WSGIアプリケーションサーバー（Gunicorn）、そしてアプリケーションロジック（Django）の3層構造を構築することが一般的です。しかし、この構成ではコンポーネント間の通信経路が増えるため、ソケットの権限設定ミスやプロセスの異常終了に伴う「502 Bad Gateway」や「403 Forbidden」といったエラーが頻発します。本稿では、これらのエラーを未然に防ぎ、発生時に迅速に特定・解決するためのシステム設計とトラブルシューティングの手順を解説します。&lt;/p&gt;
 &lt;h2 id="3層デプロイアーキテクチャの基本設計"&gt;3層デプロイアーキテクチャの基本設計
 &lt;/h2&gt;&lt;p&gt;本番環境におけるトラフィック制御および静的ファイルの効率的な配信を実現するため、以下の役割分担でスタックを構成します。&lt;/p&gt;
@@ -52,27 +52,13 @@
 &lt;h3 id="2-403-forbidden"&gt;2. 403 Forbidden
 &lt;/h3&gt;&lt;p&gt;Nginxの実行ユーザー（通常は &lt;code&gt;www-data&lt;/code&gt;）が、ソケットファイルや静的ファイルディレクトリへのアクセス権限を持っていない場合に発生します。&lt;/p&gt;
 &lt;p&gt;⚠️ &lt;b&gt;原因A&lt;/b&gt;: &lt;code&gt;/home/ubuntu&lt;/code&gt; ディレクトリの権限制限。Ubuntuのデフォルト設定では、&lt;code&gt;/home/ubuntu&lt;/code&gt; の権限が &lt;code&gt;700&lt;/code&gt;（所有者のみ読み書き実行可能）になっていることがあります。この場合、Nginxは配下のソケットや静的ファイルにアクセスできません。ディレクトリの権限を &lt;code&gt;755&lt;/code&gt; に変更するか、ソケットファイルの作成場所を &lt;code&gt;/run/&lt;/code&gt; などの共有ディレクトリに変更します。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt; ```bash
- chmod 755 /home/ubuntu
- ```
-&lt;/code&gt;&lt;/pre&gt;
-&lt;p&gt;⚠️ &lt;b&gt;原因B&lt;/b&gt;: 静的ファイルディレクトリの所有権不整合。静的ファイルディレクトリの所有者をNginxが読み込めるように変更します。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt; ```bash
- sudo chown -R www-data:www-data /home/ubuntu/myproject/static/
- ```
-&lt;/code&gt;&lt;/pre&gt;
-&lt;h3 id="3-port-conflict-address-already-in-use"&gt;3. Port Conflict (Address already in use)
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; chmod &lt;span style="color:#ae81ff"&gt;755&lt;/span&gt; /home/ubuntu
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;⚠️ &lt;b&gt;原因B&lt;/b&gt;: 静的ファイルディレクトリの所有権不整合。静的ファイルディレクトリの所有者をNginxが読み込めるように変更します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sudo chown -R www-data:www-data /home/ubuntu/myproject/static/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="3-port-conflict-address-already-in-use"&gt;3. Port Conflict (Address already in use)
 &lt;/h3&gt;&lt;p&gt;Dockerコンテナの起動時や、手動でDjangoのテストサーバーを起動しようとした際、ポートがすでに使用されている場合に発生します。&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt; ```bash
- sudo lsof -i :8000
-
- ```bash
-&lt;/code&gt;&lt;/pre&gt;
-&lt;p&gt;kill -15 &lt;pid&gt;&lt;/p&gt;
-&lt;pre&gt;&lt;code&gt; ```bash
- kill -9 &amp;lt;pid&amp;gt;
- ```
-&lt;/code&gt;&lt;/pre&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo lsof -i :8000
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ポートを変更する前に、どのサービスが使用しているかを確認します。&lt;/p&gt;
 &lt;hr&gt;
 &lt;h2 id="docker環境におけるdjangoネットワーク設計"&gt;Docker環境におけるDjangoネットワーク設計
 &lt;/h2&gt;&lt;p&gt;コンテナ化された環境でDjangoを稼働させる場合、ネットワークのバインド設定に注意が必要です。コンテナ内部の &lt;code&gt;localhost&lt;/code&gt; (127.0.0.1) にDjangoをバインドすると、ホストマシンや他のコンテナ（Nginxなど）からのポートマッピング経由のアクセスを受け付けることができません。コンテナ外部からのトラフィックを受信するためには、すべてのネットワークインターフェースを指す &lt;code&gt;0.0.0.0&lt;/code&gt; にバインドする必要があります。&lt;/p&gt;

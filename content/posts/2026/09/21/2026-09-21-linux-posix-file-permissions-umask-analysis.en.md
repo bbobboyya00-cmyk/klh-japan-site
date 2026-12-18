@@ -3,6 +3,7 @@ title: "Technical Verification of Linux File Permission Structure and umask Calc
 slug: "linux-posix-file-permissions-umask-analysis"
 date: 2026-09-21T10:10:15+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Organizes the Octal notation in the POSIX access control model, bitwise subtraction via umask, behavior of SUID/SGID/Sticky Bit, and troubleshooting procedures for Permission Denied on Web servers."
 categories: ["Linux System Admin"]
@@ -155,7 +156,8 @@ Verify the permission state of all parent paths using the `namei` command and gr
 
 
 ```bash
-namei -om /var/www/html/app/index.html```
+namei -om /var/www/html/app/index.html
+```
 
 ### 2. Failures Due to Misuse of chmod -R 777 and Remediation Steps
 
@@ -170,7 +172,8 @@ Use the `find` command to separate files and directories and batch-apply appropr
 ```bash
 sudo chown -R nginx:nginx /var/www/html
   find /var/www/html -type d -exec chmod 755 {} +
-  find /var/www/html -type f -exec chmod 644 {} +```
+  find /var/www/html -type f -exec chmod 644 {} +
+```
 
 ## Operational Verification Protocol
 
@@ -196,7 +199,8 @@ Output results verifying the permission structure and traversal viability after 
   Date: Sun, 21 Sep 2026 10:05:00 GMT
   Content-Type: text/html
   Content-Length: 245
-  Connection: keep-alive```
+  Connection: keep-alive
+```
 
 ## Operational Notes
 

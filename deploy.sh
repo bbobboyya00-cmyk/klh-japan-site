@@ -60,6 +60,9 @@ if ! git rebase origin/main; then
     exit 1
 fi
 
+# Stop before rebuilding docs if generated articles have formatting errors.
+python3 tools/check_articles.py || exit 1
+
 # [3단계] 리소스 정리 및 빌드
 echo "🧹 Running Hugo Garbage Collection & Build..."
 if ! hugo --gc --minify --cleanDestinationDir; then

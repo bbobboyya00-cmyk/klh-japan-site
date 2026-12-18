@@ -3,6 +3,7 @@ title: "MariaDB Galera Clusterを2ノードから3ノードへ拡張しスプリ
 slug: "galera-cluster-three-node-expansion"
 date: 2026-06-29T11:53:20+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "MariaDB Galera Clusterを2ノードから3ノードへ拡張し、クォーラムを最適化してスプリットブレインを防ぐための具体的な手順とトラブルシューティングを解説します。"
 categories: ["Linux System Admin"]
@@ -119,6 +120,8 @@ sudo systemctl start mariadb
 
 ```bash
 sudo journalctl -u mariadb.service -n 300 --no-pager -l
+
+```
 
 ```bash
 watch -n 5 'date; du -sh /var/lib/mysql; df -h /var/lib/mysql'

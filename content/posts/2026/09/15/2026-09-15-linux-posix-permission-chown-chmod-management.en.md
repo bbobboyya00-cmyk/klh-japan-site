@@ -3,6 +3,7 @@ title: "Operational Specifications for POSIX Access Control and Account Manageme
 slug: "linux-posix-permission-chown-chmod-management"
 date: 2026-09-15T10:09:25+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Explains permission design using chmod/chown under Linux Discretionary Access Control (DAC), configuration file manipulation, and operational verification during account deletion via adduser/userdel."
 categories: ["Linux System Admin"]
@@ -311,4 +312,4 @@ Password:
 user1@edge-node:~$ touch /home/master/dir1/test2.txt
 user1@edge-node:~$ ls -l /home/master/dir1/test2.txt
 -rw-r--r-- 1 user1 user1 0 Sep 15 10:03 /home/master/dir1/test2.txt
-```</username></username></pid></username></username></username></username></username></username>
+```

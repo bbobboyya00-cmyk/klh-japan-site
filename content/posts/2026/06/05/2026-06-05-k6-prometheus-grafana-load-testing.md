@@ -3,6 +3,7 @@ title: "k6とPrometheusを用いたローカルバックエンドの負荷試験
 slug: "k6-prometheus-grafana-load-testing"
 date: 2026-06-05T12:34:44+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "k6とPrometheus Remote Write、Grafanaを組み合わせ、ローカル環境のバックエンドに対して段階的な負荷試験を実施し、リアルタイムにメトリクスを可視化・検証した実装記録です。"
 categories: ["DevOps Logistics"]
@@ -44,7 +45,6 @@ author: "K-Life Hack"
 
 過去のテスト実行によるメトリクスの混入を防ぐため、測定開始前に監視スタックの初期化を行います。
 
-```bash
 ```powershell
 # 既存のコンテナおよびネットワークの停止
 docker compose -f docker-compose.monitor.yml down
@@ -55,14 +55,11 @@ docker compose -f docker-compose.monitor.yml up -d prometheus grafana
 # コンテナの起動状態確認
 docker ps --filter "name=wgs-"
 ```
-```
 
 コンテナ wgs-prometheus および wgs-grafana が正常に起動していることを確認後、ターゲットとなるバックエンドのヘルスチェックを行います。
 
-```bash
 ```powershell
 curl.exe -I http://localhost:5000
-```
 ```
 
 HTTPヘッダーの返却値として HTTP/1.1 200 OK が確認できれば、負荷試験の準備は完了です。
@@ -71,7 +68,6 @@ HTTPヘッダーの返却値として HTTP/1.1 200 OK が確認できれば、�
 
 負荷シミュレーションには、以下のJavaScriptシナリオ（06_final_recording_public_get.js）を使用します。
 
-```javascript
 ```javascript
 import http from "k6/http";
 import { check, sleep } from "k6";
@@ -129,7 +125,6 @@ sleep(0.1); // ローカルソケットの枯渇を防ぐためのウェイト
 }
 }
 ```
-```
 
 ### 実装上の注意点
 
@@ -141,13 +136,11 @@ sleep(0.1); // ローカルソケットの枯渇を防ぐためのウェイト
 
 以下のコマンドを実行し、Prometheus Remote Writeを有効化した状態でk6を起動します。
 
-```bash
 ```powershell
 docker compose -f docker-compose.monitor.yml --profile test run --rm `
 -e BASE_URL=http://host.docker.internal:5000 `
 -e K6_PROMETHEUS_RW_PUSH_INTERVAL=1s `
 k6 run -o experimental-prometheus-rw /scripts/06_final_recording_public_get.js
-```
 ```
 
 🛠️ <b>--profile test</b>: Docker Composeファイル内のk6サービス定義を有効化します。

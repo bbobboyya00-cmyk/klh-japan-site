@@ -3,6 +3,7 @@ title: "AWS Systems ManagerにおけるVPCエンドポイントの設計と実�
 slug: "aws-ssm-vpc-endpoint-architecture-analysis"
 date: 2026-05-27T10:40:20+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "AWS Systems Manager (SSM) をプライベートサブネットで運用するためのVPCエンドポイント設計ガイド。Interface型とGateway型の違い、セキュリティグループ設定、CLIによる検証手順を詳説します。"
 categories: ["Linux System Admin"]
@@ -10,9 +11,6 @@ tags: ["aws-ssm", "vpc-endpoint", "privatelink", "security-group", "aws-cli"]
 author: "K-Life Hack"
 ---
 
-# AWS VPCエンドポイントの設計と実装：セキュアなプライベート接続の構造的理解
-
-<b>meta_description</b>: Interface型およびGateway型VPCエンドポイントの動作原理、SSM運用のためのセキュリティ設計、CLIによる検証プロセスをシステムアーキテクトの視点から詳説します。
 
 ## 1. VPCエンドポイントの基本概念と設計思想
 

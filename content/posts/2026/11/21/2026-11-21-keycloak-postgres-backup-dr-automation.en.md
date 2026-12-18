@@ -3,6 +3,7 @@ title: "Building an Automated Backup Pipeline for Keycloak Database and Step-by-
 slug: "keycloak-postgres-backup-dr-automation"
 date: 2026-11-21T10:14:57+09:00
 draft: false
+lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Explains a two-tiered backup automation approach to avoid SPOF in Keycloak databases, along with a three-level disaster recovery (DR) rehearsal procedure based on service impact and troubleshooting techniques."
 categories: ["Linux System Admin"]
@@ -205,7 +206,7 @@ Rebuild the database after stopping Keycloak, assuming logical data corruption.
      sha256sum -c "$F.sha256"
      pg_restore -U keycloak -d keycloak --no-owner --exit-on-error "$F"
      
-     # クラスタリングキャッシュ情報の初期化
+     # Initialize the cluster cache
      psql -U keycloak -d keycloak -c "TRUNCATE jgroups_ping;" || true
    '
    ```
