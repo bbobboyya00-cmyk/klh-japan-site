@@ -3,7 +3,7 @@ title: "Find a missing Grafana dashboard after a Helm installation"
 slug: "helm-kubernetes-prometheus-grafana-observability"
 date: 2026-07-27T10:09:05+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Check the release namespace, Service endpoints, port forwarding and Prometheus targets in order."
 categories: ["DevOps Logistics"]
@@ -37,7 +37,7 @@ Install Helm 3 on the control node to set up the execution environment.
 
 
 ```bash
-mkdir /root/helm &amp;&amp; cd /root/helm
+mkdir /root/helm && cd /root/helm
 curl -fssL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
 chmod +x get_helm.sh
 ./get_helm.sh

@@ -3,6 +3,7 @@ title: "Preloading PostgreSQL Shared Buffers with pg_prewarm and Aurora Scaling 
 slug: "postgresql-pg-prewarm-cache-strategy"
 date: 2026-09-11T10:30:16+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "As a workaround for Shared Buffers depletion and latency spikes during PostgreSQL cold starts, this article examines the internal behavior of the pg_prewarm module and autoprewarm worker, as well as automation procedures in AWS Aurora environments."
 categories: ["Backend Architecture"]
@@ -105,7 +106,7 @@ To avoid latency increases when launching a new replica, an automated warm-up co
 [AWS Lambda Function] (Triggers SQL execution task)
          │
          ▼
-[Aurora Read Replica] ──&gt; Execute pg_prewarm() ──&gt; Load cache into memory
+[Aurora Read Replica] ──> Execute pg_prewarm() ──> Load cache into memory
 ```
 
 1. Aurora Auto Scaling provisions a new target.

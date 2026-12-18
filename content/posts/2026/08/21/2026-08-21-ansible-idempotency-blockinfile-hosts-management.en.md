@@ -3,6 +3,7 @@ title: "Ensuring Idempotency with Ansible blockinfile and Avoiding Duplicate Con
 slug: "ansible-idempotency-blockinfile-hosts-management"
 date: 2026-08-21T10:06:03+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Documents a method to prevent duplication errors caused by appending via shell scripts in infrastructure automation, and to ensure state management and idempotency using Ansible's blockinfile module, along with verification logs."
 categories: ["DevOps Logistics"]
@@ -34,7 +35,7 @@ As an example, execute a process that appends an inventory group <code>[tester]<
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" &gt;&gt; /etc/ansible/hosts'
+192.168.1.13" >> /etc/ansible/hosts'
 vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 [tester]
 192.168.1.13
@@ -46,7 +47,7 @@ When running this command again, the identical block is written redundantly beca
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" &gt;&gt; /etc/ansible/hosts'
+192.168.1.13" >> /etc/ansible/hosts'
 vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 [tester]
 192.168.1.13

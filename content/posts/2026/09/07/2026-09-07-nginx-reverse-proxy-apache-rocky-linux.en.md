@@ -3,7 +3,7 @@ title: "Nginx Reverse Proxy Configuration and Apache Port Migration Procedure on
 slug: "nginx-reverse-proxy-apache-rocky-linux"
 date: 2026-09-07T10:03:59+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Covers introducing Nginx as a reverse proxy on Rocky Linux 9, from resolving port 80 conflicts with existing Apache to SELinux network relay configuration and 502 error troubleshooting."
 categories: ["Linux System Admin"]
@@ -22,13 +22,13 @@ This article outlines the configuration procedure and operational considerations
 +----------------------------------------------+
                   |               Rocky Linux 9                  |
                   |                                              |
-[ Client ] ------&gt;| [ Port 80: Nginx ]                           |
+[ Client ] ------>| [ Port 80: Nginx ]                           |
  (Browser)   HTTP |        |                                     |
                   |        | proxy_pass (Internal Forwarding)    |
                   |        v                                     |
                   | [ Port 8080: Apache HTTP Server ]            |
                   |        |                                     |
-                  |        +--&gt; VirtualHost: site-a.com          |
+                  |        +--> VirtualHost: site-a.com          |
                   +----------------------------------------------+
 ```
 

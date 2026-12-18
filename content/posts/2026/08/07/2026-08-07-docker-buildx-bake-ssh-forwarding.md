@@ -3,6 +3,7 @@ title: "Docker Buildx BakeのSSHフォワーディングを利用した秘密鍵
 slug: "docker-buildx-bake-ssh-forwarding"
 date: 2026-08-07T10:05:56+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Dockerビルド時のSSH Permission Deniedを解消し、コンテナイメージ内に秘密鍵を残留させずにプライベートリポジトリを安全に取得するためのBuildx Bake SSHフォワーディングの実装手順とトラブルシューティングを解説します。"
 categories: ["Linux System Admin"]
@@ -19,7 +20,7 @@ author: "K-Life Hack"
 Docker Buildx BakeのSSHフォワーディングメカニズムは、ホストマシン上の <code>ssh-agent</code> ソケットをビルド実行中の特定の <code>RUN</code> ステップにのみ一時的にマウントします。これにより、鍵ファイルそのものをファイルシステムにコピーすることなく、ソケット経由で暗号化ハンドシェイクを完結させます。
 
 ```text
-[ Host SSH Agent ] ---&gt; ( UNIX Domain Socket ) ---&gt; [ Build Container Mount ]
+[ Host SSH Agent ] ---> ( UNIX Domain Socket ) ---> [ Build Container Mount ]
                                                             |
                                                   [ Git Authentication ]
                                                             |
@@ -82,8 +83,8 @@ docker buildx bake app
 ```dockerfile
 FROM node:20-slim
 
-RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends git openssh-client \
-    &amp;&amp; rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
 
@@ -135,7 +136,8 @@ build_job:
     - docker:24.0.7-dind
   before_script:
     - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | tr -d '' | ssh-add -
+    - echo "$SSH_PRIVATE_KEY" | tr -d '
+' | ssh-add -
   script:
     - docker buildx bake app
 ```
@@ -160,17 +162,17 @@ $ ssh-add -l
 
 $ docker buildx bake app
 [+] Building 4.2s (8/8) FINISHED
- =&gt; [internal] load build definition from Dockerfile                              0.0s
- =&gt; =&gt; transferring dockerfile: 210B                                              0.0s
- =&gt; [internal] load .dockerignore                                                 0.0s
- =&gt; =&gt; transferring context: 2B                                                   0.0s
- =&gt; [internal] load metadata for docker.io/library/alpine:3.19                    1.1s
- =&gt; [1/3] FROM docker.io/library/alpine:3.19@sha256:c5b54...                     0.0s
- =&gt; [2/3] RUN apk add --no-cache git openssh-client                               1.8s
- =&gt; [3/3] RUN --mount=type=ssh git clone git@github.com:company/private-repo.git  1.2s
- =&gt; exporting to image                                                            0.1s
- =&gt; =&gt; exporting layers                                                           0.1s
- =&gt; =&gt; writing image sha256:8f431a...                                             0.0s
+ => [internal] load build definition from Dockerfile                              0.0s
+ => => transferring dockerfile: 210B                                              0.0s
+ => [internal] load .dockerignore                                                 0.0s
+ => => transferring context: 2B                                                   0.0s
+ => [internal] load metadata for docker.io/library/alpine:3.19                    1.1s
+ => [1/3] FROM docker.io/library/alpine:3.19@sha256:c5b54...                     0.0s
+ => [2/3] RUN apk add --no-cache git openssh-client                               1.8s
+ => [3/3] RUN --mount=type=ssh git clone git@github.com:company/private-repo.git  1.2s
+ => exporting to image                                                            0.1s
+ => => exporting layers                                                           0.1s
+ => => writing image sha256:8f431a...                                             0.0s
 
 $ docker run --rm -it app:latest ls -la /root/.ssh
 ls: /root/.ssh: No such file or directory

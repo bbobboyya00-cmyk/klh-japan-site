@@ -3,6 +3,7 @@ title: "Troubleshooting the Boundary Area Where Ping Succeeds but TCP Connection
 slug: "ping-ok-tcp-connection-failed-troubleshooting"
 date: 2026-10-09T10:46:33+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical analysis note on systematically diagnosing and resolving L3/L4/L7 boundary gaps where Ping succeeds but service connection fails, using ss, nc, tcpdump, and curl."
 categories: ["Linux System Admin"]
@@ -78,9 +79,9 @@ Executing `ping 192.168.10.100` sends an <b>ICMP Echo Request</b> packet (Type 8
 | Client: 192.168.10.50  |                             | Server: 192.168.10.100 |
 +------------------------+                             +------------------------+
             |                                                      |
-            |------------ ICMP Echo Request (Type 8) -------------&gt;|
+            |------------ ICMP Echo Request (Type 8) ------------->|
             |                                                      |
-            |&lt;----------- ICMP Echo Reply (Type 0) ----------------|
+            |<----------- ICMP Echo Reply (Type 0) ----------------|
             |                                                      |
 ```
 
@@ -97,11 +98,11 @@ When initiating a TCP-based service connection, the operating system kernel must
 ```text
 Client (192.168.10.50)                                   Server (192.168.10.100:22)
       |                                                              |
-      |----------------------- 1. SYN ------------------------------&gt;|
+      |----------------------- 1. SYN ------------------------------>|
       |                                                              |
-      |&lt;------------------- 2. SYN-ACK ------------------------------|
+      |<------------------- 2. SYN-ACK ------------------------------|
       |                                                              |
-      |----------------------- 3. ACK ------------------------------&gt;|
+      |----------------------- 3. ACK ------------------------------>|
       |                                                              |
 [ ESTABLISHED ]                                                [ ESTABLISHED ]
 ```
@@ -185,9 +186,9 @@ Understanding the distinction between <b>Connection Refused</b> and <b>Connectio
 ```text
 Client                                                       Server
   |                                                             |
-  |--------------------------- SYN ----------------------------&gt;| (Destination host reached)
+  |--------------------------- SYN ---------------------------->| (Destination host reached)
   |                                                             | (No listening process)
-  |&lt;------------------------ TCP RST ---------------------------|
+  |<------------------------ TCP RST ---------------------------|
 ```
 
 #### Primary Causes:
@@ -206,8 +207,8 @@ A `Connection timed out` error occurs when the client sends a `SYN` packet, but 
 ```text
 Client                                                   Network / Firewall / Target
   |                                                             |
-  |--------------------------- SYN ----------------------------&gt;|
-  |                                                             | ===&gt; [ Drop / Block ]
+  |--------------------------- SYN ---------------------------->|
+  |                                                             | ===> [ Drop / Block ]
   |                     (No Response)                              |
   | ... Timeout ...                                        |
 ```
@@ -272,7 +273,7 @@ The application process (`java`) is bound exclusively to the <b>loopback interfa
 [ External Client ]                                [ Target Server ]
   192.168.10.50                                      192.168.10.100
         |                                                  |
-        |--- HTTP request to 192.168.10.100:8080 ---------&gt;| [ Physical Interface ]
+        |--- HTTP request to 192.168.10.100:8080 --------->| [ Physical Interface ]
                                                            |       |
                                                            |   (Blocked / No socket)
                                                            |       v
@@ -301,7 +302,7 @@ The socket accepts inbound TCP traffic through <b>all active IPv4 network interf
 +-------------------------------------------------------------+
 | Server: 192.168.10.100                                      |
 |                                                             |
-| Interface ens160 [ 192.168.10.100 ] &lt;--- [ External Request ] |
+| Interface ens160 [ 192.168.10.100 ] <--- [ External Request ] |
 |          |                                                  |
 |          v                                                  |
 | Service bound to 0.0.0.0:8080 (Listening on all interfaces) |
@@ -433,12 +434,12 @@ If ICMP is globally permitted in `firewalld` but port 8080 is excluded, `ping` p
 ```text
 Client (192.168.10.50)                                   Server (192.168.10.100)
       |                                                             |
-      |----------------------- TCP SYN ----------------------------&gt;|
+      |----------------------- TCP SYN ---------------------------->|
       |                                                             |
       |                                              [ Host Firewall (nftables) ]
       |                                              [ Action: DROP Port 8080   ]
       |                                                             |
-      | &lt;=== Timeout (SYN-ACK is not sent) =========================|
+      | <=== Timeout (SYN-ACK is not sent) =========================|
 ```
 
 ## 10. Deep Packet Diagnostics with `tcpdump`
@@ -464,9 +465,9 @@ $ sudo tcpdump -nn -i ens160 tcp port 8080
 ### Scenario A: Normal TCP 3-Way Handshake
 
 ```text
-10:00:01.001 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S], seq 1001
-10:00:01.002 IP 192.168.10.100.8080 &gt; 192.168.10.50.52344: Flags [S.], seq 2001, ack 1002
-10:00:01.003 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [.], seq 1002, ack 2002
+10:00:01.001 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S], seq 1001
+10:00:01.002 IP 192.168.10.100.8080 > 192.168.10.50.52344: Flags [S.], seq 2001, ack 1002
+10:00:01.003 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [.], seq 1002, ack 2002
 ```
 
 Flags [S]`: Initial SYN frame from client.
@@ -477,9 +478,9 @@ Flags [S]`: Initial SYN frame from client.
 ### Scenario B: Sustained Unanswered Inbound SYN
 
 ```text
-10:00:01.001 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S], seq 1001
-10:00:04.005 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S], seq 1001
-10:00:10.009 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S], seq 1001
+10:00:01.001 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S], seq 1001
+10:00:04.005 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S], seq 1001
+10:00:10.009 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S], seq 1001
 ```
 
 <b>Observation</b>: The client is retransmitting TCP `SYN`. The server's interface receives the packet, but no outbound `SYN-ACK` (`[S.]`) is sent.
@@ -488,9 +489,9 @@ Flags [S]`: Initial SYN frame from client.
 ### Scenario C: Server Sends SYN-ACK, but Client Retransmits SYN
 
 ```text
-10:00:01.001 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S]
-10:00:01.002 IP 192.168.10.100.8080 &gt; 192.168.10.50.52344: Flags [S.]
-10:00:04.005 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S]
+10:00:01.001 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S]
+10:00:01.002 IP 192.168.10.100.8080 > 192.168.10.50.52344: Flags [S.]
+10:00:04.005 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S]
 ```
 
 <b>Observation</b>: The server processes inbound `SYN` and transmits `SYN-ACK`, but the client continuously sends `SYN` frames as if no response was received.
@@ -499,9 +500,9 @@ Flags [S]`: Initial SYN frame from client.
 ```text
 Client (192.168.10.50)                                   Server (192.168.10.100)
       |                                                             |
-      |----------------------- 1. SYN -----------------------------&gt;|
+      |----------------------- 1. SYN ----------------------------->|
       |                                                             |
-      | X &lt;=== [ Return routing failure / Egress block ] ---------| (Sending SYN-ACK)
+      | X <=== [ Return routing failure / Egress block ] ---------| (Sending SYN-ACK)
 ```
 
 Primary causes:
@@ -512,8 +513,8 @@ Primary causes:
 ### Scenario D: Immediate Reset (`RST` Immediately Following `SYN`)
 
 ```text
-10:00:01.001 IP 192.168.10.50.52344 &gt; 192.168.10.100.8080: Flags [S]
-10:00:01.001 IP 192.168.10.100.8080 &gt; 192.168.10.50.52344: Flags [R.]
+10:00:01.001 IP 192.168.10.50.52344 > 192.168.10.100.8080: Flags [S]
+10:00:01.001 IP 192.168.10.100.8080 > 192.168.10.50.52344: Flags [R.]
 ```
 
 <b>Observation</b>: The server immediately returns a reset frame (`[R.]`).
@@ -589,15 +590,15 @@ Example of a verbose execution trace:
 ```text
 *   Trying 192.168.10.100:8080...
 * Connected to 192.168.10.100 (192.168.10.100) port 8080 (#0)
-&gt; GET / HTTP/1.1
-&gt; Host: 192.168.10.100:8080
-&gt; User-Agent: curl/7.76.1
-&gt; Accept: */*
-&gt;
-&lt; HTTP/1.1 504 Gateway Timeout
-&lt; Server: nginx/1.20.1
-&lt; Date: Mon, 10 Nov 2025 10:00:00 GMT
-&lt; Content-Type: text/html
+> GET / HTTP/1.1
+> Host: 192.168.10.100:8080
+> User-Agent: curl/7.76.1
+> Accept: */*
+>
+< HTTP/1.1 504 Gateway Timeout
+< Server: nginx/1.20.1
+< Date: Mon, 10 Nov 2025 10:00:00 GMT
+< Content-Type: text/html
 ```
 
 #### Primary Cause Categories for L7 Failures:
@@ -722,7 +723,7 @@ $ sudo ss -ant state syn-recv
 $ sudo tcpdump -nn -i ens160 tcp port 8080
 
 # Capture raw SYN connection initialization requests globally
-$ sudo tcpdump -nn -i ens160 'tcp[tcpflags] &amp; tcp-syn != 0'
+$ sudo tcpdump -nn -i ens160 'tcp[tcpflags] & tcp-syn != 0'
 
 # Capture all traffic associated with a specific host IP address
 $ sudo tcpdump -nn -i ens160 host 192.168.10.50

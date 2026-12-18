@@ -3,6 +3,7 @@ title: "Configuration and Health Check Optimization for Blue/Green Deployment Us
 slug: "haproxy-spring-boot-blue-green-deployment"
 date: 2026-05-29T17:40:32+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains implementation methods for Blue/Green deployment combining HAProxy and Spring Boot Actuator. Details health check behavior, Docker container replacement, and multi-layer proxy configuration including SSL termination via NPM."
 categories: ["Linux System Admin"]
@@ -113,7 +114,7 @@ while true; do
     ELAPSED_TIME=$((CURRENT_TIME - START_TIME));
     
     if [[ $ELAPSED_TIME -ge 60 ]]; then
-        echo "Error: Server did not start within 60 seconds." >&amp;2;
+        echo "Error: Server did not start within 60 seconds." >&2;
         exit 1;
     fi
     

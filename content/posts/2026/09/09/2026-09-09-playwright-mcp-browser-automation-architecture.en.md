@@ -3,6 +3,7 @@ title: "Accessibility Tree-Based AI Browser Automation Architecture with Playwri
 slug: "playwright-mcp-browser-automation-architecture"
 date: 2026-09-09T10:03:04+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the architecture and setup procedure of Playwright MCP. Semantic DOM analysis using the accessibility tree enables high-precision AI browser automation without relying on brittle selectors or VLM coordinate estimation."
 categories: ["Backend Architecture"]
@@ -29,7 +30,7 @@ Rather than relying on pixel-level image recognition or decorative nested <code>
              ▼
 [ Accessibility Tree Engine (Playwright) ]
    ├── Semantic role extraction (button, textbox, link)
-   ├── State &amp; attribute analysis (aria-*, expanded, checked)
+   ├── State & attribute analysis (aria-*, expanded, checked)
    └── Issuance of deterministic Element References
              │
              ▼
@@ -92,7 +93,7 @@ Playwright MCP operates not as a single static command execution, but as a close
                             ▼
 ┌────────────────────────────────────────────────────────┐
 │                        AI Agent                        │
-│ (Identify element references &amp; infer execution actions) │
+│ (Identify element references & infer execution actions) │
 └───────────────────────────┬────────────────────────────┘
                             │ (4) Send operation command (Click, Fill, etc.)
                             ▼

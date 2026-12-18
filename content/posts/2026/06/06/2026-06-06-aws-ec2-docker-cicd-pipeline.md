@@ -3,6 +3,7 @@ title: "AWSインフラのプロビジョニングとDockerベースCI/CDパイ�
 slug: "aws-ec2-docker-cicd-pipeline"
 date: 2026-06-06T10:13:37+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "AWS EC2(ARM64)とRDSを用いた決済基盤の構築、およびGitHub ActionsによるDockerデプロイメントの自動化プロセスを詳解。Spring Cloud AWSの依存関係競合解決やHTTPS構成の変遷を含む実務的な実装記録。"
 categories: ["Linux System Admin"]
@@ -85,7 +86,7 @@ nohup java -jar commerce-payment-application-0.0.1-SNAPSHOT.jar \
   --PROD_DB_URL=jdbc:mysql://[RDS_ENDPOINT]:3306/commerce_db \
   --PROD_DB_USERNAME=admin \
   --PROD_DB_PASSWORD=[PASSWORD_REDACTED] \
-  --PROD_JWT_SECRET=[SECRET_KEY_REDACTED] > ~/app.log 2>&amp;1 &amp;
+  --PROD_JWT_SECRET=[SECRET_KEY_REDACTED] > ~/app.log 2>&1 &
 ```
 
 ## 4. Docker CI/CD パイプラインの構築
@@ -122,7 +123,7 @@ jobs:
           distribution: 'corretto'
       - name: Build with Gradle
         run: ./gradlew build -x test
-      - name: Docker Build &amp; Push
+      - name: Docker Build & Push
         run: |
           docker build -t ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest .
           docker push ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest

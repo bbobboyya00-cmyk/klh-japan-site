@@ -22,6 +22,8 @@ def problems(path, body):
                     yield f"empty code block near body line {start}"
                 start = 0
         elif start and line:
+            if re.search(r'&(?:lt|gt|amp);',line):
+                yield f"check encoded operator near body line {line_number}"
             content = True
     if start:
         yield f"unclosed code block near body line {start}"

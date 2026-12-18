@@ -3,6 +3,7 @@ title: "Abstraction Design for Configuration Management and Data Persistence in 
 slug: "k8s-config-persistence-strategy"
 date: 2026-07-15T10:11:41+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This article explains practical implementation approaches for configuration decoupling using ConfigMap and data persistence using PV/PVC to overcome the ephemeral nature of Kubernetes Pods."
 categories: ["DevOps Logistics"]
@@ -142,7 +143,7 @@ APP_ENVIRONMENT=production
 # Check volume mount status
 $ kubectl exec -it web-server -- ls -l /etc/config
 total 0
-lrwxrwxrwx 1 root root 14 Jul 15 10:00 APP_ENV -&gt; ..data/APP_ENV
+lrwxrwxrwx 1 root root 14 Jul 15 10:00 APP_ENV -> ..data/APP_ENV
 
 # Check PVC binding status
 $ kubectl get pvc

@@ -3,6 +3,7 @@ title: "Automated Configuration for LACP and LLDP Frame Pass-Through on Linux Br
 slug: "pnetlab-linux-bridge-lacp-lldp-forwarding"
 date: 2026-10-17T10:09:39+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains a method to automatically resolve the issue where Linux bridges drop LACP and LLDP frames in virtual network environments such as PNETLab, using sysfs group_fwd_mask control and a systemd daemon."
 categories: ["Linux System Admin"]
@@ -44,7 +45,7 @@ Using a shell script, periodically scan <code>/sys/class/net/vnet*/brif/*/group_
 
 
 ```bash
-cat &gt; /usr/local/sbin/pnetlab-lacp-forward.sh &lt;&lt;'EOF'
+cat > /usr/local/sbin/pnetlab-lacp-forward.sh <<'EOF'
 #!/bin/bash
 
 MASK=0x4004
@@ -53,7 +54,7 @@ while true; do
   for f in /sys/class/net/vnet*/brif/*/group_fwd_mask; do
     [ -f "$f" ] || continue
 
-    old=$(cat "$f" 2&gt;/dev/null) || continue
+    old=$(cat "$f" 2>/dev/null) || continue
 
     # Validate hexadecimal or standard integer decimal strings
     [[ "$old" =~ ^(0[xX][0-9a-fA-F]+|[0-9]+)$ ]] || continue
@@ -64,7 +65,7 @@ while true; do
 
     # Apply configuration update only if current state diverges from target
     if (( old_dec != new_dec )); then
-      echo "$new_dec" &gt; "$f" 2&gt;/dev/null
+      echo "$new_dec" > "$f" 2>/dev/null
     fi
   done
 
@@ -88,7 +89,7 @@ Define a <code>systemd</code> unit to ensure process monitoring and automatic st
 
 
 ```bash
-cat &gt; /etc/systemd/system/pnetlab-lacp-forward.service &lt;&lt;'EOF'
+cat > /etc/systemd/system/pnetlab-lacp-forward.service <<'EOF'
 [Unit]
 Description=PNETLab LACP and LLDP Auto Forwarding
 After=network.target

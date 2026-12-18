@@ -3,6 +3,7 @@ title: "AnsibleによるNginxリバースプロキシ構築とLet's Encrypt自�
 slug: "ansible-nginx-reverse-proxy-letsencrypt"
 date: 2026-09-29T10:18:30+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Ansibleを使用してNginxリバースプロキシの構築、Let's EncryptによるSSL証明書の自動発行・更新、およびHTTPSリダイレクト設定を自動化する手順とトラブルシューティング。"
 categories: ["Linux System Admin"]
@@ -123,7 +124,7 @@ author: "K-Life Hack"
     # 4) Let's Encrypt SSL証明書の取得 (HTTP-01)
     # ----------------------------------------
     - name: Obtain Let's Encrypt SSL certificate
-      command: &gt;
+      command: >
         certbot certonly --webroot
         -w /var/www/letsencrypt
         -d {{ domain_name }}

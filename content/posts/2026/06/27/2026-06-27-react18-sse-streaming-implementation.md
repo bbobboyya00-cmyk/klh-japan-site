@@ -3,6 +3,7 @@ title: "React 18とSSEによる高パフォーマンスなデータストリー�
 slug: "react18-sse-streaming-implementation"
 date: 2026-06-27T10:48:23+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "React 18のSuspenseとSSEを組み合わせ、Edge Runtime上で低遅延なストリーミングを実現する実装手法。プロキシのバッファリング回避や再接続ロジックなど、実務的な運用ポイントを詳説します。"
 categories: ["Backend Architecture"]
@@ -27,7 +28,7 @@ async function SlowSection() {
   // 意図的な遅延を伴うデータ取得
   const data = await fetch('https://api.example.com/slow-endpoint', {
     cache: 'no-store'
-  }).then((res) =&gt; res.json());
+  }).then((res) => res.json());
 
   return (
     <section classname="p-4 border rounded">
@@ -44,7 +45,7 @@ export default function Page() {
     <main classname="container mx-auto">
 <h1>ストリーミングSSRデモ</h1>
       {/* SlowSectionの解決を待たずにフォールバックが即座に送信される */}
-      <suspense classname="animate-pulse" fallback="{&lt;div">読み込み中...}&gt;
+      <suspense classname="animate-pulse" fallback="{<div">読み込み中...}>
         <slowsection></slowsection>
 </suspense>
 </main>
@@ -64,7 +65,7 @@ export async function GET() {
 
   const stream = new ReadableStream({
     start(controller) {
-      const send = (data: any) =&gt; {
+      const send = (data: any) => {
         const chunk = `data: ${JSON.stringify(data)}
 
 `;
@@ -75,19 +76,19 @@ export async function GET() {
       send({ status: 'connected', timestamp: Date.now() });
 
       // 擬似的なデータプッシュ
-      const timer = setInterval(() =&gt; {
+      const timer = setInterval(() => {
         send({ value: Math.random(), ts: Date.now() });
       }, 1000);
 
       // プロキシのタイムアウトを防ぐためのハートビート（15秒間隔）
-      const heartbeat = setInterval(() =&gt; {
+      const heartbeat = setInterval(() => {
         controller.enqueue(encoder.encode(':keep-alive
 
 '));
       }, 15000);
 
       // 接続終了時のクリーンアップ
-      return () =&gt; {
+      return () => {
         clearInterval(timer);
         clearInterval(heartbeat);
       };
@@ -119,25 +120,25 @@ export function useSSE<t>(url: string) {
   const [data, setData] = useState<t[]>([]);
   const eventSourceRef = useRef<eventsource null="" |="">(null);
 
-  useEffect(() =&gt; {
+  useEffect(() => {
     const es = new EventSource(url);
     eventSourceRef.current = es;
 
-    es.onmessage = (event) =&gt; {
+    es.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data);
-        setData((prev) =&gt; [...prev, parsed]);
+        setData((prev) => [...prev, parsed]);
       } catch (err) {
         console.error('Parse error:', err);
       }
     };
 
-    es.onerror = () =&gt; {
+    es.onerror = () => {
       console.error('SSE connection failed. Attempting to reconnect...');
       es.close();
     };
 
-    return () =&gt; {
+    return () => {
       es.close();
     };
   }, [url]);
@@ -151,7 +152,7 @@ export function useSSE<t>(url: string) {
 EventSourceが制限されている環境や、より柔軟なHTTPメソッド（POST等）でストリーミングを行いたい場合は、NDJSON形式が有効です。
 
 ```javascript
-async function consumeNDJSON(response: Response, onChunk: (data: any) =&gt; void) {
+async function consumeNDJSON(response: Response, onChunk: (data: any) => void) {
   const reader = response.body?.getReader();
   if (!reader) return;
 

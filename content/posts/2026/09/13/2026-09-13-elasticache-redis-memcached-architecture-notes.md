@@ -3,6 +3,7 @@ title: "Amazon ElastiCache設計検証：RedisとMemcachedの選定基準とキ�
 slug: "elasticache-redis-memcached-architecture-notes"
 date: 2026-09-13T10:07:55+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Amazon ElastiCacheにおけるRedisとMemcachedの選定基準、Lazy LoadingやWrite-Throughなどのキャッシュ戦略、セキュリティ設計、セッション管理アーキテクチャを詳細に解説します。"
 categories: ["Backend Architecture"]
@@ -74,9 +75,9 @@ redis-cli -h my-redis-cluster.xxxxxx.clustercfg.use1.cache.amazonaws.com -p 6379
 
 ```text
 +-------------------------------------------------------------------------+
-| [Client] -&gt; [ALB] -&gt; [EC2 Web Tier (Stateless Autoscaling Group)]       |
+| [Client] -> [ALB] -> [EC2 Web Tier (Stateless Autoscaling Group)]       |
 |                             |                                           |
-|                             +--&gt; [ElastiCache Redis Multi-AZ Cluster]   |
+|                             +--> [ElastiCache Redis Multi-AZ Cluster]   |
 |                                  (Shared Session Store)                 |
 +-------------------------------------------------------------------------+
 ```
@@ -130,7 +131,7 @@ Cluster Mode EnabledのRedisクラスターに対して、クラスター非対�
 
 ```text
 $ redis-cli -h test-cluster.xxxxxx.clustercfg.use1.cache.amazonaws.com -p 6379
-127.0.0.1:6379&gt; GET user:data:999
+127.0.0.1:6379> GET user:data:999
 (error) MOVED 12450 10.0.2.45:6379
 ```
 
@@ -147,7 +148,7 @@ redis-cli -c -h test-cluster.xxxxxx.clustercfg.use1.cache.amazonaws.com -p 6379
 書き込み頻度に対してメモリ上限（`maxmemory`）に達し、適切なエビクションポリシーが設定されていない場合、書き込みコマンドが拒絶されます。
 
 ```text
-(error) OOM command not allowed when used memory &gt; 'maxmemory'.
+(error) OOM command not allowed when used memory > 'maxmemory'.
 ```
 
 <b>解決手順</b>:
@@ -160,7 +161,7 @@ Redisノードへの接続疎通およびレプリケーションステータス
 
 ```text
 $ redis-cli -h my-redis-rep-group.xxxxxx.use1.cache.amazonaws.com -p 6379 --tls -a "****************"
-my-redis-rep-group:6379&gt; INFO replication
+my-redis-rep-group:6379> INFO replication
 # Replication
 role:master
 connected_slaves:2
@@ -170,7 +171,7 @@ master_replid:a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
 master_replid2:0000000000000000000000000000000000000000
 master_repl_offset:1849204
 
-my-redis-rep-group:6379&gt; PING
+my-redis-rep-group:6379> PING
 PONG
 ```
 

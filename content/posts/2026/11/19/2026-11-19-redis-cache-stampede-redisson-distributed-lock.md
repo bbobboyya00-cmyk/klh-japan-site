@@ -3,6 +3,7 @@ title: "Redisキャッシュ戦略におけるCache Stampede対策とRedisson分
 slug: "redis-cache-stampede-redisson-distributed-lock"
 date: 2026-11-19T11:35:03+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "高トラフィック環境におけるRedisのCache Stampede回避手法と、Redissonを用いたPub/Subベース分散ロックの正確な実装構造を解説します。"
 categories: ["Backend Architecture"]
@@ -26,7 +27,7 @@ author: "K-Life Hack"
 |  (Read Optimization)     |   (Consistency First)    |    (Write Optimization)     |
 +--------------------------+--------------------------+-----------------------------+
 |  1. App reads Cache      |  1. App writes Cache     |  1. App writes Cache only   |
-|  2. Miss -&gt; Read DB      |  2. Cache writes DB      |  2. Async batch updates DB  |
+|  2. Miss -> Read DB      |  2. Cache writes DB      |  2. Async batch updates DB  |
 |  3. Populate Cache       |     (Synchronously)      |                             |
 +--------------------------+--------------------------+-----------------------------+
 ```
@@ -87,7 +88,7 @@ public class StockService {
             Thread.currentThread().interrupt();
             throw new RuntimeException("Thread interrupted during lock acquisition", e);
         } finally {
-            if (acquired &amp;&amp; lock.isLocked() &amp;&amp; lock.isHeldByCurrentThread()) {
+            if (acquired && lock.isLocked() && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
         }
@@ -96,7 +97,7 @@ public class StockService {
     @Transactional
     public void executeDecreaseTransactional(Long itemId, int quantity) {
         Item item = itemRepository.findById(itemId)
-                .orElseThrow(() -&gt; new IllegalArgumentException("Item not found: " + itemId));
+                .orElseThrow(() -> new IllegalArgumentException("Item not found: " + itemId));
         item.decrease(quantity);
         itemRepository.save(item);
     }

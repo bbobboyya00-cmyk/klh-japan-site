@@ -3,6 +3,7 @@ title: "Architectural Design and Node.js Runtime Optimization in the Migration f
 slug: "docker-compose-to-kubernetes-migration-strategy"
 date: 2026-07-11T10:06:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains design guidelines for Node.js runtime selection, health check implementation, and graceful shutdown during the migration phase from Docker Compose to Kubernetes."
 categories: ["DevOps Logistics"]
@@ -58,12 +59,12 @@ const state = {
 };
 
 // Simulate initialization process at startup (e.g., DB connection check)
-setTimeout(() =&gt; {
+setTimeout(() => {
   state.isReady = true;
   console.log('Application is ready to serve traffic');
 }, 5000);
 
-const server = http.createServer((req, res) =&gt; {
+const server = http.createServer((req, res) => {
   // Liveness Probe: Check if the process is alive
   if (req.url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -72,7 +73,7 @@ const server = http.createServer((req, res) =&gt; {
 
   // Readiness Probe: Check if it is okay to route traffic
   if (req.url === '/readyz') {
-    if (state.isReady &amp;&amp; !state.isShuttingDown) {
+    if (state.isReady && !state.isShuttingDown) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ status: 'ready' }));
     }
@@ -98,7 +99,7 @@ services:
   api:
     build: .
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=&gt;process.exit(r.ok?0:1)).catch(()=&gt;process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -112,25 +113,25 @@ In Kubernetes environments, container destruction occurs frequently due to rolli
 
 
 ```javascript
-const shutdown = (signal) =&gt; {
+const shutdown = (signal) => {
   console.log(`${signal} received. Starting graceful shutdown...`);
   state.isShuttingDown = true;
 
-  server.close(() =&gt; {
+  server.close(() => {
     console.log('Http server closed.');
     // Handle closing DB connections etc. here
     process.exit(0);
   });
 
   // Forced termination timer (align with K8s terminationGracePeriodSeconds)
-  setTimeout(() =&gt; {
+  setTimeout(() => {
     console.error('Could not close connections in time, forcefully shutting down');
     process.exit(1);
   }, 25000);
 };
 
-process.on('SIGTERM', () =&gt; shutdown('SIGTERM'));
-process.on('SIGINT', () =&gt; shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 ```
 
 ## Troubleshooting: Typical Challenges Faced During Migration
@@ -158,7 +159,7 @@ After deployment, verify whether the container processes signals as expected and
 # Check container status and health check results
 $ docker ps --format "table {{.Names}}	{{.Status}}	{{.Ports}}"
 NAMES               STATUS                     PORTS
-app-v22-jod         Up 5 minutes (healthy)     0.0.0.0:3000-&gt;3000/tcp
+app-v22-jod         Up 5 minutes (healthy)     0.0.0.0:3000->3000/tcp
 
 # Verify request to the health check endpoint
 $ curl -i http://localhost:3000/readyz

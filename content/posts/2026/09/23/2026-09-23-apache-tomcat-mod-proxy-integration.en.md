@@ -3,7 +3,7 @@ title: "Routing /app/ to Tomcat while Apache serves static files"
 slug: "apache-tomcat-mod-proxy-integration"
 date: 2026-09-23T10:20:39+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Compare direct and proxied requests to isolate context-path errors and redirects to the internal listener."
 categories: ["Linux System Admin"]
@@ -142,14 +142,14 @@ sudo nano /opt/tomcat/webapps/ROOT/test.jsp
 
 ```jsp
 
-&lt;%@ page contentType="text/html; charset=UTF-8" %&gt;
-&lt;%@ page import="java.util.Date" %&gt;
+<%@ page contentType="text/html; charset=UTF-8" %>
+<%@ page import="java.util.Date" %>
 <html>
 <head><title>Integration Test</title></head>
 <body>
-<h1>Apache &amp; Tomcat Integration Test</h1>
-<h3>Current Time: &lt;%= new Date() %&gt;</h3>
-Request URI: &lt;%= request.getRequestURI() %&gt;
+<h1>Apache & Tomcat Integration Test</h1>
+<h3>Current Time: <%= new Date() %></h3>
+Request URI: <%= request.getRequestURI() %>
 
 
 </body>

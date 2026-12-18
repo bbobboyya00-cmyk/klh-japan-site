@@ -2,7 +2,7 @@
 title: "k6とPrometheusを用いたローカルバックエンドの負荷試験とリアルタイム監視パイプラインの構築"
 slug: "k6-prometheus-grafana-load-testing"
 date: 2026-06-05T12:34:44+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "k6とPrometheus Remote Write、Grafanaを組み合わせ、ローカル環境のバックエンドに対して段階的な負荷試験を実施し、リアルタイムにメトリクスを可視化・検証した実装記録です。"

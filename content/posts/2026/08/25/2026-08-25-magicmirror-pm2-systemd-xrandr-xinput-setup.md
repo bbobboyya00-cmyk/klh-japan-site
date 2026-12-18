@@ -3,6 +3,7 @@ title: "MagicMirror²における自動起動制御と画面回転・タッチ�
 slug: "magicmirror-pm2-systemd-xrandr-xinput-setup"
 date: 2026-08-25T10:10:41+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "MagicMirror²環境におけるPM2・Systemdを用いたプロセス自動起動制御、xrandrおよびxinputによる画面・タッチ座標系の非同期変換、モジュールカスタマイズの構成手順を解説します。"
 categories: ["Linux System Admin"]
@@ -162,7 +163,7 @@ default:
 });
 
 let innerHTML = '<header class="infoDivHeader">Picture Info</header>';
-imageProps.forEach((val, idx) =&gt; {
+imageProps.forEach((val, idx) => {
     innerHTML += val + '<br/>';
 });
 ```
@@ -183,7 +184,7 @@ default:
 
 // ヘッダーテキストを完全に除去
 let innerHTML = '';
-imageProps.forEach((val, idx) =&gt; {
+imageProps.forEach((val, idx) => {
     innerHTML += val + '<br/>';
 });
 ```

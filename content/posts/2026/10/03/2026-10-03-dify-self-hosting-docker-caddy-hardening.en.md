@@ -3,6 +3,7 @@ title: "Self-Hosting Dify with Docker and Caddy: Setup and Security Hardening De
 slug: "dify-self-hosting-docker-caddy-hardening"
 date: 2026-10-03T10:14:29+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical note detailing self-hosting procedures for Dify Community Edition using Docker and Caddy, bypassing UFW and Docker network conflicts, automatic SSL renewal, and security hardening measures."
 categories: ["Linux System Admin"]
@@ -64,7 +65,7 @@ Update packages on the host OS (assuming Ubuntu 22.04 LTS / 24.04 LTS) and insta
 
 
 ```bash
-sudo apt update &amp;&amp; sudo apt upgrade -y
+sudo apt update && sudo apt upgrade -y
 sudo apt install -y git curl jq acl
 ```
 
@@ -75,7 +76,7 @@ If Docker Engine is not installed, install it using the official script. Verify 
 
 
 ```bash
-docker --version 2&gt;/dev/null || curl -fsSL https://get.docker.com | sudo sh
+docker --version 2>/dev/null || curl -fsSL https://get.docker.com | sudo sh
 docker compose version
 systemctl is-enabled docker
 ```
@@ -220,7 +221,7 @@ Add the official repository and install Caddy.
 sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
 curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo apt update &amp;&amp; sudo apt install -y caddy
+sudo apt update && sudo apt install -y caddy
 ```
 
 ### 4-2. Configuring Caddyfile
@@ -302,8 +303,8 @@ $ docker compose ps
 NAME                IMAGE                               COMMAND                  SERVICE             CREATED             STATUS                    PORTS
 dify-api-1          langgenius/dify-api:0.15.3          "/bin/sh -c './entry…"   api                 2 hours ago         Up 2 hours (healthy)      
 dify-db-1           postgres:15-alpine                  "docker-entrypoint.s…"   db                  2 hours ago         Up 2 hours (healthy)      5432/tcp
-dify-nginx-1        nginx:1.25-alpine                   "/docker-entrypoint.…"   nginx               2 hours ago         Up 2 hours                127.0.0.1:8080-&gt;80/tcp, 127.0.0.1:8443-&gt;443/tcp
-dify-plugin_daemon  langgenius/dify-plugin-daemon:0.15  "/entrypoint.sh"         plugin_daemon       2 hours ago         Up 2 hours (healthy)      127.0.0.1:5003-&gt;5003/tcp
+dify-nginx-1        nginx:1.25-alpine                   "/docker-entrypoint.…"   nginx               2 hours ago         Up 2 hours                127.0.0.1:8080->80/tcp, 127.0.0.1:8443->443/tcp
+dify-plugin_daemon  langgenius/dify-plugin-daemon:0.15  "/entrypoint.sh"         plugin_daemon       2 hours ago         Up 2 hours (healthy)      127.0.0.1:5003->5003/tcp
 dify-redis-1        redis:7.2-alpine                    "docker-entrypoint.s…"   redis               2 hours ago         Up 2 hours (healthy)      6379/tcp
 dify-sandbox-1      langgenius/dify-sandbox:0.5.2       "/main"                  sandbox             2 hours ago         Up 2 hours (healthy)      
 dify-web-1          langgenius/dify-web:0.15.3          "/bin/sh -c './entry…"   web                 2 hours ago         Up 2 hours (healthy)      

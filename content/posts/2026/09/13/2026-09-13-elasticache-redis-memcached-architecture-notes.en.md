@@ -3,6 +3,7 @@ title: "Amazon ElastiCache Architecture & Verification: Selection Criteria for R
 slug: "elasticache-redis-memcached-architecture-notes"
 date: 2026-09-13T10:07:57+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Detailed explanation of selection criteria for Redis and Memcached in Amazon ElastiCache, caching strategies such as Lazy Loading and Write-Through, security design, and session management architecture."
 categories: ["Backend Architecture"]
@@ -90,9 +91,9 @@ To achieve a stateless web tier, user sessions are offloaded from local EC2 inst
 
 ```text
 +-------------------------------------------------------------------------+
-| [Client] -&gt; [ALB] -&gt; [EC2 Web Tier (Stateless Autoscaling Group)]       |
+| [Client] -> [ALB] -> [EC2 Web Tier (Stateless Autoscaling Group)]       |
 |                             |                                           |
-|                             +--&gt; [ElastiCache Redis Multi-AZ Cluster]   |
+|                             +--> [ElastiCache Redis Multi-AZ Cluster]   |
 |                                  (Shared Session Store)                 |
 +-------------------------------------------------------------------------+
 ```
@@ -154,7 +155,7 @@ Executing queries against a Redis cluster with Cluster Mode Enabled using a non-
 
 ```text
 $ redis-cli -h test-cluster.xxxxxx.clustercfg.use1.cache.amazonaws.com -p 6379
-127.0.0.1:6379&gt; GET user:data:999
+127.0.0.1:6379> GET user:data:999
 (error) MOVED 12450 10.0.2.45:6379
 ```
 
@@ -173,7 +174,7 @@ If the memory limit (`maxmemory`) is reached due to write volume and no appropri
 
 
 ```text
-(error) OOM command not allowed when used memory &gt; 'maxmemory'.
+(error) OOM command not allowed when used memory > 'maxmemory'.
 ```
 
 <b>Resolution Steps</b>:
@@ -188,7 +189,7 @@ Below is an example log showing connectivity and replication status verification
 
 ```text
 $ redis-cli -h my-redis-rep-group.xxxxxx.use1.cache.amazonaws.com -p 6379 --tls -a "****************"
-my-redis-rep-group:6379&gt; INFO replication
+my-redis-rep-group:6379> INFO replication
 # Replication
 role:master
 connected_slaves:2
@@ -198,7 +199,7 @@ master_replid:a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
 master_replid2:0000000000000000000000000000000000000000
 master_repl_offset:1849204
 
-my-redis-rep-group:6379&gt; PING
+my-redis-rep-group:6379> PING
 PONG
 ```
 

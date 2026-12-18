@@ -3,6 +3,7 @@ title: "Migration Configuration Procedures for GitHub Actions Self-Hosted Runner
 slug: "github-actions-self-hosted-runner-migration"
 date: 2026-09-17T10:13:20+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains inventory audit and phased replacement procedures to address the minimum version 2.329.0 enforcement and brownout periods for GitHub Actions self-hosted runners."
 categories: ["DevOps Logistics"]
@@ -39,7 +40,7 @@ To prevent total downtime of CI/CD pipelines, proceed with the migration accordi
   (v2.329.0+ Deployment ──► Read-Only Smoke Test ──► Gradual Workflow Migration)
                          │
                          ▼
-     [ Phase 3: Rollback &amp; Incident Response Definition ]
+     [ Phase 3: Rollback & Incident Response Definition ]
    (Threshold Configuration, Spare Pool Allocation, Fault Isolation)
                          │
                          ▼
@@ -60,7 +61,7 @@ Relying exclusively on static registration logs from the control plane carries t
 
 ### Step 2: Verification of Execution Paths and Replacement Routes
 
-Deploy the new runner version (`&gt;= 2.329.0`) to an isolated verification pool and perform operational validation using read-only workflows.
+Deploy the new runner version (`>= 2.329.0`) to an isolated verification pool and perform operational validation using read-only workflows.
 
 
 
@@ -130,7 +131,7 @@ When updating runners in a corporate network environment, environment variables 
 
 
 ```bash
-cat &lt;&lt; 'EOF' &gt; /opt/actions-runner/.env
+cat << 'EOF' > /opt/actions-runner/.env
 HTTP_PROXY=http://proxy.internal.example.com:8080
 HTTPS_PROXY=http://proxy.internal.example.com:8080
 NO_PROXY=169.254.169.254,.internal.example.com

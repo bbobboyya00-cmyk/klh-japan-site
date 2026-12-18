@@ -3,6 +3,7 @@ title: "Artifact Management Design and Pipeline Integration using Nexus Reposito
 slug: "nexus-repository-artifact-management-design"
 date: 2026-07-09T10:37:05+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical analysis note explaining Nexus Repository's Hosted/Proxy/Group configurations, Maven/npm/Docker client settings, cleanup policies, and troubleshooting techniques."
 categories: ["DevOps Logistics"]
@@ -95,7 +96,7 @@ The most frequent issue in artifact repository operations is storage capacity ex
 ### ⚠️ Friction Point 2: SSL handshake errors via Proxy Repository (PKIX path building failed)
 
 * <b>Cause</b>: If an internal proxy or SSL visualization appliance is present, the certificate chain for external registries may be broken, causing the JVM running Nexus to reject the connection.
-* <b>Countermeasure</b>: Acquisition of the certificate for the target host from the Nexus administration screen (`Security -&gt; SSL Certificates`) and addition to the Nexus Truststore.
+* <b>Countermeasure</b>: Acquisition of the certificate for the target host from the Nexus administration screen (`Security -> SSL Certificates`) and addition to the Nexus Truststore.
 
 ## 5. Operational Verification Logs
 

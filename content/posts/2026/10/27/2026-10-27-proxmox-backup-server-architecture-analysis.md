@@ -3,6 +3,7 @@ title: "Proxmox Backup Serverの重複排除メカニズムとバックアップ
 slug: "proxmox-backup-server-architecture-analysis"
 date: 2026-10-27T10:50:01+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Proxmox Backup ServerにおけるChunkベース重複排除、暗号化境界の制約、Live Restoreの内部動作と運用上のトラブルシューティング手順を整理します。"
 categories: ["Linux System Admin"]
@@ -33,7 +34,7 @@ PBSは、QEMU dirty bitmapsを活用した差分転送機構を備えていま�
 |                                 \/                                    |
 |  Proxmox Backup Server (Datastore)                                    |
 |   4. Deduplicate against existing chunk catalog                       |
-|   5. Write new chunks &amp; update snapshot manifest index                |
+|   5. Write new chunks & update snapshot manifest index                |
 +-----------------------------------------------------------------------+
 ```
 
@@ -58,9 +59,9 @@ PBSにおけるクライアントサイド暗号化（AES-256-GCM）を使用す
 |                     Manifest Indexing Architecture                    |
 +-----------------------------------------------------------------------+
 |  Snapshot Index (Point-in-Time)                                       |
-|   |-- Pointer -&gt; Chunk #00123 (Base OS data)                          |
-|   |-- Pointer -&gt; Chunk #04567 (Application binary)                    |
-|   |-- Pointer -&gt; Chunk #89012 (Modified DB block)                     |
+|   |-- Pointer -> Chunk #00123 (Base OS data)                          |
+|   |-- Pointer -> Chunk #04567 (Application binary)                    |
+|   |-- Pointer -> Chunk #89012 (Modified DB block)                     |
 +-----------------------------------------------------------------------+
 ```
 

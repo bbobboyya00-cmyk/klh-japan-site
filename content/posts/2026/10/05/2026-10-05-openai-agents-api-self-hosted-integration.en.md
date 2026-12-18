@@ -2,7 +2,7 @@
 title: "Reviewing the isolation of a self-hosted agent workspace"
 slug: "openai-agents-api-self-hosted-integration"
 date: 2026-10-05T10:12:35+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Check process identity, session cleanup and reconnect behavior before running a worker on shared infrastructure."

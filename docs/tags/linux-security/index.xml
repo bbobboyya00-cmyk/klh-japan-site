@@ -1,109 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux-Security on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/linux-security/</link><description>Recent content in Linux-Security on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sun, 23 Aug 2026 10:10:06 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/linux-security/index.xml" rel="self" type="application/rss+xml"/><item><title>Linuxにおける特殊パーミッション（SetUID・SetGID・Sticky Bit）のカーネル動作と権限制御</title><link>https://klifehack.com/p/linux-special-permissions-setuid-setgid-stickybit/</link><pubDate>Sun, 23 Aug 2026 10:10:06 +0900</pubDate><guid>https://klifehack.com/p/linux-special-permissions-setuid-setgid-stickybit/</guid><description>&lt;p&gt;Linux環境において複数ユーザーが単一のシステムリソースを共有して動作させる際、標準的なパーミッション構造（Owner/Group/Othersのrwx）のみでは特権操作の委譲やディレクトリ内での安全なアクセス制御を達成できません。例えば、一般ユーザーが自身のパスワードを変更する際、通常はroot権限しか書き込み権限を持たない&lt;code&gt;/etc/shadow&lt;/code&gt;ファイルを更新する必要があります。こうした運用上の要件を満たすため、Linuxカーネルは16ビットのファイルモード構造（&lt;code&gt;st_mode&lt;/code&gt;）の内部に特殊パーミッションビット（SetUID、SetGID、Sticky Bit）を組み込んでいます。&lt;/p&gt;
-&lt;h2 id="st_mode16ビット整数マスクの構造"&gt;st_mode（16ビット整数マスク）の構造
-&lt;/h2&gt;&lt;p&gt;ファイルシステムにおいて、パーミッション情報はinode内部の&lt;code&gt;st_mode&lt;/code&gt;構造体（16ビット整数）として保持されています。管理者が&lt;code&gt;chmod 755&lt;/code&gt;といったコマンドを実行する際、カーネル内部では省略された最上位の8進数を含む4桁（&lt;code&gt;0755&lt;/code&gt;）として評価されます。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;+-------------------+----------------------+---------------------------------------+
-| File Type Bitmask | Special Bits Bitmask | Standard Permission Bitmask (9 bits) |
-| (4 bits) | (3 bits) | User (3b) | Group (3b) | Others (3b) |
-+-------------------+----------------------+-----------+------------+--------------+
-| Bit 15 - Bit 12 | Bit 11 - Bit 9 | Bit 8 - 6 | Bit 5 - 3 | Bit 2 - 0 |
-+-------------------+----------------------+-----------+------------+--------------+
-&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;&lt;b&gt;File Type Bitmask (Bit 15–12)&lt;/b&gt;:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;-&lt;/code&gt; : Regular File&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;d&lt;/code&gt; : Directory&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;c&lt;/code&gt; : Character Device&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;b&lt;/code&gt; : Block Device&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;s&lt;/code&gt; : Socket&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;l&lt;/code&gt; : Symbolic Link&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;p&lt;/code&gt; : Named Pipe (FIFO)&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Special Permission Bitmask (Bit 11–9)&lt;/b&gt;:&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Bit 11 (04000)&lt;/b&gt; : SetUID&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Bit 10 (02000)&lt;/b&gt; : SetGID&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Bit 9 (01000)&lt;/b&gt; : Sticky Bit&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Standard Permission Bitmask (Bit 8–0)&lt;/b&gt;:&lt;/li&gt;
-&lt;li&gt;Owner / Group / Others にそれぞれ割り当てられる &lt;code&gt;rwx&lt;/code&gt; ビット&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="setuid-set-user-id---octal-4000"&gt;SetUID (Set User ID - Octal 4000)
-&lt;/h2&gt;&lt;p&gt;SetUIDが設定されたバイナリ実行ファイルを実行すると、カーネルはプロセスの実行権限（Effective User ID: EUID）を、コマンドを起動したユーザー（Real User ID: RUID）ではなく、該当ファイルの所有者IDに昇格させます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod &lt;span style="color:#ae81ff"&gt;4755&lt;/span&gt; executable_file
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# または&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod u+s executable_file
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;ls -l&lt;/code&gt; 出力での表記において、所有者の実行権限（&lt;code&gt;x&lt;/code&gt;）位置に表示されます。実行権限が付与されている場合は小文字の &lt;code&gt;s&lt;/code&gt;（&lt;code&gt;-rwsr-xr-x&lt;/code&gt;）、実行権限が不完全な場合は大文字の &lt;code&gt;S&lt;/code&gt;（&lt;code&gt;-rwSr-xr-x&lt;/code&gt;）として表示されます。&lt;/p&gt;
-&lt;p&gt;&lt;code&gt;/usr/bin/passwd&lt;/code&gt; は代表的なSetUIDの適用品です。一般ユーザーが実行した場合でも、プロセス動作中は一時的にEUIDが &lt;code&gt;root&lt;/code&gt; に変更されるため、特権ファイルである &lt;code&gt;/etc/shadow&lt;/code&gt; の更新が可能となります。&lt;/p&gt;
-&lt;h2 id="setgid-set-group-id---octal-2000"&gt;SetGID (Set Group ID - Octal 2000)
-&lt;/h2&gt;&lt;p&gt;SetGIDはファイルおよびディレクトリのグループ所有権に対して動作します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;実行ファイルに対する適用&lt;/b&gt;: 実行時にプロセスの Effective Group ID (EGID) をファイルの所有グループIDへ変更します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ディレクトリに対する適用&lt;/b&gt;: ディレクトリ内で新規作成されるすべてのファイルやサブディレクトリに対し、作成者のプライマリグループではなく、親ディレクトリの所有グループIDを強制的に継承させます。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod &lt;span style="color:#ae81ff"&gt;2775&lt;/span&gt; shared_directory
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# または&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod g+s shared_directory
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;/var/mail&lt;/code&gt; ディレクトリ（&lt;code&gt;drwxrwsr-x&lt;/code&gt;）など、特定のサービスグループ（&lt;code&gt;mail&lt;/code&gt;グループ）へ新規生成ファイルの書き込み権限を継承させる構成で広く利用されます。&lt;/p&gt;
-&lt;h2 id="sticky-bit-octal-1000"&gt;Sticky Bit (Octal 1000)
-&lt;/h2&gt;&lt;p&gt;Sticky Bit（Restricted Deletion Flag）は、全ユーザーに書き込み権限（&lt;code&gt;777&lt;/code&gt;）が付与された共有ディレクトリにおいて、他人の作成したファイルを意図せず（または悪意を持って）削除・名前変更できないよう制限するフラグです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod &lt;span style="color:#ae81ff"&gt;1777&lt;/span&gt; shared_tmp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# または&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod +t shared_tmp
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Sticky Bitが設定されたディレクトリ内では、以下のいずれかに該当するユーザーのみがファイルの削除または名前変更を実行できます。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;該当ファイルの所有者&lt;/li&gt;
-&lt;li&gt;該当親ディレクトリの所有者&lt;/li&gt;
-&lt;li&gt;スーパーユーザー（&lt;code&gt;root&lt;/code&gt;）&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;&lt;code&gt;/tmp&lt;/code&gt; ディレクトリ（&lt;code&gt;drwxrwxrwt&lt;/code&gt;）はこの設定の代表例です。&lt;/p&gt;
-&lt;h2 id="カーネルレベルのプロセス識別子"&gt;カーネルレベルのプロセス識別子
-&lt;/h2&gt;&lt;p&gt;Linuxカーネルはプロセスを実行する際、権限検証のために以下の識別子を保持します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;PID (Process ID)&lt;/b&gt;: プロセスの固有識別子&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;RUID (Real User ID)&lt;/b&gt;: プロセスを起動した実際のユーザーID&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;EUID (Effective User ID)&lt;/b&gt;: リソースアクセス時にカーネルが参照するアクセス権限判定用のユーザーID&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;RGID (Real Group ID)&lt;/b&gt;: プロセスを起動したユーザーのプライマリグループID&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;EGID (Effective Group ID)&lt;/b&gt;: アクセス権限判定時にカーネルが参照するグループID&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;SetUID / SetGID は、この EUID / EGID を一時的に付け替えることで権限昇格を実現します。&lt;/p&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;h3 id="1-nosuid-マウントオプションによる権限昇格の無効化"&gt;1. &lt;code&gt;nosuid&lt;/code&gt; マウントオプションによる権限昇格の無効化
-&lt;/h3&gt;&lt;p&gt;⚠️ ファイルにSetUID/SetGIDフラグ（&lt;code&gt;4755&lt;/code&gt;等）が正しく付与されているにもかかわらず、実行時にアクセス拒否（Permission Denied）が発生する場合、該当ファイルシステムが &lt;code&gt;nosuid&lt;/code&gt; オプション付きでマウントされている可能性があります。&lt;/p&gt;
-&lt;p&gt;&lt;code&gt;nosuid&lt;/code&gt; が有効なパーティション上では、カーネルは安全上の理由からSetUIDおよびSetGIDビットを完全に無視します。&lt;/p&gt;
-&lt;p&gt;💡 検証および対処フロー:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ findmnt -n -o OPTIONS -T /path/to/binary
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rw,nosuid,nodev,relatime
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;上記の出力のように &lt;code&gt;nosuid&lt;/code&gt; が含まれている場合、&lt;code&gt;/etc/fstab&lt;/code&gt; の設定変更または手動の再マウントで &lt;code&gt;exec,suid&lt;/code&gt; を許可する必要があります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mount -o remount,suid /path/to/mountpoint
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-大文字-s-または-t-フラグの表示問題"&gt;2. 大文字 &lt;code&gt;S&lt;/code&gt; または &lt;code&gt;T&lt;/code&gt; フラグの表示問題
-&lt;/h3&gt;&lt;p&gt;⚠️ &lt;code&gt;ls -l&lt;/code&gt; コマンド実行時に &lt;code&gt;-rwSr-xr-x&lt;/code&gt; や &lt;code&gt;drwxrwxr-T&lt;/code&gt; のように大文字で表記される場合、特殊パーミッション（SetUID/SetGID/Sticky Bit）が設定されていますが、対応する実行権限（&lt;code&gt;x&lt;/code&gt;）が付与されていません。この状態では特権実行および正しいディレクトリトラバースが行われません。&lt;/p&gt;
-&lt;p&gt;🛠️ 解決手順（実行権限の再付与）:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SetUIDにおける大文字Sの修正&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod u+x /path/to/binary
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Sticky Bitにおける大文字Tの修正&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod o+x /path/to/directory
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="監査検証コマンドログ"&gt;監査・検証コマンドログ
-&lt;/h2&gt;&lt;p&gt;💡 システム内の特殊パーミッション設定状況を確認するためのターミナル実行例です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ls -ld /usr/bin/passwd /var/mail /tmp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-rwsr-xr-x. 1 root root 68208 Jul 16 2022 /usr/bin/passwd
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;drwxrwsr-x. 2 root mail 4096 Aug 23 10:00 /var/mail
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;drwxrwxrwt. 15 root root 4096 Aug 23 10:00 /tmp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ find /usr/bin /usr/sbin -perm -4000 -type f -ls
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 68208 68 -rwsr-xr-x 1 root root 68208 Jul 16 2022 /usr/bin/passwd
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;140521 144 -rwsr-xr-x 1 root root 147280 Jan 18 2024 /usr/bin/sudo
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;210943 52 -rwsr-xr-x 1 root root 51832 Feb 4 2024 /usr/bin/chfn
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ find /var -perm -2000 -type d -ls
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10482 4 drwxrwsr-x 2 root mail 4096 Aug 23 10:00 /var/mail
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ findmnt -t ext4,xfs,tmpfs
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;TARGET SOURCE FSTYPE OPTIONS
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/ /dev/sda1 xfs rw,relatime,attr2,inode64,logbufs=8,logbsize=32k,noquota
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/tmp tmpfs tmpfs rw,nosuid,nodev,seclabel
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;🛠️ &lt;b&gt;SetUIDの最小化&lt;/b&gt;: 不必要なバイナリへのSetUID付与は、ローカル権限昇格攻撃（Privilege Escalation）の脆弱性につながります。定期的に &lt;code&gt;find / -perm -4000&lt;/code&gt; を実行してシステム監査を行ってください。&lt;/li&gt;
-&lt;li&gt;💡 &lt;b&gt;Capabilityへの移行&lt;/b&gt;: 現代のLinuxシステムでは、バイナリ全体にroot権限を与えるSetUIDに代わり、必要最小限の権限（例: &lt;code&gt;CAP_NET_BIND_SERVICE&lt;/code&gt;）のみを付与するLinux Capabilities (&lt;code&gt;setcap&lt;/code&gt; コマンド) の利用が推奨されます。&lt;/li&gt;
-&lt;li&gt;⚠️ &lt;b&gt;Sticky Bitと共有ディレクトリ&lt;/b&gt;: NFS等のネットワークファイルシステムを共有する際は、クライアント側のマウント設定およびUID/GIDマッピングが正確に行われているか確認してください。&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>Linuxファイアウォール管理ツールの実装仕様：firewalld, UFW, iptables, nftables</title><link>https://klifehack.com/p/linux-firewall-management-implementation-note/</link><pubDate>Sat, 06 Jun 2026 18:07:48 +0900</pubDate><guid>https://klifehack.com/p/linux-firewall-management-implementation-note/</guid><description>&lt;p&gt;Linuxオペレーティングシステムにおけるネットワークセキュリティの基盤となるファイアウォール管理システムについて、主要な4つのツール（firewalld, UFW, iptables, nftables）の実装仕様を整理します。本稿では、Rocky LinuxおよびUbuntu環境を対象とした具体的な操作手順と、それぞれの制御ロジックについて記述します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux-Security on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/linux-security/</link><description>Recent content in Linux-Security on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/linux-security/index.xml" rel="self" type="application/rss+xml"/><item><title>Linuxファイアウォール管理ツールの実装仕様：firewalld, UFW, iptables, nftables</title><link>https://klifehack.com/p/linux-firewall-management-implementation-note/</link><pubDate>Sat, 06 Jun 2026 18:07:48 +0900</pubDate><guid>https://klifehack.com/p/linux-firewall-management-implementation-note/</guid><description>&lt;p&gt;Linuxオペレーティングシステムにおけるネットワークセキュリティの基盤となるファイアウォール管理システムについて、主要な4つのツール（firewalld, UFW, iptables, nftables）の実装仕様を整理します。本稿では、Rocky LinuxおよびUbuntu環境を対象とした具体的な操作手順と、それぞれの制御ロジックについて記述します。&lt;/p&gt;
 &lt;h2 id="1-firewalld-rocky-linux"&gt;1. firewalld (Rocky Linux)
 &lt;/h2&gt;&lt;p&gt;firewalldは、RHEL系のディストリビューションで標準的に採用されている動的ファイアウォール管理ツールです。「ゾーン」と「サービス」という抽象化された概念を用いてルールを管理します。&lt;/p&gt;
 &lt;h3 id="11-デーモンの状態確認とルール参照"&gt;1.1 デーモンの状態確認とルール参照
@@ -135,7 +30,7 @@
 &lt;h3 id="21-初期有効化とsshの保護"&gt;2.1 初期有効化とSSHの保護
 &lt;/h3&gt;&lt;p&gt;UFWを有効化する際、リモート接続が遮断されないようSSHの許可を先行させる必要があります。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# UFWのインストール&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;apt update &amp;amp;amp;&amp;amp;amp; apt install ufw -y
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;apt update &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; apt install ufw -y
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SSHを許可してから有効化&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw allow ssh
@@ -200,115 +95,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のハンドル番号（例: 5）を指定してルールを削除&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft delete rule inet filter input handle &lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="closing-notes"&gt;Closing Notes
-&lt;/h2&gt;&lt;p&gt;Linuxのファイアウォール管理は、抽象化レイヤーの高いfirewalld/UFWから、カーネルに近いiptables/nftablesまで、用途に応じて選択する必要があります。特に、既存のfirewalld環境でiptablesを直接操作する場合は、サービス間の競合による意図しない通信遮断に注意を払う必要があります。最新のシステム設計においては、パフォーマンスと拡張性に優れたnftablesへの移行が推奨されます。&lt;/p&gt;</description></item><item><title>Linux環境における各種ファイアウォール管理ツールの技術仕様と実装</title><link>https://klifehack.com/p/linux-firewall-management-systems-analysis/</link><pubDate>Fri, 05 Jun 2026 12:01:00 +0900</pubDate><guid>https://klifehack.com/p/linux-firewall-management-systems-analysis/</guid><description>&lt;h1 id="linuxファイアウォール管理ツールの実装と運用比較"&gt;Linuxファイアウォール管理ツールの実装と運用比較
-&lt;/h1&gt;&lt;p&gt;Linuxカーネルのnetfilterフレームワークを制御するためのフロントエンドツールは、ディストリビューションや運用要件によって異なります。本稿では、Rocky Linux (RHEL系) で標準的なfirewalld、Ubuntuで採用されるUFW、低レイヤー制御を可能にするiptables、そしてモダンな後継であるnftablesの各実装仕様について記述します。&lt;/p&gt;
-&lt;h2 id="1-firewalld-rocky-linux--rhel系"&gt;1. firewalld (Rocky Linux / RHEL系)
-&lt;/h2&gt;&lt;p&gt;firewalldは「ゾーン」と「サービス」という概念を用いてネットワークトラフィックを動的に管理します。ランタイム設定と永続設定を分離して管理する点が特徴であり、システム稼働中に接続を遮断することなくルールを更新できる利点があります。&lt;/p&gt;
-&lt;h3 id="11-状態確認と基本設定"&gt;1.1. 状態確認と基本設定
-&lt;/h3&gt;&lt;p&gt;現在のデーモンの稼働状態および適用されているルールセットを確認します。アクティブなゾーンとインターフェースの紐付けを把握することが初期診断の基本となります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# デーモンの稼働状態確認&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl status firewalld
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# アクティブなルールおよびゾーン設定の表示&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --list-all
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="12-サービスの許可と永続化"&gt;1.2. サービスの許可と永続化
-&lt;/h3&gt;&lt;p&gt;HTTPなどの標準的なサービスを許可する場合、&lt;code&gt;--permanent&lt;/code&gt;フラグを使用して再起動後も設定を維持させます。設定変更後はリロード処理を実行することで、ランタイム環境に反映されます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTPサービスの永続的な追加&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --permanent --add-service&lt;span style="color:#f92672"&gt;=&lt;/span&gt;http
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 設定の反映&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --reload
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 反映後の確認&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --list-all
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="13-rich-rulesによる詳細なアクセス制御"&gt;1.3. Rich Rulesによる詳細なアクセス制御
-&lt;/h3&gt;&lt;p&gt;特定のソースIPアドレスからのアクセスのみを許可するなど、複雑な条件が必要な場合はRich Rulesを使用します。これにより、サービス単位よりも細かい粒度でのフィルタリングが可能になります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のIP (192.168.0.100) からのHTTPアクセスのみを許可&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --permanent --add-rich-rule&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;rule family=&amp;#34;ipv4&amp;#34; source address=&amp;#34;192.168.0.100&amp;#34; service name=&amp;#34;http&amp;#34; accept&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# リロード後に適用を確認&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --reload
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2-ufw-uncomplicated-firewall-ubuntu系"&gt;2. UFW: Uncomplicated Firewall (Ubuntu系)
-&lt;/h2&gt;&lt;p&gt;UFWはiptablesの複雑な構文を抽象化し、簡潔なインターフェースを提供することを目的としています。主にデスクトップや小規模なサーバー環境において、迅速な設定展開を支援します。&lt;/p&gt;
-&lt;h3 id="21-インストールと初期有効化"&gt;2.1. インストールと初期有効化
-&lt;/h3&gt;&lt;p&gt;Ubuntu環境では、リモートアクセス（SSH）を事前に許可してから有効化することが推奨されます。これを怠ると、有効化した瞬間にSSHセッションが切断されるリスクがあります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# インストール&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;apt update
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;apt install ufw -y
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SSHの許可と有効化&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw allow ssh
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw enable
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="22-ポートおよびサービス管理"&gt;2.2. ポートおよびサービス管理
-&lt;/h3&gt;&lt;p&gt;ポート番号やプロトコルを直接指定してルールを定義します。シンプルながらも、特定のサブネットからのアクセス制限など、必要な機能は網羅されています。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTP (80番ポート) の許可&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw allow http
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のTCPポート (8080) の許可&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw allow 8080/tcp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 詳細なステータス表示&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ufw status verbose
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="3-iptables-カーネルレベルのパケットフィルタリング"&gt;3. iptables: カーネルレベルのパケットフィルタリング
-&lt;/h2&gt;&lt;p&gt;iptablesはnetfilterフレームワークと直接対話し、パケットの連鎖（Chains）に基づいて処理を決定します。長年標準として利用されており、多くのレガシーシステムや特定のネットワークアプライアンスで現役の技術です。&lt;/p&gt;
-&lt;h3 id="31-ルールの優先順位と挿入"&gt;3.1. ルールの優先順位と挿入
-&lt;/h3&gt;&lt;p&gt;iptablesはルールを上から順に評価するため、挿入位置（インデックス）が重要です。&lt;code&gt;-A&lt;/code&gt;（追加）と&lt;code&gt;-I&lt;/code&gt;（挿入）を使い分けることで、評価順序を厳密に制御します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 全ルールの詳細表示&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;iptables -L -v -n
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# INPUTチェーンの先頭にDROPルールを挿入 (ポート8080を遮断)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;iptables -I INPUT &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; -p tcp --dport &lt;span style="color:#ae81ff"&gt;8080&lt;/span&gt; -j DROP
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のルールの削除&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;iptables -D INPUT &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-rocky-linuxでのiptables-services運用"&gt;3.2. Rocky Linuxでのiptables-services運用
-&lt;/h3&gt;&lt;p&gt;firewalldを無効化し、iptablesを直接管理する場合の手順です。静的なルールファイルを直接編集する運用スタイルに適しています。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# パッケージのインストールとfirewalldの停止&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf install iptables-services -y
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl stop firewalld
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl disable firewalld
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# サービス有効化&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start iptables
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable iptables
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="33-ルールの定義と永続化"&gt;3.3. ルールの定義と永続化
-&lt;/h3&gt;&lt;p&gt;コマンドラインで追加したルールは、明示的に保存しない限り再起動時に消失します。&lt;code&gt;iptables-save&lt;/code&gt;コマンドを利用して、設定をファイルに書き出す必要があります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Webサーバー用ポートの開放&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;iptables -A INPUT -p tcp --dport &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt; -j ACCEPT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のソースIPからのパケットを破棄&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;iptables -A INPUT -s 1.2.3.4 -j DROP
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 設定の保存 (RHEL系)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;service iptables save
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-nftables-モダンな後継ツール"&gt;4. nftables: モダンな後継ツール
-&lt;/h2&gt;&lt;p&gt;nftablesはiptablesの後継として開発され、パフォーマンスの向上と構文の柔軟性が強化されています。テーブル、チェーン、ルールの階層構造を持ち、単一のルールで複数のアクションを処理できる効率性を備えています。&lt;/p&gt;
-&lt;h3 id="41-テーブルとチェーンの構築"&gt;4.1. テーブルとチェーンの構築
-&lt;/h3&gt;&lt;p&gt;nftablesでは、まずアドレスファミリー（ip, ip6, inetなど）を指定してテーブルを作成し、その中にフックポイントを定義したチェーンを構築します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# inetファミリーにfilterテーブルを作成&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft add table inet filter
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# inputチェーンの定義 (優先度0)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft add chain inet filter input &lt;span style="color:#f92672"&gt;{&lt;/span&gt; type filter hook input priority &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\;&lt;/span&gt; &lt;span style="color:#f92672"&gt;}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ポート80の許可ルール追加&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft add rule inet filter input tcp dport &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt; accept
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ルールセットの表示&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft list ruleset
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-ハンドルを使用したルール管理"&gt;4.2. ハンドルを使用したルール管理
-&lt;/h3&gt;&lt;p&gt;nftablesでは各ルールに付与された「ハンドル」を使用して操作を行います。これにより、特定のルールを正確に削除または置換することが容易になります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ハンドル番号を含めたリスト表示&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft --handle list ruleset
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 特定のハンドル番号を指定して削除&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nft delete rule inet filter input handle &lt;span style="color:#f92672"&gt;[&lt;/span&gt;NUMBER&lt;span style="color:#f92672"&gt;]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;💡 競合の回避&lt;/b&gt;: 同一システム上で複数のファイアウォール管理ツール（例：firewalldとiptables）を同時に有効にすると、ルールの競合や予期しないパケットドロップが発生する可能性があります。必ず一方を無効化してください。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;⚠️ SSHアクセスの確保&lt;/b&gt;: ルールを適用する際は、常に管理用セッション（SSH）が維持されることを確認してください。特に&lt;code&gt;ufw enable&lt;/code&gt;や&lt;code&gt;iptables -F&lt;/code&gt;（全ルール消去）を実行する際は注意が必要です。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;🛠️ 永続化の確認&lt;/b&gt;: 各ツールで永続化の手法が異なるため（&lt;code&gt;--permanent&lt;/code&gt;, &lt;code&gt;service save&lt;/code&gt;, &lt;code&gt;nftables.conf&lt;/code&gt;など）、設定変更後は必ず再起動試験または設定ファイルの確認を実施してください。&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>Linuxシステムにおける実体のないGIDの検出とセキュリティ硬化手順</title><link>https://klifehack.com/p/linux-security-orphaned-gid-audit/</link><pubDate>Tue, 02 Jun 2026 17:02:37 +0900</pubDate><guid>https://klifehack.com/p/linux-security-orphaned-gid-audit/</guid><description>&lt;h1 id="linuxシステムにおける不要なグループ孤立したgidの識別および除去ガイドライン"&gt;Linuxシステムにおける不要なグループ（孤立したGID）の識別および除去ガイドライン
+&lt;/h2&gt;&lt;p&gt;Linuxのファイアウォール管理は、抽象化レイヤーの高いfirewalld/UFWから、カーネルに近いiptables/nftablesまで、用途に応じて選択する必要があります。特に、既存のfirewalld環境でiptablesを直接操作する場合は、サービス間の競合による意図しない通信遮断に注意を払う必要があります。最新のシステム設計においては、パフォーマンスと拡張性に優れたnftablesへの移行が推奨されます。&lt;/p&gt;</description></item><item><title>Linuxシステムにおける実体のないGIDの検出とセキュリティ硬化手順</title><link>https://klifehack.com/p/linux-security-orphaned-gid-audit/</link><pubDate>Tue, 02 Jun 2026 17:02:37 +0900</pubDate><guid>https://klifehack.com/p/linux-security-orphaned-gid-audit/</guid><description>&lt;h1 id="linuxシステムにおける不要なグループ孤立したgidの識別および除去ガイドライン"&gt;Linuxシステムにおける不要なグループ（孤立したGID）の識別および除去ガイドライン
 &lt;/h1&gt;&lt;p&gt;Linuxシステムの運用において、/etc/groupファイル内に定義されているものの、/etc/passwd内のどのアクティブなユーザーにも紐付いていないグループ（孤立したGID）が存在することは、セキュリティ管理上の不備と見なされます。本稿では、主要情報通信基盤施設の技術的脆弱性分析・評価ガイドライン（2026年改訂版）の[U-09]項目に基づき、これらの不要なGIDを特定し、適切に処理するための技術的アプローチを詳述します。&lt;/p&gt;
 &lt;h2 id="1-脆弱性の概要とリスク分析"&gt;1. 脆弱性の概要とリスク分析
 &lt;/h2&gt;&lt;h3 id="11-診断の目的"&gt;1.1 診断の目的
@@ -360,7 +147,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# GID threshold determination based on OS distribution&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f /etc/os-release &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; . /etc/os-release
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$ID&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;==&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;rhel&amp;#34;&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;VERSION_ID%%.*&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -le &lt;span style="color:#ae81ff"&gt;6&lt;/span&gt; &lt;span style="color:#f92672"&gt;]]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$ID&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;==&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;rhel&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;VERSION_ID%%.*&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -le &lt;span style="color:#ae81ff"&gt;6&lt;/span&gt; &lt;span style="color:#f92672"&gt;]]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; GID_MIN&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;500&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; GID_MIN&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1000&lt;/span&gt;
@@ -381,7 +168,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Check if any user uses this GID as primary&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; user_exists&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;awk -F: -v gid&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$gid &lt;span style="color:#e6db74"&gt;&amp;#39;$4 == gid {print $1}&amp;#39;&lt;/span&gt; /etc/passwd&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -z &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$user_exists&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -z &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$group_members&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -z &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$user_exists&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -z &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$group_members&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;Vulnerable: Orphaned GID detected -&amp;gt; Group: &lt;/span&gt;$group_name&lt;span style="color:#e6db74"&gt; (GID: &lt;/span&gt;$gid&lt;span style="color:#e6db74"&gt;)&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;

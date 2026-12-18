@@ -3,6 +3,7 @@ title: "Automating Linux Data Synchronization Systems with Rsync and Cron"
 slug: "rsync-cron-linux-backup-automation"
 date: 2026-06-11T10:16:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the steps to build an efficient automated backup in a Linux environment by combining Rsync's delta transfer and Cron. Includes the implementation of log output and error handling using shell scripts."
 categories: ["Linux System Admin"]
@@ -83,9 +84,9 @@ Within the script, implement logic to record the execution start and end times, 
 ```bash
 #!/bin/bash
 LOG_FILE="/var/log/rsync_backup.log"
-echo "Backup started at $(date)" &gt;&gt; $LOG_FILE
-rsync -avh /home/user/source_dir/ /home/user/dest_dir/ &gt;&gt; $LOG_FILE 2&gt;&amp;1
-echo "Backup finished at $(date)" &gt;&gt; $LOG_FILE
+echo "Backup started at $(date)" >> $LOG_FILE
+rsync -avh /home/user/source_dir/ /home/user/dest_dir/ >> $LOG_FILE 2>&1
+echo "Backup finished at $(date)" >> $LOG_FILE
 ```
 
 Grant execution permissions to the script and update Crontab to redirect log output.

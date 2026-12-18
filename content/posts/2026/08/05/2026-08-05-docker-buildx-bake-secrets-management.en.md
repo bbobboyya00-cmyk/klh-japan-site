@@ -3,6 +3,7 @@ title: "Architecture and Implementation of Secret Injection in Docker Buildx Bak
 slug: "docker-buildx-bake-secrets-management"
 date: 2026-08-05T10:05:56+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains secure handling methods for sensitive information during container builds using Docker Buildx Bake. Summarizes procedures for protecting credentials by eliminating ARG and ENV vulnerabilities and leveraging BuildKit's temporary mount mechanism."
 categories: ["DevOps Logistics"]
@@ -41,7 +42,7 @@ The secrets functionality integrated into the BuildKit engine provides sensitive
 
 ```text
 +-------------------+        +----------------------+        +-----------------------+
-|  Secret Source    | -----&gt; |  Docker Buildx Bake  | -----&gt; | Temporary Mount Point |
+|  Secret Source    | -----> |  Docker Buildx Bake  | -----> | Temporary Mount Point |
 | (File / Host Env) |        | Execution Engine     |        | (/run/secrets/id)     |
 +-------------------+        +----------------------+        +-----------------------+
                                                                          |
@@ -53,7 +54,7 @@ The secrets functionality integrated into the BuildKit engine provides sensitive
                                                                          |
                                                                          v
                                                              +-----------------------+
-                                                             | Secret Unmounted &amp;    |
+                                                             | Secret Unmounted &    |
                                                              | Excluded from Layers  |
                                                              +-----------------------+
 ```
@@ -134,7 +135,7 @@ Reference in `Dockerfile`:
 ```dockerfile
 FROM alpine:3.20
 RUN --mount=type=secret,id=apikey \
-    API_KEY=$(cat /run/secrets/apikey) &amp;&amp; \
+    API_KEY=$(cat /run/secrets/apikey) && \
     echo "Processing authenticated task..."
 ```
 
@@ -164,7 +165,7 @@ target "app" {
 ```dockerfile
 FROM alpine:3.20
 RUN apk add --no-cache git openssh-client
-RUN mkdir -p -m 0700 ~/.ssh &amp;&amp; ssh-keyscan github.com &gt;&gt; ~/.ssh/known_hosts
+RUN mkdir -p -m 0700 ~/.ssh && ssh-keyscan github.com >> ~/.ssh/known_hosts
 RUN --mount=type=ssh \
     git clone git@github.com:company/project.git
 ```

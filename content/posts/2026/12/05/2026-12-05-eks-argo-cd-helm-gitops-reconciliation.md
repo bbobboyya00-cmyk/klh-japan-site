@@ -3,6 +3,7 @@ title: "Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御
 slug: "eks-argo-cd-helm-gitops-reconciliation"
 date: 2026-12-05T10:06:35+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。"
 categories: ["DevOps Logistics"]
@@ -23,18 +24,18 @@ GitOpsアプローチでは、ビジネスロジックを管理するアプリ�
 [Application Repo (main)]
   │ (2) CI Pipeline Triggered
   ▼
-[Amazon ECR] ──&gt; Container Image Push (Tag: Git Commit SHA)
+[Amazon ECR] ──> Container Image Push (Tag: Git Commit SHA)
   │
   │ (3) CI commits new tag to values.yaml
   ▼
 [GitOps Repo (Helm Values)]
   │
-  │ (4) Polling &amp; Drift Detection (OutOfSync)
+  │ (4) Polling & Drift Detection (OutOfSync)
   ▼
 [Argo CD Controller]
   │ (5) Apply Manifests (Sync Action)
   ▼
-[Amazon EKS Cluster] ──&gt; RollingUpdate Execution
+[Amazon EKS Cluster] ──> RollingUpdate Execution
 ```
 
 1. <b>メインラインへの統合</b>: アプリケーションコードの変更はPull Request経由でレビューを経て`main`ブランチへマージされます。

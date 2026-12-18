@@ -3,6 +3,8 @@ title: "Linux特殊権限の挙動特性とパーミッション設計（SUID・
 slug: "linux-special-permissions-architecture-audit"
 date: 2026-11-25T10:27:00+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
+aliases: ["/p/linux-special-permissions-setuid-setgid-stickybit/"]
 image: ""
 description: "SUID、SGID、Sticky Bitのカーネルレベルの挙動、大文字・小文字表記の違い、findコマンドによるセキュリティ監査手法およびnosuidマウントによる特権昇格対策の実務手順を整理します。"
 categories: ["Linux System Admin"]
@@ -94,16 +96,16 @@ chmod o-t /tmp/scratch
 
 ```bash
 # SUIDバイナリの網羅的探索
-find / -perm -4000 -type f 2&gt;/dev/null
+find / -perm -4000 -type f 2>/dev/null
 
 # SGIDバイナリおよびファイルの探索
-find / -perm -2000 -type f 2&gt;/dev/null
+find / -perm -2000 -type f 2>/dev/null
 
 # Sticky Bitが設定されたディレクトリの探索
-find / -perm -1000 -type d 2&gt;/dev/null
+find / -perm -1000 -type d 2>/dev/null
 
 # SUIDまたはSGIDのいずれかが設定されたファイルの探索 (4000 + 2000 = 6000)
-find / -perm -6000 -type f 2&gt;/dev/null
+find / -perm -6000 -type f 2>/dev/null
 ```
 
 -perm -4000` は指定ビットがすべて含まれているかを判定します。権限エラーによる画面の汚染を防ぐため、標準エラー出力は `/dev/null` にリダイレクトします。
@@ -162,7 +164,7 @@ $ ls -ld /tmp
 drwxrwxrwt 15 root root 4096 Nov 25 10:00 /tmp
 
 # システム内のSUID設定ファイルの抽出実行例
-$ find /usr/bin -perm -4000 -type f 2&gt;/dev/null
+$ find /usr/bin -perm -4000 -type f 2>/dev/null
 /usr/bin/chfn
 /usr/bin/chsh
 /usr/bin/passwd

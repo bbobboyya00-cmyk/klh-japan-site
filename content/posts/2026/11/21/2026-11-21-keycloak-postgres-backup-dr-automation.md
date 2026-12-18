@@ -3,6 +3,7 @@ title: "Keycloakデータベースの自動バックアップパイプライン�
 slug: "keycloak-postgres-backup-dr-automation"
 date: 2026-11-21T10:14:56+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "KeycloakデータベースのSPOF回避に向けた2段階バックアップ自動化と、サービス影響度に応じた3段階のリカバリ演習（DR Rehearsal）手順および問題解決手法を解説します。"
 categories: ["Linux System Admin"]
@@ -80,13 +81,13 @@ spec:
                   pg_dump -Fc -f "$N"
                   
                   # ダンプファイルのヘッダ構造および読み取り可能性を検証
-                  pg_restore -l "$N" &gt; /dev/null
+                  pg_restore -l "$N" > /dev/null
                   
                   # SHA256 ハッシュ値の生成
-                  sha256sum "$N" &gt; "$N.sha256"
+                  sha256sum "$N" > "$N.sha256"
                   
                   # 最新ファイル参照用ポインタの更新
-                  echo "$N" &gt; .latest
+                  echo "$N" > .latest
                   
                   # 7日以上経過したローカルバックアップの自動削除
                   find /backup -name 'keycloak-*.dump*' -mtime +7 -delete
@@ -158,8 +159,8 @@ spec:
 
 ```bash
 # 一時検証用Podの投入と待機
-kubectl apply -f - &lt;<eof "$(basename="" "$f"="" "$q"="" #="" $f).sha256"="" &&="" '="" -="" --="" --exit-on-error="" --for="condition=Ready" --no-owner="" --timeout="120s" -1)="" -c="" -d="" -n="" -t="" -u="" 2;="" \="" apiversion:="" backup="" bash="" cd="" claimname:="" containers:="" do="" done="" env:="" eof="" exec="" f="$(ls" head="" image:="" keycloak="" keycloak-*.dump="" keycloak-db-backup="" keycloak;="" kind:="" kubectl="" metadata:="" mountpath:="" name:="" namespace:="" never="" persistentvolumeclaim:="" pg_isready="" pg_restore="" pod="" postgres="" postgres:15="" postgres_db="" postgres_password="" postgres_user="" psql="" q="SELECT 'realm', count(*) FROM realm UNION ALL SELECT 'client', count(*) FROM client UNION ALL SELECT 'user_entity', count(*) FROM user_entity;" readonly:="" restartpolicy:="" restore-test="" sha256sum="" sleep="" spec:="" true="" until="" v1="" value:="" volumemounts:="" volumes:="" wait="" |="" バックアップ整合性のチェックおよび復元実行="" 事前取得したレコード数ベースラインとの比較検証=""> count-restore.txt
-diff -u count-before.txt count-restore.txt &amp;&amp; echo "CHECK_SUCCESS: Record counts match baseline."
+kubectl apply -f - <<eof "$(basename="" "$f"="" "$q"="" #="" $f).sha256"="" &&="" '="" -="" --="" --exit-on-error="" --for="condition=Ready" --no-owner="" --timeout="120s" -1)="" -c="" -d="" -n="" -t="" -u="" 2;="" \="" apiversion:="" backup="" bash="" cd="" claimname:="" containers:="" do="" done="" env:="" eof="" exec="" f="$(ls" head="" image:="" keycloak="" keycloak-*.dump="" keycloak-db-backup="" keycloak;="" kind:="" kubectl="" metadata:="" mountpath:="" name:="" namespace:="" never="" persistentvolumeclaim:="" pg_isready="" pg_restore="" pod="" postgres="" postgres:15="" postgres_db="" postgres_password="" postgres_user="" psql="" q="SELECT 'realm', count(*) FROM realm UNION ALL SELECT 'client', count(*) FROM client UNION ALL SELECT 'user_entity', count(*) FROM user_entity;" readonly:="" restartpolicy:="" restore-test="" sha256sum="" sleep="" spec:="" true="" until="" v1="" value:="" volumemounts:="" volumes:="" wait="" |="" バックアップ整合性のチェックおよび復元実行="" 事前取得したレコード数ベースラインとの比較検証=""> count-restore.txt
+diff -u count-before.txt count-restore.txt && echo "CHECK_SUCCESS: Record counts match baseline."
 
 # リソースのクリーンアップ
 kubectl delete pod restore-test -n keycloak
@@ -207,7 +208,7 @@ kubectl delete pod restore-test -n keycloak
 ```bash
 # 対象StatefulSetの定義バックアップと削除
 kubectl patch keycloak keycloak -n keycloak --type merge -p '{"spec":{"instances":0}}'
-kubectl get sts postgresql-db -n keycloak -o yaml &gt; sts-backup.yaml
+kubectl get sts postgresql-db -n keycloak -o yaml > sts-backup.yaml
 kubectl delete sts postgresql-db -n keycloak
 
 # 新規ノード上のPV/PVCに再割り当てしてStatefulSetを再投入
@@ -236,7 +237,7 @@ statefulset.apps/postgresql-db   1/1     45d   postgres     postgres:15
 NAME                READY   STATUS    RESTARTS   AGE   IP            NODE
 pod/postgresql-db-0 1/1     Running   0          45d   10.244.3.12   infra-node-02
 
-$ kubectl exec -n keycloak restore-test -- bash -c 'cd /backup &amp;&amp; sha256sum -c keycloak-20261121-020000.dump.sha256'
+$ kubectl exec -n keycloak restore-test -- bash -c 'cd /backup && sha256sum -c keycloak-20261121-020000.dump.sha256'
 keycloak-20261121-020000.dump: OK
 
 $ kubectl exec -n keycloak restore-test -- bash -c 'pg_restore -U keycloak -d keycloak --no-owner --exit-on-error keycloak-20261121-020000.dump'

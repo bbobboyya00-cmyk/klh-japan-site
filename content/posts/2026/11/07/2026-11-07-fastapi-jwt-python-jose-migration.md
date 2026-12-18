@@ -3,6 +3,7 @@ title: "python-joseの脆弱性CVE-2026-120459・CVE-2026-85394とFastAPI認証�
 slug: "fastapi-jwt-python-jose-migration"
 date: 2026-11-07T11:00:52+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "python-joseに判明したCVE-2026-120459およびCVE-2026-85394の構造的リスクを解剖。メンテナンス停止に伴うPyJWTへの段階的移行手順と例外設計を整理します。"
 categories: ["Backend Architecture"]
@@ -84,24 +85,24 @@ class SecuritySettings(BaseSettings):
 
     @field_validator("secret_key")
     @classmethod
-    def validate_key_length(cls, v: str) -&gt; str:
-        if not v or not v.strip() or len(v) &lt; 32:
+    def validate_key_length(cls, v: str) -> str:
+        if not v or not v.strip() or len(v) < 32:
             raise ValueError("SECRET_KEYは32文字以上の十分なエントロピーを持つ必要があります。")
         return v
 ```
 
 ## PyJWTへの移行実装
 
-FastAPIの公式ドキュメント（PR #11589以降）でも標準採用されている`PyJWT`（バージョン2.15.0以上）への移行を実施します。`PyJWT`の初期バージョン（2.13.0や2.14.0）には個別のDoSや鍵混同の脆弱性が存在したため、必ず`&gt;=2.15.0`を指定します。
+FastAPIの公式ドキュメント（PR #11589以降）でも標準採用されている`PyJWT`（バージョン2.15.0以上）への移行を実施します。`PyJWT`の初期バージョン（2.13.0や2.14.0）には個別のDoSや鍵混同の脆弱性が存在したため、必ず`>=2.15.0`を指定します。
 
 ```bash
 # パッケージの入れ替え
 pip uninstall -y python-jose
-pip install "pyjwt&gt;=2.15.0"
+pip install "pyjwt>=2.15.0"
 
 # uvを使用している場合
 uv remove python-jose
-uv add "pyjwt&gt;=2.15.0"
+uv add "pyjwt>=2.15.0"
 ```
 
 ### APIシグネチャの差異とリファクタリング
@@ -133,7 +134,7 @@ except JWTError:
 これを以下の完全な`PyJWT`実装へ書き換えます。`leeway`が第一級のキーワード引数となり、例外ハンドリングのスコープが変更されます。
 
 ```python
-# 移行後: PyJWT &gt;= 2.15.0
+# 移行後: PyJWT >= 2.15.0
 import jwt
 from jwt.exceptions import InvalidTokenError, PyJWTError
 from fastapi import HTTPException, status
@@ -198,4 +199,4 @@ $ python -c "import jwt; print(jwt.__version__)"
 
 ## Operational Notes
 
-`python-jose`のリポジトリオーナーは保守を継続する意志がないことを公言しており、未マージのプルリクエスト（PR #422など）も放置されています。適切な鍵運用（32バイト以上のランダムな秘密鍵を用い、アルゴリズムを明示）が行われているシステムであれば直ちに外部攻撃を許すわけではありませんが、上流のパッチ供給が完全に停止したセキュリティクリティカルなライブラリを稼働させ続けることは運用上の負債となります。FastAPIエコシステムにおいて標準となっている`PyJWT &gt;= 2.15.0`への移行、または要件に応じた`joserfc`や`Authlib`への切り替えを速やかに完了させてください。
+`python-jose`のリポジトリオーナーは保守を継続する意志がないことを公言しており、未マージのプルリクエスト（PR #422など）も放置されています。適切な鍵運用（32バイト以上のランダムな秘密鍵を用い、アルゴリズムを明示）が行われているシステムであれば直ちに外部攻撃を許すわけではありませんが、上流のパッチ供給が完全に停止したセキュリティクリティカルなライブラリを稼働させ続けることは運用上の負債となります。FastAPIエコシステムにおいて標準となっている`PyJWT >= 2.15.0`への移行、または要件に応じた`joserfc`や`Authlib`への切り替えを速やかに完了させてください。

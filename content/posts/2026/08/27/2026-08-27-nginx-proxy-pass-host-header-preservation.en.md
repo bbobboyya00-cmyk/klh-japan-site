@@ -3,6 +3,7 @@ title: "Configuration Verification of Host Header Forwarding and Context Preserv
 slug: "nginx-proxy-pass-host-header-preservation"
 date: 2026-08-27T10:10:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains configuration and troubleshooting approaches for accurately passing the original Host header and client metadata to backend WAS when using Nginx proxy_pass."
 categories: ["Linux System Admin"]
@@ -164,17 +165,17 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 # curl -Iv -H "Host: abc.co.kr" http://127.0.0.1/
 *   Trying 127.0.0.1:80...
 * Connected to 127.0.0.1 (127.0.0.1) port 80 (#0)
-&gt; GET / HTTP/1.1
-&gt; Host: abc.co.kr
-&gt; User-Agent: curl/7.81.0
-&gt; Accept: */*
-&gt; 
-&lt; HTTP/1.1 200 OK
-&lt; Server: nginx/1.24.0
-&lt; Date: Thu, 27 Aug 2026 09:15:00 GMT
-&lt; Content-Type: text/html;charset=UTF-8
-&lt; Connection: keep-alive
-&lt;
+> GET / HTTP/1.1
+> Host: abc.co.kr
+> User-Agent: curl/7.81.0
+> Accept: */*
+> 
+< HTTP/1.1 200 OK
+< Server: nginx/1.24.0
+< Date: Thu, 27 Aug 2026 09:15:00 GMT
+< Content-Type: text/html;charset=UTF-8
+< Connection: keep-alive
+<
 ```
 
 Header recognition confirmation in the WAS-side logs:

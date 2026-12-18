@@ -3,6 +3,7 @@ title: "Kubebuilderによる独自CRD設計とコントローラー実装の基�
 slug: "kubebuilder-crd-controller-implementation"
 date: 2026-11-11T11:00:34+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "KubernetesのAPI拡張においてCRDスキーマ定義とReconcileループを制御するカスタムコントローラーの実装手順および検証プロセスを記録したエンジニアリングノートです。"
 categories: ["DevOps Logistics"]
@@ -40,7 +41,7 @@ Kubernetesのコントローラー実装には主にKubebuilderとOperator SDK�
 まず作業ディレクトリを作成し、プロジェクトのドメインとリポジトリモジュール名を指定してスキャフォールディングを実施します。
 
 ```bash
-mkdir cinema-operator &amp;&amp; cd cinema-operator
+mkdir cinema-operator && cd cinema-operator
 kubebuilder init --domain cinema.com --repo cinema.com/operator
 ```
 
@@ -90,7 +91,7 @@ type MovieList struct {
 }
 
 func init() {
-    SchemeBuilder.Register(&amp;Movie{}, &amp;MovieList{})
+    SchemeBuilder.Register(&Movie{}, &MovieList{})
 }
 ```
 
@@ -124,7 +125,7 @@ func (r *MovieReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
     logger := log.FromContext(ctx)
 
     var movie entertainmentv1.Movie
-    if err := r.Get(ctx, req.NamespacedName, &amp;movie); err != nil {
+    if err := r.Get(ctx, req.NamespacedName, &movie); err != nil {
         return ctrl.Result{}, client.IgnoreNotFound(err)
     }
 
@@ -141,7 +142,7 @@ func (r *MovieReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 func (r *MovieReconciler) SetupWithManager(mgr ctrl.Manager) error {
     return ctrl.NewControllerManagedBy(mgr).
-        For(&amp;entertainmentv1.Movie{}).
+        For(&entertainmentv1.Movie{}).
         Complete(r)
 }
 ```

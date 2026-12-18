@@ -3,6 +3,7 @@ title: "Nginx Reverse Proxy Construction and Let's Encrypt Automation with Ansib
 slug: "ansible-nginx-reverse-proxy-letsencrypt"
 date: 2026-09-29T10:18:31+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Procedures and troubleshooting for automating Nginx reverse proxy setup, SSL certificate auto-issuance/renewal via Let's Encrypt, and HTTPS redirect configurations using Ansible."
 categories: ["Linux System Admin"]
@@ -128,7 +129,7 @@ The following is a complete Ansible playbook that automates reverse proxy constr
     # 4) Obtain Let's Encrypt SSL certificate (HTTP-01)
     # ----------------------------------------
     - name: Obtain Let's Encrypt SSL certificate
-      command: &gt;
+      command: >
         certbot certonly --webroot
         -w /var/www/letsencrypt
         -d {{ domain_name }}

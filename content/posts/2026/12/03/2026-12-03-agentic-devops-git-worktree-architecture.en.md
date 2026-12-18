@@ -3,6 +3,7 @@ title: "Control Design of DevOps Pipelines Integrating Autonomous AI Agents and 
 slug: "agentic-devops-git-worktree-architecture"
 date: 2026-12-03T11:42:19+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains control plane design, security governance, and multi-agent concurrent development environment isolation techniques and troubleshooting using Git Worktree when transitioning to an autonomous AI agent-driven SDLC."
 categories: ["DevOps Logistics"]
@@ -155,7 +156,7 @@ set -euo pipefail
 # Cleanup script for unnecessary build caches associated with removed worktrees
 echo "[INFO] Running periodic workspace sanitation..."
 
-git worktree list | awk 'NR&gt;1 {print $1}' | while read -r wt_path; do
+git worktree list | awk 'NR>1 {print $1}' | while read -r wt_path; do
   if [ ! -d "${wt_path}" ]; then
     echo "[WARN] Stale worktree directory detected in git index, pruning..."
     git worktree prune

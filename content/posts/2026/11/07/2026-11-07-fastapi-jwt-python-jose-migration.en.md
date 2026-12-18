@@ -3,7 +3,7 @@ title: "Vulnerabilities CVE-2026-120459 and CVE-2026-85394 in python-jose and Py
 slug: "fastapi-jwt-python-jose-migration"
 date: 2026-11-07T11:00:53+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Dissecting the structural risks of CVE-2026-120459 and CVE-2026-85394 identified in python-jose. Outlining step-by-step migration procedures and exception handling design for moving to PyJWT following maintenance discontinuation."
 categories: ["Backend Architecture"]
@@ -103,26 +103,26 @@ class SecuritySettings(BaseSettings):
 
     @field_validator("secret_key")
     @classmethod
-    def validate_key_length(cls, v: str) -&gt; str:
-        if not v or not v.strip() or len(v) &lt; 32:
+    def validate_key_length(cls, v: str) -> str:
+        if not v or not v.strip() or len(v) < 32:
             raise ValueError("SECRET_KEY must be at least 32 characters long to ensure sufficient entropy.")
         return v
 ```
 
 ## Migration Implementation to PyJWT
 
-Perform the migration to `PyJWT` (version 2.15.0 or higher), which has also been adopted as standard in the official FastAPI documentation (PR #11589 onwards). Because earlier versions of `PyJWT` (such as 2.13.0 and 2.14.0) contained distinct DoS and key confusion vulnerabilities, always specify `&gt;=2.15.0`.
+Perform the migration to `PyJWT` (version 2.15.0 or higher), which has also been adopted as standard in the official FastAPI documentation (PR #11589 onwards). Because earlier versions of `PyJWT` (such as 2.13.0 and 2.14.0) contained distinct DoS and key confusion vulnerabilities, always specify `>=2.15.0`.
 
 
 
 ```bash
 # Package replacement
 pip uninstall -y python-jose
-pip install "pyjwt&gt;=2.15.0"
+pip install "pyjwt>=2.15.0"
 
 # If using uv
 uv remove python-jose
-uv add "pyjwt&gt;=2.15.0"
+uv add "pyjwt>=2.15.0"
 ```
 
 ### API Signature Differences and Refactoring
@@ -158,7 +158,7 @@ Rewrite this into the following complete `PyJWT` implementation. `leeway` become
 
 
 ```python
-# After migration: PyJWT &gt;= 2.15.0
+# After migration: PyJWT >= 2.15.0
 import jwt
 from jwt.exceptions import InvalidTokenError, PyJWTError
 from fastapi import HTTPException, status
@@ -229,5 +229,5 @@ $ python -c "import jwt; print(jwt.__version__)"
 
 ## Operational Notes
 
-The repository owner of `python-jose` has publicly stated that they have no intention of continuing maintenance, and unmerged pull requests (such as PR #422) remain abandoned. While systems implementing proper key hygiene (using random secret keys of 32 bytes or more and explicitly specifying algorithms) do not immediately expose themselves to external attacks, continuing to operate a security-critical library whose upstream patch supply has completely ceased constitutes operational debt. Promptly complete the migration to `PyJWT &gt;= 2.15.0`, which is the standard across the FastAPI ecosystem, or transition to `joserfc` or `Authlib` depending on requirements.
+The repository owner of `python-jose` has publicly stated that they have no intention of continuing maintenance, and unmerged pull requests (such as PR #422) remain abandoned. While systems implementing proper key hygiene (using random secret keys of 32 bytes or more and explicitly specifying algorithms) do not immediately expose themselves to external attacks, continuing to operate a security-critical library whose upstream patch supply has completely ceased constitutes operational debt. Promptly complete the migration to `PyJWT >= 2.15.0`, which is the standard across the FastAPI ecosystem, or transition to `joserfc` or `Authlib` depending on requirements.
 

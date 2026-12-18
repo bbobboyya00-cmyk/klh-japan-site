@@ -3,6 +3,7 @@ title: "Linuxシステムにおける実体のないGIDの検出とセキュリ�
 slug: "linux-security-orphaned-gid-audit"
 date: 2026-06-02T17:02:37+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Linuxの/etc/group内に存在する、対応するユーザーアカウントを持たない孤立したGIDの特定と削除手順を解説します。セキュリティ監査における脆弱性診断項目[U-09]に基づいた、実務的な診断スクリプトと修正ワークフローを提供します。"
 categories: ["Linux System Admin"]
@@ -51,7 +52,7 @@ Linuxディストリビューションでは、システムサービス用と一
 # GID threshold determination based on OS distribution
 if [ -f /etc/os-release ]; then
     . /etc/os-release
-    if [[ "$ID" == "rhel" &amp;&amp; "${VERSION_ID%%.*}" -le 6 ]]; then
+    if [[ "$ID" == "rhel" && "${VERSION_ID%%.*}" -le 6 ]]; then
         GID_MIN=500
     else
         GID_MIN=1000
@@ -72,7 +73,7 @@ awk -F: -v min=$GID_MIN '$3 >= min {print $3}' /etc/group | while read gid; do
     # Check if any user uses this GID as primary
     user_exists=$(awk -F: -v gid=$gid '$4 == gid {print $1}' /etc/passwd)
     
-    if [ -z "$user_exists" ] &amp;&amp; [ -z "$group_members" ]; then
+    if [ -z "$user_exists" ] && [ -z "$group_members" ]; then
         echo "Vulnerable: Orphaned GID detected -> Group: $group_name (GID: $gid)"
     fi
 done

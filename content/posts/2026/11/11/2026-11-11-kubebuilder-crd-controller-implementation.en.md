@@ -3,6 +3,7 @@ title: "Basic Verification of Custom CRD Design and Controller Implementation wi
 slug: "kubebuilder-crd-controller-implementation"
 date: 2026-11-11T11:00:35+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "An engineering note documenting the implementation procedures and verification process for custom controllers that manage CRD schema definitions and Reconcile loops in Kubernetes API extensions."
 categories: ["DevOps Logistics"]
@@ -51,7 +52,7 @@ First, create a working directory and run scaffolding by specifying the project 
 
 
 ```bash
-mkdir cinema-operator &amp;&amp; cd cinema-operator
+mkdir cinema-operator && cd cinema-operator
 kubebuilder init --domain cinema.com --repo cinema.com/operator
 ```
 
@@ -105,7 +106,7 @@ type MovieList struct {
 }
 
 func init() {
-    SchemeBuilder.Register(&amp;Movie{}, &amp;MovieList{})
+    SchemeBuilder.Register(&Movie{}, &MovieList{})
 }
 ```
 
@@ -141,7 +142,7 @@ func (r *MovieReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
     logger := log.FromContext(ctx)
 
     var movie entertainmentv1.Movie
-    if err := r.Get(ctx, req.NamespacedName, &amp;movie); err != nil {
+    if err := r.Get(ctx, req.NamespacedName, &movie); err != nil {
         return ctrl.Result{}, client.IgnoreNotFound(err)
     }
 
@@ -158,7 +159,7 @@ func (r *MovieReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 func (r *MovieReconciler) SetupWithManager(mgr ctrl.Manager) error {
     return ctrl.NewControllerManagedBy(mgr).
-        For(&amp;entertainmentv1.Movie{}).
+        For(&entertainmentv1.Movie{}).
         Complete(r)
 }
 ```

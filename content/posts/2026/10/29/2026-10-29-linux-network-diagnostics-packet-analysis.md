@@ -3,6 +3,7 @@ title: "Linux環境におけるネットワーク障害解析とパケットフ�
 slug: "linux-network-diagnostics-packet-analysis"
 date: 2026-10-29T10:51:09+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Linux本番環境でのネットワーク障害をOSI参照モデルに沿って階層的に切り分ける手法を解説。IP・ルーティングの確認からtcpdumpによるパケット解析、TCPフラグ検証まで網羅。"
 categories: ["Linux System Admin"]
@@ -20,23 +21,23 @@ author: "K-Life Hack"
 +---------------------------------------------------------------------------------------------------+
 |                                 Standard Diagnostic Progression Flow                              |
 +---------------------------------------------------------------------------------------------------+
-|  1. Physical Link &amp; NIC State                                                                     |
+|  1. Physical Link & NIC State                                                                     |
 |       v                                                                                           |
-|  2. Layer 3: IP Address &amp; CIDR Subnet Alignment                                                   |
+|  2. Layer 3: IP Address & CIDR Subnet Alignment                                                   |
 |       v                                                                                           |
-|  3. Layer 2/3: ARP Resolution &amp; Next-Hop Gateway Reachability                                     |
+|  3. Layer 2/3: ARP Resolution & Next-Hop Gateway Reachability                                     |
 |       v                                                                                           |
-|  4. Routing Table &amp; Egress Interface Selection                                                    |
+|  4. Routing Table & Egress Interface Selection                                                    |
 |       v                                                                                           |
-|  5. Layer 4: TCP/UDP Port Listeners &amp; Connection State Tracking                                    |
+|  5. Layer 4: TCP/UDP Port Listeners & Connection State Tracking                                    |
 |       v                                                                                           |
 |  6. Packet Filtering: Local, Host-Level, and Perimetric Firewalls                                 |
 |       v                                                                                           |
-|  7. Name Resolution: DNS Recursion &amp; Query Path                                                   |
+|  7. Name Resolution: DNS Recursion & Query Path                                                   |
 |       v                                                                                           |
-|  8. Layer 7: TLS Negotiation, HTTP Semantics &amp; Application Upstreams                              |
+|  8. Layer 7: TLS Negotiation, HTTP Semantics & Application Upstreams                              |
 |       v                                                                                           |
-|  9. Deep Packet Inspection: tcpdump Capture &amp; Flow Trajectory Analysis                            |
+|  9. Deep Packet Inspection: tcpdump Capture & Flow Trajectory Analysis                            |
 +---------------------------------------------------------------------------------------------------+
 ```
 
@@ -131,11 +132,11 @@ sudo chmod 600 /tmp/network-debug.pcap
 ```text
 Client (192.168.10.10)                       Server (192.168.20.50)
         |                                              |
-        |-------------- [SYN] Seq=0 ------------------&gt;|  Step 1: Connection Request
+        |-------------- [SYN] Seq=0 ------------------>|  Step 1: Connection Request
         |                                              |
-        |&lt;--------- [SYN, ACK] Seq=0 Ack=1 ------------|  Step 2: Acknowledgment &amp; Sync
+        |<--------- [SYN, ACK] Seq=0 Ack=1 ------------|  Step 2: Acknowledgment & Sync
         |                                              |
-        |-------------- [ACK] Seq=1 Ack=1 ------------&gt;|  Step 3: Handshake Established
+        |-------------- [ACK] Seq=1 Ack=1 ------------>|  Step 3: Handshake Established
         |                                              |
         |========= Established / Data Transfer ========|
 ```
@@ -145,8 +146,8 @@ Client (192.168.10.10)                       Server (192.168.20.50)
 #### パターン1: SYN再送とサイレントドロップ（無応答）
 
 ```text
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
 ```
 
 クライアントから <code>Flags [S]</code> が送信されているものの応答がない場合、中間経路のネットワークファイアウォール（クラウドSecurity Group、NACL等）によるドロップ、経路ブラックホール、あるいは非対称ルーティングによる戻りパケットの消失が疑われます。
@@ -154,8 +155,8 @@ Client (192.168.10.10)                       Server (192.168.20.50)
 #### パターン2: 即時TCP RST（接続拒否）
 
 ```text
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, length 0
-192.168.20.50.443 &gt; 192.168.10.10.52000: Flags [R.], seq 0, ack 1002, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, length 0
+192.168.20.50.443 > 192.168.10.10.52000: Flags [R.], seq 0, ack 1002, length 0
 ```
 
 ターゲットホストから即座に <code>Flags [R.]</code> が返却される場合、パケットは宛先ホストに到達していますが、該当ポートでリスンしているプロセスが存在しないか、OSの接続バックログキューが枯渇している、またはパケットフィルタが明示的な <code>REJECT</code>（<code>--reject-with tcp-reset</code>）を返していることを示します。

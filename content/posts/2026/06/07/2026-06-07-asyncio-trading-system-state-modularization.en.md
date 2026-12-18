@@ -2,7 +2,7 @@
 title: "Design Patterns for State Management and Modularization in Systematic Trading Using asyncio"
 slug: "asyncio-trading-system-state-modularization"
 date: 2026-06-07T18:18:50+09:00
-draft: false
+draft: true
 image: ""
 description: "Explains state management persistence, risk-based position sizing, and refactoring techniques into event-driven pipelines in systematic trading using asyncio."
 categories: ["Backend Architecture"]

@@ -3,6 +3,7 @@ title: "UNIX Signal Control and Background Process Persistence Mechanisms"
 slug: "linux-nohup-sighup-process-persistence"
 date: 2026-10-01T10:14:29+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the mechanism of process termination upon SSH session disconnect and SIGHUP signal propagation. Examines background execution combining nohup and &, standard I/O redirection, and parent process reparenting to PID 1."
 categories: ["Linux System Admin"]
@@ -16,7 +17,7 @@ In infrastructure operations, abnormal process termination following the disconn
 This behavior relies on the Linux process hierarchy and signal propagation model. Child processes spawned under the session leader (Shell) created during SSH connection receive a hangup signal (SIGHUP) upon session termination and terminate immediately according to their default signal handler.
 
 
-This article outlines the kernel-level operating principles and practical configuration procedures for process persistence mechanisms achieved through the combination of the `nohup` utility, which handles SIGHUP signal masking, and the background operator `&amp;`, which performs shell job control.
+This article outlines the kernel-level operating principles and practical configuration procedures for process persistence mechanisms achieved through the combination of the `nohup` utility, which handles SIGHUP signal masking, and the background operator `&`, which performs shell job control.
 
 
 
@@ -87,7 +88,7 @@ To safely maintain background execution in production environments, detaching st
 
 
 ```bash
-nohup java -jar my-application.jar &gt; app.log 2&gt;&amp;1 &amp;
+nohup java -jar my-application.jar > app.log 2>&1 &
 ```
 
 ### Parameter Breakdown of Command Components
@@ -96,11 +97,11 @@ nohup java -jar my-application.jar &gt; app.log 2&gt;&amp;1 &amp;
 | :--- | :--- |
 | `nohup` | Registers the signal handler for `SIGHUP` as `SIG_IGN` before target binary execution. |
 | `java -jar my-application.jar` | The target process command to execute. |
-| `&gt; app.log` | Redirects standard output (`stdout` / file descriptor 1) to the specified log file. |
-| `2&gt;&amp;1` | Merges the output destination of standard error (`stderr` / file descriptor 2) into the standard output (1) stream. |
-| `&amp;` | Moves the process to the background job table at the shell job control layer, releasing standard input (`stdin`). |
+| `> app.log` | Redirects standard output (`stdout` / file descriptor 1) to the specified log file. |
+| `2>&1` | Merges the output destination of standard error (`stderr` / file descriptor 2) into the standard output (1) stream. |
+| `&` | Moves the process to the background job table at the shell job control layer, releasing standard input (`stdin`). |
 
-⚠️ <b>Note (Stream Integration):</b><br/>If `2&gt;&amp;1` is omitted, error logs such as fatal application stack traces will not be recorded in the file, potentially causing a loss of evidence during failure analysis.
+⚠️ <b>Note (Stream Integration):</b><br/>If `2>&1` is omitted, error logs such as fatal application stack traces will not be recorded in the file, potentially causing a loss of evidence during failure analysis.
 
 
 
@@ -113,7 +114,7 @@ This is a verification protocol to confirm whether the process has been correctl
 
 
 ```text
-$ nohup java -jar my-application.jar &gt; app.log 2&gt;&amp;1 &amp;
+$ nohup java -jar my-application.jar > app.log 2>&1 &
 [1] 48291
 
 $ pgrep -f my-application.jar
@@ -196,14 +197,14 @@ Continuing to direct standard output over a long period without log rotation con
 
 
 ```bash
-nohup java -jar my-application.jar &gt; /dev/null 2&gt;&amp;1 &amp;
+nohup java -jar my-application.jar > /dev/null 2>&1 &
 ```
 
 ---
 
 ## Execution Model Comparison
 
-| Item | Simple Background Execution (`&amp;`) | `nohup` + `&amp;` | `systemd` Service Registration |
+| Item | Simple Background Execution (`&`) | `nohup` + `&` | `systemd` Service Registration |
 | :--- | :--- | :--- | :--- |
 | <b>Prompt Return</b> | Immediate | Immediate | Immediate |
 | <b>SIGHUP Tolerance</b> | None (terminates on terminal disconnect) | Yes (ignores signal) | Yes (full process management) |
@@ -216,5 +217,5 @@ nohup java -jar my-application.jar &gt; /dev/null 2&gt;&amp;1 &amp;
 
 ## Operational Notes
 
-The execution model using `nohup` and `&amp;` is an effective, lightweight method to rapidly detach processes from a terminal. However, in production environments where automatic recovery upon OS reboot, dependency control, and automatic restart on process failure are required, transitioning to daemon management via a `systemd` unit file (`/etc/systemd/system/*.service`) should be considered. Selecting appropriate signal handling and lifecycle management tailored to operational requirements directly impacts infrastructure stability.
+The execution model using `nohup` and `&` is an effective, lightweight method to rapidly detach processes from a terminal. However, in production environments where automatic recovery upon OS reboot, dependency control, and automatic restart on process failure are required, transitioning to daemon management via a `systemd` unit file (`/etc/systemd/system/*.service`) should be considered. Selecting appropriate signal handling and lifecycle management tailored to operational requirements directly impacts infrastructure stability.
 

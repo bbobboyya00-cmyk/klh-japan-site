@@ -3,6 +3,7 @@ title: "OCI ARMインスタンスにおけるnixos-anywhereとdiskoを用いたN
 slug: "oci-arm-nixos-anywhere-disko-deployment"
 date: 2026-06-12T18:24:14+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "OCI ARMインスタンス上でnixos-anywhereとdiskoを活用し、既存のUbuntu環境をNixOSへkexec経由で置換する自動化プロセスの技術解説。"
 categories: ["Linux System Admin"]
@@ -152,7 +153,7 @@ swapon /swapfile
 デプロイ完了後、新しいシステムへの接続を確認し、ハードウェア構成が正しく反映されているか検証します。
 
 ```bash
-ssh root@$TARGET_HOST "lscpu &amp;&amp; lsblk"
+ssh root@$TARGET_HOST "lscpu && lsblk"
 ```
 
 一度インストールが完了すれば、以降の変更は nixos-rebuild switch --target-host コマンドを通じて、ローカルから宣言的に適用可能となります。

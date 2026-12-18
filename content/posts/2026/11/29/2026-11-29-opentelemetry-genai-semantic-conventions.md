@@ -3,6 +3,7 @@ title: "OpenTelemetryとGenAIセマンティック規約によるLLMパイプラ
 slug: "opentelemetry-genai-semantic-conventions"
 date: 2026-11-29T10:45:47+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "OpenTelemetryのアーキテクチャとGenAI Semantic Conventionsを活用し、LLM/RAGパイプラインの分散トレース、トークン集計、データ秘匿化を実装する技術ノート。"
 categories: ["Backend Architecture"]
@@ -20,14 +21,14 @@ OpenTelemetryは、トレース（Traces）、メトリクス（Metrics）、ロ
 +--------------------------------------------------------------------------------------------------+
 |                                    OpenTelemetry (OTel) Scope                                    |
 |                                                                                                  |
-|  [Applications &amp; AI Pipelines]                                                                   |
+|  [Applications & AI Pipelines]                                                                   |
 |          │                                                                                       |
 |          ▼                                                                                       |
 |   Instrumentation ──────► Collection ──────► Processing / Transformation ──────► Export Pipeline |
 |  (Tracing, Metrics, Logs)  (gRPC / HTTP OTLP)  (Batching, Filtering, Sampling)   (Vendor-Neutral) |
 |                                                                                         │        |
 |                                                                                         ▼        |
-|                                                       [Storage &amp; Visualization Backends]         |
+|                                                       [Storage & Visualization Backends]         |
 |                                                       Prometheus, Jaeger, Grafana Tempo,         |
 |                                                       Datadog, Arize Phoenix, Langfuse           |
 +--------------------------------------------------------------------------------------------------+
@@ -68,7 +69,7 @@ Traceloop.init(
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 @tool(name="vector_search")
-def search_vector_db(query: str) -&gt; list[str]:
+def search_vector_db(query: str) -> list[str]:
     # gen_ai.retrieval仕様に準拠するドキュメント取得処理
     return [
         "OpenTelemetry standardizes metrics, traces, and logs across cloud environments.",
@@ -76,7 +77,7 @@ def search_vector_db(query: str) -&gt; list[str]:
     ]
 
 @task(name="synthesize_prompt")
-def construct_prompt(query: str, contexts: list[str]) -&gt; str:
+def construct_prompt(query: str, contexts: list[str]) -> str:
     context_str = "
 ".join(contexts)
     return f"Context:
@@ -86,7 +87,7 @@ Question: {query}
 Answer:"
 
 @workflow(name="rag_pipeline")
-def run_pipeline(user_query: str) -&gt; str:
+def run_pipeline(user_query: str) -> str:
     # 1. ナレッジベースのコンテキスト検索
     contexts = search_vector_db(query=user_query)
     

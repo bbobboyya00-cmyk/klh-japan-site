@@ -2,7 +2,7 @@
 title: "Linux環境における各種ファイアウォール管理ツールの技術仕様と実装"
 slug: "linux-firewall-management-systems-analysis"
 date: 2026-06-05T12:01:00+09:00
-draft: false
+draft: true
 image: ""
 description: "firewalld, UFW, iptables, nftablesの各ツールの動作論理、設定構文、および永続化手法を整理した技術実装ノート。Rocky LinuxおよびUbuntuでの運用を想定。"
 categories: ["Linux System Admin"]

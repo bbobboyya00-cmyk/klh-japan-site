@@ -3,6 +3,7 @@ title: "NginxリバースプロキシによるSSLオフロードとApache mod_re
 slug: "nginx-ssl-offload-apache-mod-remoteip"
 date: 2026-10-11T10:07:10+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "NginxでのSSL終端とバックエンドApacheへのトラフィック転送時における、mod_remoteipを用いたクライアント実IP復元手順と設定検証ログを記録した技術ノート。"
 categories: ["Linux System Admin"]
@@ -35,7 +36,7 @@ author: "K-Life Hack"
 ```bash
 # パッケージ導入と動作確認用スクリプトの配置
 yum install -y httpd php
-echo "<?php phpinfo(); ?>" &gt; /var/www/html/phpinfo.php
+echo "<?php phpinfo(); ?>" > /var/www/html/phpinfo.php
 
 # サービスの有効化と起動
 systemctl enable httpd
@@ -125,8 +126,8 @@ RemoteIPInternalProxy 192.168.20.11
 # -------------------------------------------------------------
 # Log Format Adjustments (%h から %a への変更)
 # -------------------------------------------------------------
-LogFormat "%a %l %u %t \"%r\" %&gt;s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
-LogFormat "%a %l %u %t \"%r\" %&gt;s %b" common
+LogFormat "%a %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
+LogFormat "%a %l %u %t \"%r\" %>s %b" common
 ```
 
 <code>RemoteIPInternalProxy</code>にエッジプロキシの内部IP（<code>192.168.20.11</code>）を明示的に登録することで、当該プロキシから渡された<code>X-Forwarded-For</code>のみを信頼し、外部の悪意あるヘッダー偽装（IP Spoofing）を破棄します。また、LogFormatのディレクティブを直接のTCP接続元である<code>%h</code>から、解決されたクライアントIPを示す<code>%a</code>へ変更します。

@@ -3,6 +3,7 @@ title: "SSL Certificate Automation and Infrastructure Maintenance Protocol Using
 slug: "aws-ec2-certbot-ssl-setup"
 date: 2026-10-31T10:59:12+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This document describes VPC and security group configuration, automated SSL/TLS certificate renewal using Certbot, and automated S3 backup architecture when running Web and DB on a standalone EC2 instance in an AWS environment."
 categories: ["Linux System Admin"]
@@ -94,7 +95,7 @@ S3_BUCKET="s3://my-db-backup-bucket-prod"
 mkdir -p ${BACKUP_DIR}
 
 # Generate database dump
-mysqldump -u root -p'DB_PASSWORD_HERE' --all-databases | gzip &gt; ${BACKUP_DIR}/${FILE_NAME}
+mysqldump -u root -p'DB_PASSWORD_HERE' --all-databases | gzip > ${BACKUP_DIR}/${FILE_NAME}
 
 # Transfer to S3
 aws s3 cp ${BACKUP_DIR}/${FILE_NAME} ${S3_BUCKET}/${FILE_NAME}
@@ -108,7 +109,7 @@ Grant execution permissions to the created script and register it in `crontab` f
 
 
 ```cron
-0 3 * * * /usr/local/bin/db-backup.sh &gt; /dev/null 2&gt;&amp;1
+0 3 * * * /usr/local/bin/db-backup.sh > /dev/null 2>&1
 ```
 
 Configure a lifecycle rule on the S3 bucket to automatically delete objects 30 days after creation, thereby optimizing storage costs.
@@ -130,7 +131,7 @@ Configure a lifecycle rule on the S3 bucket to automatically delete objects 30 d
 
 ### ⚠️ 3. OOM Crash During Package Updates
 
-* <b>Symptom</b>: The console hangs during the execution of `apt update &amp;&amp; apt upgrade`.
+* <b>Symptom</b>: The console hangs during the execution of `apt update && apt upgrade`.
 * <b>Cause</b>: Physical memory is exhausted on small instances such as t3.micro, triggering the Linux kernel's OOM Killer.
 * <b>Resolution</b>: Prior to executing updates, use the `swapon --show` command to verify that swap space is properly allocated.
 

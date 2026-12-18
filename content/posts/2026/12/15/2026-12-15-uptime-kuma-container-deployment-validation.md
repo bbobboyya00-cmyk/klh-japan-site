@@ -3,6 +3,7 @@ title: "Uptime Kumaを用いたセルフホスト監視基盤のコンテナデ�
 slug: "uptime-kuma-container-deployment-validation"
 date: 2026-12-15T10:09:16+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Uptime Kumaを用いた死活監視環境の構築手順を解説。Dockerによる永続化ストレージ設定、ポートマッピング、障害時の自動復帰ポリシー、初期セットアップからログ検証、トラブルシューティングまでを網羅します。"
 categories: ["DevOps Logistics"]
@@ -113,7 +114,7 @@ sudo chown -R 1000:1000 /opt/uptime-kuma
 ```text
 $ docker ps --filter name=uptime-kuma
 CONTAINER ID   IMAGE                  COMMAND                  CREATED         STATUS                   PORTS                                       NAMES
-4c9a87d0e1b2   louislam/uptime-kuma:2 "/usr/bin/dumb-init …"   2 minutes ago   Up 2 minutes (healthy)   0.0.0.0:3001-&gt;3001/tcp, :::3001-&gt;3001/tcp   uptime-kuma
+4c9a87d0e1b2   louislam/uptime-kuma:2 "/usr/bin/dumb-init …"   2 minutes ago   Up 2 minutes (healthy)   0.0.0.0:3001->3001/tcp, :::3001->3001/tcp   uptime-kuma
 
 $ ss -tulpn | grep 3001
 tcp   LISTEN 0      4096         0.0.0.0:3001      0.0.0.0:*    users:(("docker-proxy",pid=14231,fd=4))

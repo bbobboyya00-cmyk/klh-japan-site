@@ -3,6 +3,7 @@ title: "Redis Caching Strategies and Failure Mitigation Design in High-Load Web 
 slug: "redis-caching-strategies-concurrency-architecture"
 date: 2026-11-09T11:20:09+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "To resolve RDBMS I/O bottlenecks under high traffic, this document outlines the technical design and operational verification logs for Redis-based caching strategies, stampede prevention measures, and memory exhaustion countermeasures (maxmemory-policy)."
 categories: ["Backend Architecture"]
@@ -42,7 +43,7 @@ A cache access pattern suited to the requirements must be defined by balancing d
 
 ```text
 +--------+      1. Read Request      +-----------------+
-| Client | ------------------------&gt; | Application     |
+| Client | ------------------------> | Application     |
 +--------+                           +-----------------+
                                        |             ^
                        2. Check Cache  |             | 5. Return Data
@@ -112,7 +113,7 @@ def get_user_profile(user_id: str):
     client.setex(cache_key, effective_ttl, db_data)
     return db_data
 
-def fetch_from_database(user_id: str) -&gt; str:
+def fetch_from_database(user_id: str) -> str:
     return f"{{\"id\": \"{user_id}\", \"status\": \"active\"}}"
 ```
 
@@ -151,7 +152,7 @@ maxmemory-samples 5
 
 
 ```text
-(error) OOM command not allowed when used memory &gt; 'maxmemory'.
+(error) OOM command not allowed when used memory > 'maxmemory'.
 ```
 
 <b>Root Cause Analysis:</b> maxmemory-policy remained configured as noeviction, and additions of new keys or data updates were attempted while the limit had been reached.

@@ -3,6 +3,7 @@ title: "GitHub Actions セルフホストランナー最小バージョン強制
 slug: "github-actions-self-hosted-runner-migration"
 date: 2026-09-17T10:13:18+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "GitHub Actionsのセルフホストランナーにおける最小バージョン2.329.0強制適用およびブラウンアウト期間に対応するため、インベントリ監査と段階的な置き換え手順を解説します。"
 categories: ["DevOps Logistics"]
@@ -33,7 +34,7 @@ CI/CDパイプラインの全停止を防ぐため、以下のフェーズに沿
   (v2.329.0+ 配置 ──► Read-Only スモークテスト ──► 段階的ワークフロー移行)
                          │
                          ▼
-     [ Phase 3: 切り戻し &amp; 障害対応定義 ]
+     [ Phase 3: 切り戻し & 障害対応定義 ]
    (閾値設定, 予備プール確保, 障害分離)
                          │
                          ▼
@@ -52,7 +53,7 @@ CI/CDパイプラインの全停止を防ぐため、以下のフェーズに沿
 
 ### Step 2: 実行パスおよび置き換え経路の検証
 
-新しいランナーバージョン (`&gt;= 2.329.0`) を独立した検証プールに配置し、読み取り専用のワークフローを用いて動作検証を実施します。
+新しいランナーバージョン (`>= 2.329.0`) を独立した検証プールに配置し、読み取り専用のワークフローを用いて動作検証を実施します。
 
 ```yaml
 # 検証用ワークフロー例 (.github/workflows/runner-validation.yml)
@@ -110,7 +111,7 @@ jobs:
 <b>対策</b>: ランナーのルートディレクトリに `.env` を作成し、明示的に設定を追加します。
 
 ```bash
-cat &lt;&lt; 'EOF' &gt; /opt/actions-runner/.env
+cat << 'EOF' > /opt/actions-runner/.env
 HTTP_PROXY=http://proxy.internal.example.com:8080
 HTTPS_PROXY=http://proxy.internal.example.com:8080
 NO_PROXY=169.254.169.254,.internal.example.com

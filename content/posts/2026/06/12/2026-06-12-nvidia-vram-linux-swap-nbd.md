@@ -3,6 +3,7 @@ title: "NVIDIA GPUのVRAMをLinuxスワップ領域として活用するNBD-VRAM
 slug: "nvidia-vram-linux-swap-nbd"
 date: 2026-06-12T10:07:01+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "NVIDIA GPUのVRAMをLinuxの高速なスワップ階層として再利用する「NBD-VRAM」の内部アーキテクチャ、導入手順、および運用上の制約事項について解説します。"
 categories: ["Linux System Admin"]
@@ -38,7 +39,7 @@ NBD-VRAMは、カーネルモジュールを独自にビルドすることなく
 デーモンは、確保したVRAM領域をLinuxカーネルのNBDサブシステムと紐付けます。これにより、カーネルからは /dev/nbd0 などの標準的なブロックデバイスとして認識されます。データパスの構造は以下の通り定義されます。
 
 ```text
-[Kernel Swap Subsystem] ──&gt; [/dev/nbd0] ──&gt; [NBD Daemon (User Space)] ──&gt; [CUDA API] ──&gt; [GPU VRAM]
+[Kernel Swap Subsystem] ──> [/dev/nbd0] ──> [NBD Daemon (User Space)] ──> [CUDA API] ──> [GPU VRAM]
 ```
 
 ### 3. スワップ領域の有効化

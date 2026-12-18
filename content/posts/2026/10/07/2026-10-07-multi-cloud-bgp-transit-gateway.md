@@ -3,6 +3,7 @@ title: "マルチクラウド接続を安定化させる動的BGPとTransit Gate
 slug: "multi-cloud-bgp-transit-gateway"
 date: 2026-10-07T10:25:41+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "AWS Transit Gateway、Azure ExpressRoute、GCP Cloud Routerを組み合わせたマルチクラウド環境における、動的BGPルーティングの設計、ルートリーク防止策、およびフェイルオーバー検証手法。"
 categories: ["DevOps Logistics"]
@@ -147,9 +148,9 @@ Codes: K - kernel route, C - connected, S - static, R - RIP,
        B - BGP, O - OSPF, IA - OSPF inter area,
        V - VPNv4, NHRP - Next Hop Resolution Protocol
 
-B&gt;* 172.16.0.0/16 [20/0] via 169.254.100.1, eth1, weight 1, 23:14:10
+B>* 172.16.0.0/16 [20/0] via 169.254.100.1, eth1, weight 1, 23:14:10
   *                     via 169.254.100.5, eth2, weight 1, 23:12:15
-B&gt;* 10.200.0.0/16 [20/0] via 10.0.0.2, eth3, weight 1, 08:45:17
+B>* 10.200.0.0/16 [20/0] via 10.0.0.2, eth3, weight 1, 08:45:17
 ```
 
 ### 経路追跡による対称性の確認

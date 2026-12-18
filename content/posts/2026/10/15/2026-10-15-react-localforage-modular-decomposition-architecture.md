@@ -3,6 +3,7 @@ title: "大規模Reactコンポーネントの分割とlocalForage状態管理�
 slug: "react-localforage-modular-decomposition-architecture"
 date: 2026-10-15T10:35:15+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "1,680行を超える肥大化した設定ビューをController-View構造へ分解し、localForage連携と@dnd-kitコンテキストを分離する実装手順と技術検証ノート。"
 categories: ["Backend Architecture"]
@@ -51,17 +52,17 @@ export interface UserData {
 
 export interface BaseSettingsProps {
   userData: UserData;
-  setUserData: React.Dispatch<react.setstateaction<userdata>&gt;;
-  openConfirmModal: (action: () =&gt; Promise<void>, message: string) =&gt; void;
+  setUserData: React.Dispatch<react.setstateaction<userdata>>;
+  openConfirmModal: (action: () => Promise<void>, message: string) => void;
 }
 
 export interface SettingsViewProps {
   userData: UserData;
-  setUserData: React.Dispatch<react.setstateaction<userdata>&gt;;
+  setUserData: React.Dispatch<react.setstateaction<userdata>>;
   soundService: {
-    playBeep: () =&gt; void;
+    playBeep: () => void;
   };
-  openConfirmModal: (action: () =&gt; Promise<void>, message: string) =&gt; void;
+  openConfirmModal: (action: () => Promise<void>, message: string) => void;
 }
 ```
 
@@ -85,7 +86,7 @@ export const SettingsView: React.FC<settingsviewprops> = ({
   setUserData,
   soundService,
   openConfirmModal,
-}) =&gt; {
+}) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<settingstab>('general');
 
@@ -94,12 +95,12 @@ export const SettingsView: React.FC<settingsviewprops> = ({
 <header classname="settings-header flex gap-4 border-b pb-2 mb-4">
 <button =="" onclick="{()" type="button"> setActiveTab('general')}
           className={`px-4 py-2 ${activeTab === 'general' ? 'border-b-2 border-blue-500 font-bold' : ''}`}
-        &gt;
+        >
           {t('settings.tabs.general')}
         </button>
 <button =="" onclick="{()" type="button"> setActiveTab('groups')}
           className={`px-4 py-2 ${activeTab === 'groups' ? 'border-b-2 border-blue-500 font-bold' : ''}`}
-        &gt;
+        >
           {t('settings.tabs.groups')}
         </button>
 </header>
@@ -129,17 +130,17 @@ export const GeneralSettingsView: React.FC<basesettingsprops> = ({
   userData,
   setUserData,
   openConfirmModal,
-}) =&gt; {
+}) => {
   const { t } = useTranslation();
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [localName, setLocalName] = useState<string>(userData.userName);
 
-  const handleNameChange = (e: ChangeEvent<htmlinputelement>) =&gt; {
+  const handleNameChange = (e: ChangeEvent<htmlinputelement>) => {
     setLocalName(e.target.value);
     setIsDirty(true);
   };
 
-  const handleSaveProfile = async () =&gt; {
+  const handleSaveProfile = async () => {
     try {
       const updatedData: UserData = {
         ...userData,
@@ -153,7 +154,7 @@ export const GeneralSettingsView: React.FC<basesettingsprops> = ({
     }
   };
 
-  const handleExportData = async () =&gt; {
+  const handleExportData = async () => {
     const data = await localforage.getItem<userdata>('user_profile_data');
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -164,16 +165,16 @@ export const GeneralSettingsView: React.FC<basesettingsprops> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleImportData = (e: ChangeEvent<htmlinputelement>) =&gt; {
+  const handleImportData = (e: ChangeEvent<htmlinputelement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = async (event) =&gt; {
+    reader.onload = async (event) => {
       try {
         const content = event.target?.result as string;
         const parsed = JSON.parse(content) as UserData;
-        openConfirmModal(async () =&gt; {
+        openConfirmModal(async () => {
           await localforage.setItem('user_profile_data', parsed);
           setUserData(parsed);
           setLocalName(parsed.userName);
@@ -193,7 +194,7 @@ export const GeneralSettingsView: React.FC<basesettingsprops> = ({
           {t('settings.profile.name')}
         </label>
 <input classname="border p-2 rounded" id="userName" onchange="{handleNameChange}" type="text" value="{localName}"/>
-        {isDirty &amp;&amp; (
+        {isDirty && (
           <button classname="mt-2 bg-blue-600 text-white px-4 py-2 rounded self-start" onclick="{handleSaveProfile}" type="button">
             {t('common.save')}
           </button>
@@ -243,7 +244,7 @@ interface SortableItemProps {
   group: RoutineGroup;
 }
 
-const SortableItem: React.FC<sortableitemprops> = ({ group }) =&gt; {
+const SortableItem: React.FC<sortableitemprops> = ({ group }) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: group.id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -260,7 +261,7 @@ const SortableItem: React.FC<sortableitemprops> = ({ group }) =&gt; {
 export const GroupManagementView: React.FC<basesettingsprops> = ({
   userData,
   setUserData,
-}) =&gt; {
+}) => {
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
@@ -272,15 +273,15 @@ export const GroupManagementView: React.FC<basesettingsprops> = ({
     })
   );
 
-  const handleDragEnd = async (event: DragEndEvent) =&gt; {
+  const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const oldIndex = userData.groups.findIndex((g) =&gt; g.id === active.id);
-    const newIndex = userData.groups.findIndex((g) =&gt; g.id === over.id);
+    const oldIndex = userData.groups.findIndex((g) => g.id === active.id);
+    const newIndex = userData.groups.findIndex((g) => g.id === over.id);
 
     const reorderedGroups = arrayMove(userData.groups, oldIndex, newIndex).map(
-      (item, index) =&gt; ({ ...item, order: index })
+      (item, index) => ({ ...item, order: index })
     );
 
     const updatedData: UserData = {
@@ -295,9 +296,9 @@ export const GroupManagementView: React.FC<basesettingsprops> = ({
   return (
     <div classname="group-management-module">
 <dndcontext collisiondetection="{closestCenter}" ondragend="{handleDragEnd}" sensors="{sensors}">
-<sortablecontext =="" items="{userData.groups.map((g)"> g.id)} strategy={verticalListSortingStrategy}&gt;
+<sortablecontext =="" items="{userData.groups.map((g)"> g.id)} strategy={verticalListSortingStrategy}>
           <div classname="group-list">
-            {userData.groups.map((group) =&gt; (
+            {userData.groups.map((group) => (
               <sortableitem group="{group}" key="{group.id}"></sortableitem>
             ))}
           </div>
@@ -344,8 +345,8 @@ total 24K
 
 $ npm run build
 
-&gt; client@1.0.0 build
-&gt; vite build
+> client@1.0.0 build
+> vite build
 
 vite v5.4.8 building for production...
 ✓ 42 modules transformed.

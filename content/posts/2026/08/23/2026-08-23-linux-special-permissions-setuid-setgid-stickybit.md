@@ -2,7 +2,7 @@
 title: "Linuxにおける特殊パーミッション（SetUID・SetGID・Sticky Bit）のカーネル動作と権限制御"
 slug: "linux-special-permissions-setuid-setgid-stickybit"
 date: 2026-08-23T10:10:06+09:00
-draft: false
+draft: true
 image: ""
 description: "Linuxのst_mode構造体（16ビット）におけるSetUID、SetGID、Sticky Bitのカーネルレベル動作メカニズムとRUID/EUID権限遷移を解説します。"
 categories: ["Linux System Admin"]

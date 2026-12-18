@@ -3,7 +3,7 @@ title: "Implementation and Verification of Declarative HTTP Clients with Spring 
 slug: "spring-cloud-openfeign-declarative-client"
 date: 2026-08-29T10:19:50+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Summarizes implementation steps for declarative REST clients using Spring Cloud OpenFeign, communication abstraction via interface definitions, integration test verification logs, and typical configuration troubleshooting."
 categories: ["Backend Architecture"]
@@ -171,13 +171,13 @@ Example console logs and port monitoring output when executing `./gradlew test` 
 ```text
 $ ./gradlew test
 
-&gt; Task :compileJava UP-TO-DATE
-&gt; Task :processResources UP-TO-DATE
-&gt; Task :classes UP-TO-DATE
-&gt; Task :compileTestJava UP-TO-DATE
-&gt; Task :processTestResources NO-SOURCE
-&gt; Task :testClasses UP-TO-DATE
-&gt; Task :test
+> Task :compileJava UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava UP-TO-DATE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test
 
 2026-08-29T10:15:22.103+09:00  INFO 4120 --- [           main] c.e.feign.OpenFeignApplicationTests      : Starting OpenFeignApplicationTests using Java 17.0.12
 2026-08-29T10:15:23.450+09:00  INFO 4120 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 8080 (http) with context path ''

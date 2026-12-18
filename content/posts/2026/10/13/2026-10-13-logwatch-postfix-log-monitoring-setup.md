@@ -3,7 +3,7 @@ title: "LogwatchとPostfixを用いたシステムログ集約と定期配送の
 slug: "logwatch-postfix-log-monitoring-setup"
 date: 2026-10-13T10:14:11+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Ubuntu 24.04環境におけるLogwatchとPostfixを用いたログ監視の実装手順。設定ファイルの記述、cron連携、Postfixの配送トラブルシュートまでを整理します。"
 categories: ["Linux System Admin"]
@@ -24,7 +24,7 @@ Logwatchは各サービス（SSH, iptables, Apache, Postfix, cron, sudo等）の
 | Linux Node (Ubuntu 24.04.4 LTS)                             |
 |                                                             |
 |  /var/log/auth.log ---+                                     |
-|  /var/log/syslog   ---+--&gt; [ Logwatch Engine ]              |
+|  /var/log/syslog   ---+--> [ Logwatch Engine ]              |
 |  /var/log/mail.log ---+       |                             |
 |                               v                             |
 |                      [ /usr/sbin/sendmail ]                 |

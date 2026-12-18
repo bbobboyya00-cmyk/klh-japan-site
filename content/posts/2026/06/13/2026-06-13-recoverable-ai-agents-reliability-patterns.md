@@ -3,6 +3,7 @@ title: "LLMエージェントの高信頼化における分散システムパタ
 slug: "recoverable-ai-agents-reliability-patterns"
 date: 2026-06-13T10:09:31+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "LLMエージェントの非決定的な失敗に対処するため、サーキットブレーカーやSagaパターンなどの分散システム設計を適用し、本番環境に耐えうる高信頼なオーケストレーションを構築する手法を解説します。"
 categories: ["Backend Architecture"]
@@ -89,7 +90,7 @@ def with_retry(
     args: dict,
     max_attempts: int = 3,
     base_delay: float = 1.0,
-) -&gt; str:
+) -> str:
     for attempt in range(max_attempts):
         try:
             return fn(**args)
@@ -104,17 +105,17 @@ def with_retry(
 class CircuitBreaker:
     CLOSED, OPEN, HALF_OPEN = "closed", "open", "half-open"
 
-    def __init__(self, failure_threshold: int = 3, reset_timeout: float = 30.0) -&gt; None:
+    def __init__(self, failure_threshold: int = 3, reset_timeout: float = 30.0) -> None:
         self.failure_threshold = failure_threshold
         self.reset_timeout = reset_timeout
         self._failures = 0
         self._state = self.CLOSED
         self._opened_at: Optional[float] = None
 
-    def call(self, fn: Callable[..., str], args: dict) -&gt; str:
+    def call(self, fn: Callable[..., str], args: dict) -> str:
         if self._state == self.OPEN:
             elapsed = time.time() - (self._opened_at or 0.0)
-            if elapsed &lt; self.reset_timeout:
+            if elapsed < self.reset_timeout:
                 raise RuntimeError(
                     f"Circuit open - service unavailable (resets in {self.reset_timeout - elapsed:.0f}s)"
                 )
@@ -127,12 +128,12 @@ class CircuitBreaker:
             return result
         except Exception:
             self._failures += 1
-            if self._failures &gt;= self.failure_threshold:
+            if self._failures >= self.failure_threshold:
                 self._state = self.OPEN
                 self._opened_at = time.time()
             raise
 
-    def _reset(self) -&gt; None:
+    def _reset(self) -> None:
         self._failures = 0
         self._state = self.CLOSED
         self._opened_at = None
@@ -146,11 +147,11 @@ _TYPE_MAP = {
     "boolean": bool,
 }
 
-def call_tool(name: str, args: dict) -&gt; str:
+def call_tool(name: str, args: dict) -> str:
     # 実際のツール実行プレースホルダー
     return f"Success: {name} executed with {args}"
 
-def validated_call(name: str, args: dict) -&gt; str:
+def validated_call(name: str, args: dict) -> str:
     validator = _VALIDATORS.get(name)
     if validator is None:
         return call_tool(name, args)
@@ -161,7 +162,7 @@ def validated_call(name: str, args: dict) -&gt; str:
         return f"Invalid arguments for '{name}': {e}"
 
 # --- レイヤー5: トレースとマスキング ---
-def traced_call(name: str, args: dict, fn: Callable[..., str]) -&gt; str:
+def traced_call(name: str, args: dict, fn: Callable[..., str]) -> str:
     sanitized = {
         k: "***" if any(w in k.lower() for w in ("key", "secret", "token", "password")) else v
         for k, v in args.items()
@@ -185,15 +186,15 @@ def traced_call(name: str, args: dict, fn: Callable[..., str]) -&gt; str:
 def _make_dispatcher(
     breakers: dict[str, CircuitBreaker],
     max_retries: int,
-) -&gt; Callable[[str, dict], str]:
-    def dispatch(name: str, args: dict) -&gt; str:
-        def core(**kw) -&gt; str:
+) -> Callable[[str, dict], str]:
+    def dispatch(name: str, args: dict) -> str:
+        def core(**kw) -> str:
             return validated_call(name, kw)
 
-        def retried(**kw) -&gt; str:
+        def retried(**kw) -> str:
             return with_retry(core, kw, max_attempts=max_retries)
 
-        def guarded(**kw) -&gt; str:
+        def guarded(**kw) -> str:
             return breakers[name].call(retried, kw)
 
         return traced_call(name, args, guarded)

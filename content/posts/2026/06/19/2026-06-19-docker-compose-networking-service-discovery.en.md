@@ -3,6 +3,7 @@ title: "Design and Implementation of Service Discovery and Network Isolation in 
 slug: "docker-compose-networking-service-discovery"
 date: 2026-06-19T10:16:44+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains secure communication design between Web and DB using Docker Compose, service discovery via internal DNS, and troubleshooting methods for startup order control."
 categories: ["DevOps Logistics"]
@@ -103,7 +104,7 @@ Post-deployment verification involves checking network connectivity and service 
 $ docker compose ps
 NAME                IMAGE               COMMAND                  SERVICE             STATUS              PORTS
 db_instance         mysql:8.0.36        "docker-entrypoint.s…"   db_service          healthy             3306/tcp, 33060/tcp
-web_service         nginx:1.25-alpine   "/docker-entrypoint.…"   web_app             running             0.0.0.0:8080-&gt;80/tcp
+web_service         nginx:1.25-alpine   "/docker-entrypoint.…"   web_app             running             0.0.0.0:8080->80/tcp
 
 # Test name resolution from the web container to the DB service
 $ docker exec -it web_service ping -c 3 db_service

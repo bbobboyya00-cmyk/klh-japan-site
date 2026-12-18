@@ -3,6 +3,7 @@ title: "Ubuntu Server基盤における仮想化・認証・ログ管理の統�
 slug: "ubuntu-server-infra-integration-guide"
 date: 2026-06-01T17:05:16+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Ubuntu ServerをベースとしたKVM仮想化、DHCP、NTP、NIS/NFS、rsyslog、およびKerberosによる認証統合の初期設定とセキュリティ硬化手順の記録。"
 categories: ["Linux System Admin"]
@@ -24,7 +25,7 @@ Linuxカーネル組み込みの仮想化機能であるKVMを利用し、単一
 
 ```bash
 # パッケージのインストール
-sudo apt update &amp;&amp; sudo apt -y install qemu-kvm qemu-system libvirt-bin bridge-utils virt-manager
+sudo apt update && sudo apt -y install qemu-kvm qemu-system libvirt-bin bridge-utils virt-manager
 
 # ユーザー権限の付与
 sudo adduser ubuntu libvirt

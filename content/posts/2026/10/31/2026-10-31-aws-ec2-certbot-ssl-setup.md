@@ -3,6 +3,7 @@ title: "AWS環境における単一EC2とCertbotを用いたSSL証明書自動�
 slug: "aws-ec2-certbot-ssl-setup"
 date: 2026-10-31T10:59:10+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "AWS環境においてEC2単体でWebとDBを運用する際のVPC・セキュリティグループ設定、Certbotを用いたSSL/TLS証明書自動更新、およびS3バックアップの自動化構成について解説します。"
 categories: ["Linux System Admin"]
@@ -23,7 +24,7 @@ Virtual Private Cloud（VPC）およびサブネットの適切な分離は、�
 * <b>Web Server Security Group (`sg-web`)</b>:
 * HTTP (Port 80): 送信元 `0.0.0.0/0`
 * HTTPS (Port 443): 送信元 `0.0.0.0/0`
-* SSH (Port 22): 送信元 `&lt;管理者IP&gt;/32`（`0.0.0.0/0` による全開放は厳禁）
+* SSH (Port 22): 送信元 `<管理者IP>/32`（`0.0.0.0/0` による全開放は厳禁）
 * <b>Database Security Group (`sg-db`)</b>:
 * MySQL (Port 3306) または PostgreSQL (Port 5432): 送信元IPアドレス直接指定ではなく `sg-web` のセキュリティグループIDを紐付け
 
@@ -81,7 +82,7 @@ S3_BUCKET="s3://my-db-backup-bucket-prod"
 mkdir -p ${BACKUP_DIR}
 
 # DBダンプの生成
-mysqldump -u root -p'DB_PASSWORD_HERE' --all-databases | gzip &gt; ${BACKUP_DIR}/${FILE_NAME}
+mysqldump -u root -p'DB_PASSWORD_HERE' --all-databases | gzip > ${BACKUP_DIR}/${FILE_NAME}
 
 # S3への転送
 aws s3 cp ${BACKUP_DIR}/${FILE_NAME} ${S3_BUCKET}/${FILE_NAME}
@@ -93,7 +94,7 @@ rm -f ${BACKUP_DIR}/${FILE_NAME}
 作成したスクリプトに対して実行権限を付与し、`crontab` に登録して定時実行を行います。
 
 ```cron
-0 3 * * * /usr/local/bin/db-backup.sh &gt; /dev/null 2&gt;&amp;1
+0 3 * * * /usr/local/bin/db-backup.sh > /dev/null 2>&1
 ```
 
 S3バケット側ではライフサイクルルールを設定し、作成から30日が経過したオブジェクトを自動的に削除することでストレージコストの最適化を図ります。
@@ -113,7 +114,7 @@ S3バケット側ではライフサイクルルールを設定し、作成から
 
 ### ⚠️ 3. パッケージ更新時におけるOOMクラッシュ
 
-* <b>現象</b>: `apt update &amp;&amp; apt upgrade` の実行中にコンソールが応答停止（Hang）する。
+* <b>現象</b>: `apt update && apt upgrade` の実行中にコンソールが応答停止（Hang）する。
 * <b>原因</b>: t3.microなどの小規模インスタンスにおいて物理メモリが枯渇し、LinuxカーネルのOOM Killerが作動する。
 * <b>対策</b>: アップデート実行前に `swapon --show` コマンドを使用し、スワップ領域が正常に割り当てられているか確認します。
 

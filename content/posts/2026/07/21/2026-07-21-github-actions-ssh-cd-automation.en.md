@@ -3,6 +3,7 @@ title: "Implementation of Automated Continuous Deployment Using GitHub Actions a
 slug: "github-actions-ssh-cd-automation"
 date: 2026-07-21T10:17:23+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This guide explains how to build an automated pipeline using GitHub Actions and SSH to eliminate human errors in manual deployment. It provides an implementation guide that balances security and maintainability."
 categories: ["DevOps Logistics"]
@@ -56,7 +57,7 @@ To allow access from the GitHub Actions runner, generate a key pair using the Ed
 ssh-keygen -t ed25519 -C "github-actions-deploy"
 
 # Register public key (server side)
-cat id_ed25519.pub &gt;&gt; ~/.ssh/authorized_keys
+cat id_ed25519.pub >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
 ```
 

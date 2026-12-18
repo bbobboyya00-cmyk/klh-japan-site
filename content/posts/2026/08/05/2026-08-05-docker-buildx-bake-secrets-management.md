@@ -3,6 +3,7 @@ title: "Docker Buildx Bakeにおける秘密情報注入のアーキテクチャ
 slug: "docker-buildx-bake-secrets-management"
 date: 2026-08-05T10:05:55+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Docker Buildx Bakeを用いたコンテナビルド時における機密情報の安全なハンドリング手法を解説します。ARGやENVの脆弱性を排除し、BuildKitの時限マウント機構を活用した認証情報の保護手順をまとめました。"
 categories: ["DevOps Logistics"]
@@ -33,7 +34,7 @@ BuildKitエンジンに統合されたシークレット機能は、機密情報
 
 ```text
 +-------------------+        +----------------------+        +-----------------------+
-|  Secret Source    | -----&gt; |  Docker Buildx Bake  | -----&gt; | Temporary Mount Point |
+|  Secret Source    | -----> |  Docker Buildx Bake  | -----> | Temporary Mount Point |
 | (File / Host Env) |        | Execution Engine     |        | (/run/secrets/id)     |
 +-------------------+        +----------------------+        +-----------------------+
                                                                          |
@@ -45,7 +46,7 @@ BuildKitエンジンに統合されたシークレット機能は、機密情報
                                                                          |
                                                                          v
                                                              +-----------------------+
-                                                             | Secret Unmounted &amp;    |
+                                                             | Secret Unmounted &    |
                                                              | Excluded from Layers  |
                                                              +-----------------------+
 ```
@@ -112,7 +113,7 @@ Dockerfile` 側での参照:
 ```dockerfile
 FROM alpine:3.20
 RUN --mount=type=secret,id=apikey \
-    API_KEY=$(cat /run/secrets/apikey) &amp;&amp; \
+    API_KEY=$(cat /run/secrets/apikey) && \
     echo "Processing authenticated task..."
 ```
 
@@ -137,7 +138,7 @@ Dockerfile` の記述:
 ```dockerfile
 FROM alpine:3.20
 RUN apk add --no-cache git openssh-client
-RUN mkdir -p -m 0700 ~/.ssh &amp;&amp; ssh-keyscan github.com &gt;&gt; ~/.ssh/known_hosts
+RUN mkdir -p -m 0700 ~/.ssh && ssh-keyscan github.com >> ~/.ssh/known_hosts
 RUN --mount=type=ssh \
     git clone git@github.com:company/project.git
 ```

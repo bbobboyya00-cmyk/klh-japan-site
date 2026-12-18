@@ -3,6 +3,7 @@ title: "Automated TLS-Enabled Edge Server Configuration using MacBook and Docker
 slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:20+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the public exposure procedure combining automated certificate issuance and port forwarding using a Caddy reverse proxy in a MacBook and Docker environment."
 categories: ["DevOps Logistics"]
@@ -28,7 +29,7 @@ Requests to public domains are routed to the application layer inside the contai
 [Public WAN IP] (ISP Router / Gateway)
        │
        ▼
-[Port Forwarding] (External 80/443 -&gt; MacBook LAN IP)
+[Port Forwarding] (External 80/443 -> MacBook LAN IP)
        │
        ▼
 [MacBook Host OS] (Home Server)
@@ -177,7 +178,7 @@ The following are example output results for network socket status, Docker conta
 ```text
 $ docker ps --format "table {{.Names}}	{{.Status}}	{{.Ports}}"
 NAMES          STATUS          PORTS
-caddy-server   Up 12 minutes   0.0.0.0:80-&gt;80/tcp, 0.0.0.0:443-&gt;443/tcp, 0.0.0.0:443-&gt;443/udp
+caddy-server   Up 12 minutes   0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 0.0.0.0:443->443/udp
 
 $ ss -tulpn | grep -E ':(80|443)'
 tcp   LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("docker-proxy",pid=14201,fd=4))
