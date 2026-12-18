@@ -3,6 +3,7 @@ title: "HAProxyとSpring Boot Actuatorを用いたBlue/Greenデプロイメン�
 slug: "haproxy-spring-boot-blue-green-deployment"
 date: 2026-05-29T17:40:32+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "HAProxyとSpring Boot Actuatorを組み合わせたBlue/Greenデプロイメントの実装手法を解説。ヘルスチェックの挙動、Dockerコンテナの入れ替え、NPMによるSSL終端を含む多層プロキシ構成について詳述します。"
 categories: ["Linux System Admin"]
@@ -97,7 +98,7 @@ while true; do
     ELAPSED_TIME=$((CURRENT_TIME - START_TIME));
     
     if [[ $ELAPSED_TIME -ge 60 ]]; then
-        echo "Error: Server did not start within 60 seconds." >&amp;2;
+        echo "Error: Server did not start within 60 seconds." >&2;
         exit 1;
     fi
     

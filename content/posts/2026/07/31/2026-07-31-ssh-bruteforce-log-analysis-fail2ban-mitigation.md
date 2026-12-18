@@ -3,6 +3,7 @@ title: "Linux環境におけるSSHブルートフォース攻撃ログ解析とF
 slug: "ssh-bruteforce-log-analysis-fail2ban-mitigation"
 date: 2026-07-31T10:03:37+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Linux認証ログの解析パイプライン構築とFail2banを用いた自動IP遮断メカニズムの導入、SSHハードニング手法について解説します。"
 categories: ["Linux System Admin"]
@@ -34,7 +35,7 @@ May 20 14:21:11 server-node sshd[4111]: Accepted password for deployer from 192.
 大量のログデータから攻撃頻度の高い上位IPアドレスを迅速に特定するため、標準のLinuxユーティリティを組み合わせたパイプラインを実行します。
 
 ```bash
-grep "Failed password" /var/log/auth.log | awk '{for(i=1;i&lt;=NF;i++) if($i=="from") print $(i+1)}' | sort | uniq -c | sort -nr | head -n 10
+grep "Failed password" /var/log/auth.log | awk '{for(i=1;i<=NF;i++) if($i=="from") print $(i+1)}' | sort | uniq -c | sort -nr | head -n 10
 ```
 
 <code>awk</code> ループ処理により、<code>invalid user</code> 判別の有無によって列位置が変動する場合でも、トークン <code>from</code> の直後のフィールドを確実に抽出します。

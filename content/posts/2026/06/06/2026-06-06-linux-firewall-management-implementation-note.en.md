@@ -3,6 +3,7 @@ title: "Implementation Specifications for Linux Firewall Management Tools: firew
 slug: "linux-firewall-management-implementation-note"
 date: 2026-06-06T18:07:48+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This article explains the specific configuration procedures and architectural differences of major firewall management tools (firewalld, UFW, iptables, nftables) in Rocky Linux and Ubuntu, focusing on practical command structures."
 categories: ["Linux System Admin"]
@@ -80,7 +81,7 @@ When enabling UFW, SSH must be allowed beforehand to prevent remote connections 
 
 ```bash
 # UFW Installation
-apt update &amp;&amp; apt install ufw -y
+apt update && apt install ufw -y
 
 # Allow SSH before enabling
 ufw allow ssh

@@ -3,6 +3,7 @@ title: "Implementation of Kubernetes Deployment Automation with GitHub Actions a
 slug: "github-actions-k8s-self-hosted-runner"
 date: 2026-06-04T18:02:35+09:00
 draft: false
+aliases: ["/p/github-actions-self-hosted-k8s-cicd/"]
 image: ""
 description: "This article explains the process of implementing automated deployment to a local Kubernetes environment using GitHub Actions and Self-Hosted Runners, covering practical troubleshooting such as PEM parsing errors and network resolution."
 categories: ["DevOps Logistics"]

@@ -3,6 +3,7 @@ title: "GitHub ActionsとSelf-Hosted RunnerによるKubernetesデプロイ自動
 slug: "github-actions-k8s-self-hosted-runner"
 date: 2026-06-04T18:02:34+09:00
 draft: false
+aliases: ["/p/github-actions-self-hosted-k8s-cicd/"]
 image: ""
 description: "GitHub ActionsとSelf-Hosted Runnerを組み合わせ、ローカルKubernetes環境への自動デプロイを実現するプロセスと、PEMパースエラーやネットワーク解決などの実務的なトラブルシューティングを解説します。"
 categories: ["DevOps Logistics"]

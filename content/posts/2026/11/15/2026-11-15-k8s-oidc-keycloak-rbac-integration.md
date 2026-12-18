@@ -3,6 +3,7 @@ title: "Keycloakアイデンティティブローカーを経由したKubernetes
 slug: "k8s-oidc-keycloak-rbac-integration"
 date: 2026-11-15T11:52:03+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "KeycloakをOIDCアイデンティティブローカーとして配置し、Kubernetes APIサーバーの直接結合を回避しつつ、グループクレームに基づいた細粒度RBACを構築する設計手順とトラブルシューティングを解説します。"
 categories: ["Backend Architecture"]
@@ -77,7 +78,7 @@ kubectl oidc-login get-token \
   --oidc-extra-scope=groups \
   --certificate-authority=./keycloak-ca.crt \
   --grant-type=device-code \
-  | jq -r '.status.token' | cut -d. -f2 | base64 -d 2&gt;/dev/null \
+  | jq -r '.status.token' | cut -d. -f2 | base64 -d 2>/dev/null \
   | jq '{preferred_username, groups}'
 ```
 

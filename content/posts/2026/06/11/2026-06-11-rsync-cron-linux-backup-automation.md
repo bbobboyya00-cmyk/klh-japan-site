@@ -3,6 +3,7 @@ title: "RsyncとCronを用いたLinuxデータ同期システムの自動化"
 slug: "rsync-cron-linux-backup-automation"
 date: 2026-06-11T10:16:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Rsyncの差分転送とCronを組み合わせ、Linux環境で効率的な自動バックアップを構築する手順を解説。シェルスクリプトによるログ出力とエラーハンドリングの実装を含みます。"
 categories: ["Linux System Admin"]
@@ -64,9 +65,9 @@ nano ~/backup_script.sh
 ```bash
 #!/bin/bash
 LOG_FILE="/var/log/rsync_backup.log"
-echo "Backup started at $(date)" &gt;&gt; $LOG_FILE
-rsync -avh /home/user/source_dir/ /home/user/dest_dir/ &gt;&gt; $LOG_FILE 2&gt;&amp;1
-echo "Backup finished at $(date)" &gt;&gt; $LOG_FILE
+echo "Backup started at $(date)" >> $LOG_FILE
+rsync -avh /home/user/source_dir/ /home/user/dest_dir/ >> $LOG_FILE 2>&1
+echo "Backup finished at $(date)" >> $LOG_FILE
 ```
 
 スクリプトに実行権限を付与し、ログ出力をリダイレクトするようにCrontabを更新します。

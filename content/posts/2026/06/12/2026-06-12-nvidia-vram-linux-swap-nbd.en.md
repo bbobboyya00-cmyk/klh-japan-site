@@ -3,6 +3,7 @@ title: "Architecture and Implementation of NBD-VRAM: Utilizing NVIDIA GPU VRAM a
 slug: "nvidia-vram-linux-swap-nbd"
 date: 2026-06-12T10:07:02+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This article explains the internal architecture, installation steps, and operational constraints of \"NBD-VRAM\", which repurposes NVIDIA GPU VRAM as a high-speed swap tier for Linux."
 categories: ["Linux System Admin"]
@@ -53,7 +54,7 @@ The daemon associates the allocated VRAM region with the Linux kernel's NBD subs
 
 
 ```text
-[Kernel Swap Subsystem] ──&gt; [/dev/nbd0] ──&gt; [NBD Daemon (User Space)] ──&gt; [CUDA API] ──&gt; [GPU VRAM]
+[Kernel Swap Subsystem] ──> [/dev/nbd0] ──> [NBD Daemon (User Space)] ──> [CUDA API] ──> [GPU VRAM]
 ```
 
 ### 3. Enabling the Swap Space

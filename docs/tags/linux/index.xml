@@ -1,167 +1,148 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/linux/</link><description>Recent content in Linux on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/linux/index.xml" rel="self" type="application/rss+xml"/><item><title>Linuxファイルパーミッション構造とumask計算の技術検証</title><link>https://klifehack.com/p/linux-posix-file-permissions-umask-analysis/</link><pubDate>Mon, 21 Sep 2026 10:10:14 +0900</pubDate><guid>https://klifehack.com/p/linux-posix-file-permissions-umask-analysis/</guid><description>&lt;p&gt;マルチテナント構成のインフラ拡張や自動デプロイメントパイプラインの運用において、ファイルシステムの権限設定の不整合は静的アセットのHTTP 403 Forbiddenエラーやプロセス権限昇格のリスクを直ちに引き起こします。特に、自動化スクリプトが生成する中間ファイルの権限を決定する&lt;code&gt;umask&lt;/code&gt;の仕様誤認や、上位ディレクトリの実行権限（&lt;code&gt;x&lt;/code&gt;ビット）欠如によるパス階層のトラバース失敗は、本番環境で多発する障害パターンです。&lt;/p&gt;
-&lt;p&gt;本稿では、POSIX標準のアクセス制御モデル、Octal表記による権限フラグ、&lt;code&gt;umask&lt;/code&gt;のビット論理演算メカニズム、および特殊パーミッション（SUID/SGID/Sticky Bit）の内部挙動について詳細に解析します。&lt;/p&gt;
-&lt;h2 id="posixパーミッションモデルと表記構造"&gt;POSIXパーミッションモデルと表記構造
-&lt;/h2&gt;&lt;p&gt;Linuxファイルシステムは、アクセス対象を3つのスコープ（&lt;code&gt;u&lt;/code&gt;: User, &lt;code&gt;g&lt;/code&gt;: Group, &lt;code&gt;o&lt;/code&gt;: Others）に分類し、それぞれに対して&lt;code&gt;r&lt;/code&gt; (Read)、&lt;code&gt;w&lt;/code&gt; (Write)、&lt;code&gt;x&lt;/code&gt; (Execute)の3つの権限モードを割り当てます。&lt;/p&gt;
-&lt;p&gt;&lt;code&gt;ls -l&lt;/code&gt; コマンドで出力される権限文字列の構造は以下の通りです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- rwx r-x r--
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| | | |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| | | +--&amp;amp;gt; Others (o) : 読み取り専用 (r--)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| | +------&amp;amp;gt; Group (g) : 読み取りおよび実行 (r-x)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| +----------&amp;amp;gt; Owner (u) : 読み取り、書き込み、実行 (rwx)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+-------------&amp;amp;gt; ファイルタイプ (- = 正規ファイル, d = ディレクトリ)
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;アクセス権限の挙動は、対象がファイルかディレクトリかによって大きく異なります。&lt;/p&gt;
-&lt;table&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/linux/</link><description>Recent content in Linux on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/linux/index.xml" rel="self" type="application/rss+xml"/><item><title>cron が二重に動いたら？ flock の終了コード 75 を使って見分ける</title><link>https://klifehack.com/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;5分ごとのビルドに8分かかると、前の処理が終わる前に次の処理が始まります。最新の状態を作り直すだけなら、重なった回を1回見送る方法があります。各回の処理が必要なら、キューに保存する方が適しています。&lt;/p&gt;
+&lt;h2 id="競合を確実に作る"&gt;競合を確実に作る
+&lt;/h2&gt;&lt;p&gt;Debian 13、util-linux 2.41.5 で次のコードをファイルに保存し、&lt;code&gt;sh lock.sh&lt;/code&gt; で実行しました。サブシェルがファイル記述子9でロックを持っている間と、サブシェルを抜けた後に同じ関数を呼びます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trap &lt;span style="color:#e6db74"&gt;&amp;#39;rm -rf &amp;#34;$dir&amp;#34;&amp;#39;&lt;/span&gt; EXIT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;lock&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$dir&lt;span style="color:#e6db74"&gt;/run.lock&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;try_job&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; flock -n -E &lt;span style="color:#ae81ff"&gt;75&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$lock&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo run&amp;#39;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; printf &lt;span style="color:#e6db74"&gt;&amp;#39;exit=%s\n&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; flock -x &lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; try_job
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;)&lt;/span&gt; 9&amp;gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$lock&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;try_job
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=75
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;run
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初の呼び出しは &lt;code&gt;-n&lt;/code&gt; 指定のため待ちません。競合時に返す値として &lt;code&gt;-E 75&lt;/code&gt; を選んだので、75 が出て &lt;code&gt;run&lt;/code&gt; は出ません。2回目は同じファイルが残っているのに実行されます。ファイルがあることと、プロセスがロックを保持していることは別です。&lt;/p&gt;
+&lt;h2 id="定期処理に組み込むときの違い"&gt;定期処理に組み込むときの違い
+&lt;/h2&gt;&lt;p&gt;実験では一時ディレクトリを使いました。本番ではすべての起動元が同じファイルを開く必要があります。以下はジョブ用ユーザーに書き込み権限がある専用ディレクトリを用意した場合の例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;*/5 * * * * /usr/bin/flock -n -E 75 /home/k/run/build.lock /home/k/bin/build
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実行中にロックファイルを消すと、次の起動が別のファイルを開いてしまいます。競合時の対策として削除しないでください。手動実行も同じラッパーを通します。&lt;/p&gt;
+&lt;h2 id="75-が出ても競合とは限らない"&gt;75 が出ても競合とは限らない
+&lt;/h2&gt;&lt;p&gt;子コマンドが自分で75を返すと区別できません。ビルド処理の先頭で開始を記録し、終了コードと組み合わせて判断します。複数ホストやネットワークファイルシステムでは同じ結果を前提にせず、利用環境で確認してください。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://klifehack.com/p/linux-crontab-schedule-troubleshooting/" &gt;定時実行でコマンドが見つからない場合&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/flock.1.html" target="_blank" rel="noopener"
+ &gt;flock(1) · util-linux&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Nginx の再読み込みに失敗したら、再起動する前に何を見るか</title><link>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</link><pubDate>Thu, 17 Dec 2026 10:54:01 +0900</pubDate><guid>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</guid><description>&lt;p&gt;設定の変更後、ログに &lt;code&gt;host not found in upstream&lt;/code&gt; が出たのに、サイトは開ける。ここで再起動を急ぐと、それまで応答していたプロセスを止めてしまうことがあります。&lt;/p&gt;
+&lt;h2 id="起動時と再読み込み時の違い"&gt;起動時と再読み込み時の違い
+&lt;/h2&gt;&lt;p&gt;初回起動で設定を読み込めなければ、新しいプロセスはリクエストを処理できません。一方、稼働中のマスターが HUP を受け取り、新しい設定を適用できない場合、Nginx は以前の設定で処理を続けることがあります。変更したルートが動いているかは別に確かめます。&lt;/p&gt;
+&lt;h2 id="まず状態を読む"&gt;まず状態を読む
+&lt;/h2&gt;&lt;p&gt;次の例は systemd のサービス名が nginx の環境向けです。サービスを停止するコマンドは含みません。出力に含まれる内部ホスト名や環境変数は、共有前に伏せてください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl show nginx -p ActiveState -p SubState -p Result -p NRestarts
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl cat nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;journalctl -u nginx --since &lt;span style="color:#e6db74"&gt;&amp;#34;30 minutes ago&amp;#34;&lt;/span&gt; --no-pager
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
  &lt;thead&gt;
  &lt;tr&gt;
- &lt;th style="text-align: center"&gt;シンボル&lt;/th&gt;
- &lt;th style="text-align: left"&gt;モード&lt;/th&gt;
- &lt;th style="text-align: left"&gt;ファイルでの動作&lt;/th&gt;
- &lt;th style="text-align: left"&gt;ディレクトリでの動作&lt;/th&gt;
+ &lt;th&gt;観測した状態&lt;/th&gt;
+ &lt;th&gt;次の確認&lt;/th&gt;
  &lt;/tr&gt;
  &lt;/thead&gt;
  &lt;tbody&gt;
  &lt;tr&gt;
- &lt;td style="text-align: center"&gt;&lt;b&gt;&lt;code&gt;r&lt;/code&gt;&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;Read&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ファイル内容の閲覧・読み込み (&lt;code&gt;cat&lt;/code&gt;, &lt;code&gt;less&lt;/code&gt;)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ディレクトリ内のファイル名一覧取得 (&lt;code&gt;ls&lt;/code&gt;)&lt;/td&gt;
+ &lt;td&gt;active のまま、旧ルートだけ成功&lt;/td&gt;
+ &lt;td&gt;再読み込み時刻のエラーと、サービスが参照している設定ファイル&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: center"&gt;&lt;b&gt;&lt;code&gt;w&lt;/code&gt;&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;Write&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ファイル内容の変更・上書き・追記&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ディレクトリ内でのファイル作成・削除・名前変更&lt;/td&gt;
+ &lt;td&gt;failed、同じ名前解決エラーが繰り返される&lt;/td&gt;
+ &lt;td&gt;upstream 名の綴り、サービス環境での名前解決、依存サービスの起動順&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: center"&gt;&lt;b&gt;&lt;code&gt;x&lt;/code&gt;&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;Execute&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ファイルをプログラムとして実行&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ディレクトリ内部への移動・パス通過 (&lt;code&gt;cd&lt;/code&gt;, 内部ファイルアクセス)&lt;/td&gt;
+ &lt;td&gt;active、対象の URL だけ 502&lt;/td&gt;
+ &lt;td&gt;同じ時刻のエラーログと転送先の待ち受け先&lt;/td&gt;
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;ディレクトリに対する&lt;code&gt;r&lt;/code&gt;権限のみでは内部ファイルにアクセスすることはできません。パスを通過して内部のオブジェクトを参照するには、対象ディレクトリまでのすべての階層に&lt;code&gt;x&lt;/code&gt;権限が付与されている必要があります。&lt;/p&gt;
-&lt;h2 id="octal8進数表記法と計算モデル"&gt;Octal（8進数）表記法と計算モデル
-&lt;/h2&gt;&lt;p&gt;Linuxカーネルは内部的に各スコープの権限を3ビットのバイナリマスクとして保持し、これを0〜7の8進数（Octal）で表現します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Read (&lt;code&gt;r&lt;/code&gt;)&lt;/b&gt; = $2^2 = 4$&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Write (&lt;code&gt;w&lt;/code&gt;)&lt;/b&gt; = $2^1 = 2$&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Execute (&lt;code&gt;x&lt;/code&gt;)&lt;/b&gt; = $2^0 = 1$&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;これらの加算値により、任意の権限状態を表現します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;rwx&lt;/code&gt; = $4 + 2 + 1 = 7$&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;rw-&lt;/code&gt; = $4 + 2 + 0 = 6$&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;r-x&lt;/code&gt; = $4 + 0 + 1 = 5$&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;r--&lt;/code&gt; = $4 + 0 + 0 = 4$&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="代表的な本番構成パターン"&gt;代表的な本番構成パターン
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;755&lt;/code&gt; (&lt;code&gt;rwxr-xr-x&lt;/code&gt;)&lt;/b&gt;: 実行可能バイナリ、システムスクリプト、標準的な公開ディレクトリ。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;644&lt;/code&gt; (&lt;code&gt;rw-r--r--&lt;/code&gt;)&lt;/b&gt;: 静的設定ファイル、Webサーバーアセット、実行権限を必要としないドキュメント。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;600&lt;/code&gt; (&lt;code&gt;rw-------&lt;/code&gt;)&lt;/b&gt;: SSH秘密鍵（&lt;code&gt;id_rsa&lt;/code&gt;）、SSL/TLS私有鍵、データベース接続クレデンシャル。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;777&lt;/code&gt; (&lt;code&gt;rwxrwxrwx&lt;/code&gt;)&lt;/b&gt;: 全スコープに対する制限なしアクセス。セキュリティ設定上のアンチパターン。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="umaskの内部アーキテクチャとビット演算"&gt;umaskの内部アーキテクチャとビット演算
-&lt;/h2&gt;&lt;p&gt;&lt;code&gt;umask&lt;/code&gt;（User Mask）は、新規ファイルおよびディレクトリ作成時にデフォルトで除外する権限ビットを指定する論理マスクです。&lt;/p&gt;
-&lt;p&gt;Linuxカーネルが割り当てる初期ベース権限は以下の通り設定されています。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;ファイルベース権限&lt;/b&gt;: &lt;code&gt;666&lt;/code&gt; (&lt;code&gt;rw-rw-rw-&lt;/code&gt;) ※セキュリティ上、デフォルトで実行権限&lt;code&gt;x&lt;/code&gt;は付与されません。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ディレクトリベース権限&lt;/b&gt;: &lt;code&gt;777&lt;/code&gt; (&lt;code&gt;rwxrwxrwx&lt;/code&gt;) ※トラバースを許可するため&lt;code&gt;x&lt;/code&gt;が含まれます。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;最終的な実効パーミッションは、ベース権限から&lt;code&gt;umask&lt;/code&gt;の論理否定（NOT）とのAND演算によって算出されます。&lt;/p&gt;
-&lt;p&gt;$$\text{Effective Permission} = \text{Base Permission} \land \neg(\text{umask})$$&lt;/p&gt;
-&lt;p&gt;標準的な &lt;code&gt;umask 0022&lt;/code&gt; 適用時の計算結果は以下の通りです。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;新規ファイルの計算&lt;/b&gt;:&lt;/li&gt;
-&lt;/ol&gt;
-&lt;ul&gt;
-&lt;li&gt;ベース権限: &lt;code&gt;666&lt;/code&gt; (&lt;code&gt;rw-rw-rw-&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;umask&lt;/code&gt;: &lt;code&gt;0022&lt;/code&gt; (&lt;code&gt;--- -w- -w-&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;適用結果: $666 - 0022 = 644$ (&lt;code&gt;rw-r--r--&lt;/code&gt;)&lt;/li&gt;
-&lt;/ul&gt;
-&lt;ol start="2"&gt;
-&lt;li&gt;&lt;b&gt;新規ディレクトリの計算&lt;/b&gt;:&lt;/li&gt;
-&lt;/ol&gt;
-&lt;ul&gt;
-&lt;li&gt;ベース権限: &lt;code&gt;777&lt;/code&gt; (&lt;code&gt;rwxrwxrwx&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;umask&lt;/code&gt;: &lt;code&gt;0022&lt;/code&gt; (&lt;code&gt;--- -w- -w-&lt;/code&gt;)&lt;/li&gt;
-&lt;li&gt;適用結果: $777 - 0022 = 755$ (&lt;code&gt;rwxr-xr-x&lt;/code&gt;)&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="特殊パーミッションsuid-sgid-sticky-bit"&gt;特殊パーミッション（SUID, SGID, Sticky Bit）
-&lt;/h2&gt;&lt;p&gt;標準アクセス権限の拡張として、Linuxは特殊フラグを提供します。&lt;/p&gt;
-&lt;h3 id="1-set-user-id-suid"&gt;1. Set User ID (SUID)
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;メカニズム&lt;/b&gt;: 実行可能ファイルを実行した際、実行者ではなくファイル所有者の権限でプロセスが起動します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;設定コマンド&lt;/b&gt;:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod u+s /usr/bin/custom-executable
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Octal表記: chmod 4755 /usr/bin/custom-executable&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="2-set-group-id-sgid"&gt;2. Set Group ID (SGID)
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;メカニズム&lt;/b&gt;: ディレクトリに設定した場合、内部に新規作成されたファイルやディレクトリは、作成者の主グループではなく、親ディレクトリの所有グループを自動的に継承します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;設定コマンド&lt;/b&gt;:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod g+s /var/shared/
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Octal表記: chmod 2755 /var/shared/&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="3-sticky-bit"&gt;3. Sticky Bit
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;メカニズム&lt;/b&gt;: ディレクトリに設定した場合、他ユーザーが所有するファイルの削除や名前変更を禁止します（ファイル所有者、ディレクトリ所有者、rootのみ削除可能）。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;設定コマンド&lt;/b&gt;:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod +t /tmp
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Octal表記: chmod 1777 /tmp&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;h3 id="1-ディレクトリトラバース欠如による-permission-denied"&gt;1. ディレクトリトラバース欠如による Permission Denied
-&lt;/h3&gt;&lt;p&gt;Webサーバーやアプリケーションがアセットにアクセスできない場合、対象ファイル自体の権限が&lt;code&gt;644&lt;/code&gt;であっても、上位パスのいずれかのディレクトリに&lt;code&gt;x&lt;/code&gt;権限がないケースがあります。&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;修正手順&lt;/b&gt;:
-全上位パスの権限状態を&lt;code&gt;namei&lt;/code&gt;コマンドで検証し、ディレクトリ階層に&lt;code&gt;x&lt;/code&gt;を付与します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; namei -om /var/www/html/app/index.html
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-chmod--r-777-乱用による障害および修正手順"&gt;2. chmod -R 777 乱用による障害および修正手順
-&lt;/h3&gt;&lt;p&gt;アクセス拒否の解消目的で &lt;code&gt;chmod -R 777&lt;/code&gt; を実行すると、全構成ファイルに不可逆な実行権限が付与され、セキュリティチェックツールやSSHデーモンが接続を拒否する問題が発生します。&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;修正手順&lt;/b&gt;:
-&lt;code&gt;find&lt;/code&gt;コマンドを使用して、ファイルとディレクトリを分離して適切な権限をバッチ適用します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sudo chown -R nginx:nginx /var/www/html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; find /var/www/html -type d -exec chmod &lt;span style="color:#ae81ff"&gt;755&lt;/span&gt; &lt;span style="color:#f92672"&gt;{}&lt;/span&gt; +
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; find /var/www/html -type f -exec chmod &lt;span style="color:#ae81ff"&gt;644&lt;/span&gt; &lt;span style="color:#f92672"&gt;{}&lt;/span&gt; +
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="稼働検証プロトコル"&gt;稼働検証プロトコル
-&lt;/h2&gt;&lt;p&gt;システム環境で設定適用後にパーミッション構造とトラバース可否を検証した出力結果です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; # 1. 権限構造とSELinuxコンテキストの確認
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; $ ls -laZ /var/www/html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; drwxr-xr-x. 2 nginx nginx unconfined_u:object_r:httpd_sys_content_t:s0 4096 Sep 21 10:00 .
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; drwxr-xr-x. 3 root root system_u:object_r:var_t:s0 4096 Sep 21 09:50 ..
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -rw-r--r--. 1 nginx nginx unconfined_u:object_r:httpd_sys_content_t:s0 245 Sep 21 10:00 index.html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; # 2. 現在のシェルセッションにおける umask 値の検証
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; $ umask
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 0022
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; # 3. HTTPレスポンス状態の判定
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; $ curl -I http://localhost/index.html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; HTTP/1.1 200 OK
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Server: nginx/1.24.0
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Date: Sun, 21 Sep 2026 10:05:00 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Content-Type: text/html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Content-Length: 245
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Connection: keep-alive
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;h2 id="変更を反映する前に"&gt;変更を反映する前に
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;systemctl cat nginx&lt;/code&gt; で専用の設定パスが指定されていないか確認します。標準構成では &lt;code&gt;sudo nginx -t&lt;/code&gt; で構文と参照ファイルを検査します。失敗したら新しい設定を直すか、保存した旧設定に戻して再検査します。成功後にだけ、運用手順に従って再読み込みし、古いルートと変更したルートの双方で期待した内容が返ることを確認します。&lt;/p&gt;
+&lt;h2 id="通知をどう判定するか"&gt;通知をどう判定するか
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;Restart=on-failure&lt;/code&gt; はサービスの異常終了に対応する設定です。プロセスが生きたまま旧設定で応答する場合は検知できません。Slack などに通知する場合も、単なる起動通知と、対象 URL の本文まで確認した復旧通知を区別します。ここでは手順を説明しており、実際の障害ログや通知の送信結果は掲載していません。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://nginx.org/en/docs/control.html" target="_blank" rel="noopener"
+ &gt;NGINX · Controlling nginx&lt;/a&gt;
+· &lt;a class="link" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html" target="_blank" rel="noopener"
+ &gt;systemd.service&lt;/a&gt;&lt;/p&gt;</description></item><item><title>cron で入力ファイルだけ見つからないときの作業ディレクトリ</title><link>https://klifehack.com/p/crontab-ssh-script-silent-failure/</link><pubDate>Tue, 03 Nov 2026 11:00:51 +0900</pubDate><guid>https://klifehack.com/p/crontab-ssh-script-silent-failure/</guid><description>&lt;p&gt;スクリプトを絶対パスで指定しても、中に書いた &lt;code&gt;./state.txt&lt;/code&gt; の基準は呼び出し元の作業ディレクトリです。SSH でプロジェクトに移動してから実行すると、定期処理との違いを見落とすことがあります。&lt;/p&gt;
+&lt;h2 id="作業場所だけを変える"&gt;作業場所だけを変える
+&lt;/h2&gt;&lt;p&gt;Debian 13 のシェルで次のファイルを実行しました。実際の cron 環境を想定して決め打ちせず、2種類の作業場所を明示します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trap &lt;span style="color:#e6db74"&gt;&amp;#39;rm -rf &amp;#34;$d&amp;#34;&amp;#39;&lt;/span&gt; EXIT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo ready &amp;gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app/state.txt&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat &amp;gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app/job.sh&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;lt;&amp;lt;&amp;#39;SH&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;if [ -r ./state.txt ]; then
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; cat ./state.txt
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;else
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo missing
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;fi
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;SH&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; sh &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app/job.sh&amp;#34;&lt;/span&gt;&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; sh &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app/job.sh&amp;#34;&lt;/span&gt;&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ready
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;missing
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;どちらも同じ job.sh を開いています。2回目に変わるのは相対パスの解決先だけです。&lt;/p&gt;
+&lt;h2 id="開始時に基準を固定する"&gt;開始時に基準を固定する
+&lt;/h2&gt;&lt;p&gt;この例なら、呼び出す側で次のように書けます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/app&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; sh ./job.sh&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;サブシェルを使うので元のシェルの作業場所は変わりません。実際のジョブでは &lt;code&gt;$d/app&lt;/code&gt; を常設のプロジェクトパスに置き換えます。入力と出力を別々に管理する場合は、設定ファイルで両方の絶対パスを指定する方が分かりやすくなります。&lt;/p&gt;
+&lt;h2 id="何が見つからないかで調査を分ける"&gt;何が見つからないかで調査を分ける
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;再帰的権限変更を行う際は、単一の &lt;code&gt;chmod -R&lt;/code&gt; 実行を避け、必ず &lt;code&gt;find -type d&lt;/code&gt; および &lt;code&gt;find -type f&lt;/code&gt; による個別適用を実施してください。&lt;/li&gt;
-&lt;li&gt;Webプロセス等のサービスアカウントに対するアクセス付与は、権限ビットの過剰解放ではなく、&lt;code&gt;chown&lt;/code&gt; による所有権の正しい再割り当てによって解決することを原則とします。&lt;/li&gt;
-&lt;li&gt;共有ディレクトリ運用時は、SGID（&lt;code&gt;2755&lt;/code&gt;）とSticky Bit（&lt;code&gt;1777&lt;/code&gt;）を適切に組み合わせることで、マルチユーザー環境におけるアクセス権限の競合を防ぐことが可能です。&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>cron でだけ command not found が出るときの PATH の調べ方</title><link>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</link><pubDate>Sat, 19 Sep 2026 10:12:59 +0900</pubDate><guid>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</guid><description>&lt;p&gt;端末では動くのに、定時実行で &lt;code&gt;not found&lt;/code&gt; と出たら、最初に調べるのは「どのディレクトリからコマンドを探したか」です。時刻の指定を直しても、起動済みのシェルがコマンドを見つけられない問題は残ります。&lt;/p&gt;
+&lt;li&gt;入力ファイルなら、ジョブの先頭で &lt;code&gt;pwd&lt;/code&gt; を記録し、その場所から対象を読めるか確認します。&lt;/li&gt;
+&lt;li&gt;コマンド名なら、&lt;a class="link" href="https://klifehack.com/p/linux-crontab-schedule-troubleshooting/" &gt;PATH と終了コード127の比較&lt;/a&gt;を試します。&lt;/li&gt;
+&lt;li&gt;出力だけが見当たらなければ、リダイレクトを処理するシェルがいつディレクトリを移動したかを確認します。&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>umask 0033 でファイルが 0644 になる理由</title><link>https://klifehack.com/p/linux-posix-file-permissions-umask-analysis/</link><pubDate>Mon, 21 Sep 2026 10:10:14 +0900</pubDate><guid>https://klifehack.com/p/linux-posix-file-permissions-umask-analysis/</guid><description>&lt;p&gt;&lt;code&gt;0666 - 0033&lt;/code&gt; を計算すると &lt;code&gt;0633&lt;/code&gt; です。では、なぜ実際のファイルは &lt;code&gt;0644&lt;/code&gt; になるのでしょうか。umask は、作成時に要求された権限から、指定したビットだけを取り除きます。&lt;/p&gt;
+&lt;h2 id="4つの設定を同じ場所で比較する"&gt;4つの設定を同じ場所で比較する
+&lt;/h2&gt;&lt;p&gt;Debian 13 の一時ディレクトリで実行しました。左からマスク、通常ファイル、ディレクトリの順です。各設定をサブシェルに閉じ込めているため、呼び出し元のマスクは変わりません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trap &lt;span style="color:#e6db74"&gt;&amp;#39;rm -rf &amp;#34;$d&amp;#34;&amp;#39;&lt;/span&gt; EXIT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; m in &lt;span style="color:#ae81ff"&gt;0022&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0027&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0077&lt;/span&gt; 0033; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;(&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; umask &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; : &amp;gt; &lt;span style="color:#e6db74"&gt;&amp;#34;f-&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; mkdir &lt;span style="color:#e6db74"&gt;&amp;#34;d-&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; printf &lt;span style="color:#e6db74"&gt;&amp;#39;%s &amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; stat -c %a &lt;span style="color:#e6db74"&gt;&amp;#34;f-&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;d-&lt;/span&gt;$m&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; | paste -sd &lt;span style="color:#e6db74"&gt;&amp;#39; &amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;0022 644 755
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;0027 640 750
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;0077 600 700
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;0033 644 744
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;0033&lt;/code&gt; の末尾の 3 は、書き込みと実行を除く指定です。通常ファイルは最初から実行を要求していないので、書き込みだけが消えます。ディレクトリでは両方が消えます。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;対象&lt;/th&gt;
+ &lt;th&gt;要求したモード&lt;/th&gt;
+ &lt;th&gt;残るビット&lt;/th&gt;
+ &lt;th&gt;結果&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;ファイル&lt;/td&gt;
+ &lt;td&gt;0666&lt;/td&gt;
+ &lt;td&gt;0744&lt;/td&gt;
+ &lt;td&gt;0644&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;ディレクトリ&lt;/td&gt;
+ &lt;td&gt;0777&lt;/td&gt;
+ &lt;td&gt;0744&lt;/td&gt;
+ &lt;td&gt;0744&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="一覧は見えるのに中のファイルを開けない場合"&gt;一覧は見えるのに中のファイルを開けない場合
+&lt;/h2&gt;&lt;p&gt;0744 のディレクトリでは所有者以外に検索権限がありません。ファイルが読み取り可能でも、そこまでの経路をたどれない場合があります。まず親ディレクトリを順に確認します。&lt;/p&gt;
+&lt;p&gt;同じ設定でも結果が違う場合は、親にデフォルト ACL があるか、アプリが 0600 など別のモードを要求していないかを確認してください。既存ファイルへの追記では作成時のマスクを再検証できません。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man2/umask.2.html" target="_blank" rel="noopener"
+ &gt;umask(2) · Linux&lt;/a&gt;&lt;/p&gt;</description></item><item><title>cron でだけ command not found が出るときの PATH の調べ方</title><link>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</link><pubDate>Sat, 19 Sep 2026 10:12:59 +0900</pubDate><guid>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</guid><description>&lt;p&gt;端末では動くのに、定時実行で &lt;code&gt;not found&lt;/code&gt; と出たら、最初に調べるのは「どのディレクトリからコマンドを探したか」です。時刻の指定を直しても、起動済みのシェルがコマンドを見つけられない問題は残ります。&lt;/p&gt;
 &lt;h2 id="cron-の設定を変えずに再現する"&gt;cron の設定を変えずに再現する
 &lt;/h2&gt;&lt;p&gt;下のコードをファイルに保存して &lt;code&gt;sh&lt;/code&gt; で実行します。Debian 13 の一時環境で確認しました。cron デーモン自体は起動せず、環境変数を空にしたシェルで検索パスだけを変えています。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu

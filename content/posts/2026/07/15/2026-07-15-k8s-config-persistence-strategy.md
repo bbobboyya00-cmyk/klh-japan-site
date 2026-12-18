@@ -3,6 +3,7 @@ title: "Kubernetesにおける設定管理とデータ永続化の抽象化設�
 slug: "k8s-config-persistence-strategy"
 date: 2026-07-15T10:11:40+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "KubernetesのPodの短命性を克服するための、ConfigMapによる設定分離とPV/PVCによるデータ永続化の設計手法について、実務的な実装アプローチを解説します。"
 categories: ["DevOps Logistics"]
@@ -108,7 +109,7 @@ APP_ENVIRONMENT=production
 # ボリュームマウントの状態確認
 $ kubectl exec -it web-server -- ls -l /etc/config
 total 0
-lrwxrwxrwx 1 root root 14 Jul 15 10:00 APP_ENV -&gt; ..data/APP_ENV
+lrwxrwxrwx 1 root root 14 Jul 15 10:00 APP_ENV -> ..data/APP_ENV
 
 # PVCのバインド状態確認
 $ kubectl get pvc

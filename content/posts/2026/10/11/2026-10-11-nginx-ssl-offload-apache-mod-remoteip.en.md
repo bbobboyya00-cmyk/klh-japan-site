@@ -3,7 +3,7 @@ title: "Implementing SSL Offloading with Nginx Reverse Proxy and Apache mod_remo
 slug: "nginx-ssl-offload-apache-mod-remoteip"
 date: 2026-10-11T10:07:10+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Technical note documenting client real IP restoration procedures and configuration verification logs using mod_remoteip when terminating SSL at Nginx and forwarding traffic to backend Apache."
 categories: ["Linux System Admin"]
@@ -43,7 +43,7 @@ On the backend node (`192.168.20.12`), direct external HTTPS connections are blo
 ```bash
 # Install packages and deploy verification script
 yum install -y httpd php
-echo "<?php phpinfo(); ?>" &gt; /var/www/html/phpinfo.php
+echo "<?php phpinfo(); ?>" > /var/www/html/phpinfo.php
 
 # Enable and start the service
 systemctl enable httpd
@@ -145,8 +145,8 @@ RemoteIPInternalProxy 192.168.20.11
 # -------------------------------------------------------------
 # Log Format Adjustments (Change from %h to %a)
 # -------------------------------------------------------------
-LogFormat "%a %l %u %t \"%r\" %&gt;s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
-LogFormat "%a %l %u %t \"%r\" %&gt;s %b" common
+LogFormat "%a %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
+LogFormat "%a %l %u %t \"%r\" %>s %b" common
 ```
 
 By explicitly registering the edge proxy's internal IP (`192.168.20.11`) in `RemoteIPInternalProxy`, only the `X-Forwarded-For` header forwarded by that proxy is trusted, discarding malicious external header spoofing (IP Spoofing). Additionally, change the LogFormat directive from `%h`, which represents the direct TCP connection source, to `%a`, which indicates the resolved client IP.

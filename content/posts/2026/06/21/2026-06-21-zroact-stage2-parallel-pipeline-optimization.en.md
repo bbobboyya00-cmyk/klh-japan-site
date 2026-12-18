@@ -2,7 +2,7 @@
 title: "Design and Asynchronous Optimization of Real-Time Parallel Processing Pipeline in ZroAct Stage 2"
 slug: "zroact-stage2-parallel-pipeline-optimization"
 date: 2026-06-21T10:15:13+09:00
-draft: false
+draft: true
 image: ""
 description: "To resolve synchronization bottlenecks in the ZroAct Stage 2 inference pipeline, this article explains asynchronous parallelization methods using asyncio, run_in_executor, and the Producer-Consumer pattern from an architectural perspective."
 categories: ["Backend Architecture"]

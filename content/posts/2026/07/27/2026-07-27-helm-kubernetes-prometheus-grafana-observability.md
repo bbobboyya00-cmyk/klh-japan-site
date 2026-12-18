@@ -3,7 +3,7 @@ title: "Helmを用いたKubernetesアプリケーション管理とPrometheus監
 slug: "helm-kubernetes-prometheus-grafana-observability"
 date: 2026-07-27T10:09:04+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Helmを使用したKubernetesパッケージ管理の手順と、kube-prometheus-stackおよびカスタムマニフェストによるPrometheus/Grafana観測スタックのデプロイ構成を解説します。"
 categories: ["DevOps Logistics"]
@@ -33,7 +33,7 @@ HelmはGo Template構文をベースとしたテンプレートエンジンと�
 コントロールノードにHelm 3をインストールし、実行環境をセットアップします。
 
 ```bash
-mkdir /root/helm &amp;&amp; cd /root/helm
+mkdir /root/helm && cd /root/helm
 curl -fssL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
 chmod +x get_helm.sh
 ./get_helm.sh
@@ -194,8 +194,8 @@ prometheus.rules: |-
 groups:
 - name: container memory alert
 rules:
-- alert: container memory usage rate is very high( &gt; 55%)
-expr: sum(container_memory_working_set_bytes{pod!="", name=""})/ sum (kube_node_status_allocatable_memory_bytes) * 100 &gt; 55
+- alert: container memory usage rate is very high( > 55%)
+expr: sum(container_memory_working_set_bytes{pod!="", name=""})/ sum (kube_node_status_allocatable_memory_bytes) * 100 > 55
 for: 1m
 labels:
 severity: fatal

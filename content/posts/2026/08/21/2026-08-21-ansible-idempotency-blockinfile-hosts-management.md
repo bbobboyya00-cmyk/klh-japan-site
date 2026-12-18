@@ -3,6 +3,7 @@ title: "Ansible blockinfileによる冪等性の担保とシェルスクリプ�
 slug: "ansible-idempotency-blockinfile-hosts-management"
 date: 2026-08-21T10:06:02+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "インフラ運用の自動化においてシェルスクリプト追記による重複障害を防ぎ、Ansibleのblockinfileモジュールを用いて状態管理と冪等性を担保する手法を検証ログとともに記録します。"
 categories: ["DevOps Logistics"]
@@ -18,7 +19,7 @@ author: "K-Life Hack"
 
 $$f(f(x)) = f(x)$$
 
-インフラ構成管理における命令型（Imperative）スクリプトでは、実行時の状態判定を行わずにリダイレクト演算子（`&gt;&gt;`）等でテキストを単純追加することが多く、これが非冪等な動作を引き起こします。
+インフラ構成管理における命令型（Imperative）スクリプトでは、実行時の状態判定を行わずにリダイレクト演算子（`>>`）等でテキストを単純追加することが多く、これが非冪等な動作を引き起こします。
 
 ### シェルスクリプトによる重複発生の検証
 
@@ -26,7 +27,7 @@ $$f(f(x)) = f(x)$$
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" &gt;&gt; /etc/ansible/hosts'
+192.168.1.13" >> /etc/ansible/hosts'
 vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 [tester]
 192.168.1.13
@@ -36,7 +37,7 @@ vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" &gt;&gt; /etc/ansible/hosts'
+192.168.1.13" >> /etc/ansible/hosts'
 vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 [tester]
 192.168.1.13

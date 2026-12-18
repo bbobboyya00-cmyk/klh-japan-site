@@ -3,7 +3,7 @@ title: "Git Worktreeと暗号化コミット署名で構成するマルチブラ
 slug: "advanced-git-worktree-cherrypick-signing"
 date: 2026-12-07T10:59:21+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "GitのDAG構造に基づいたWorktreeによる作業分離、zdiff3やrerereを活用したコンフリクト自動解決、SSHおよびoct-gitを用いた暗号化コミット署名の構築手順とトラブルシューティングを解説します。"
 categories: ["DevOps Logistics"]
@@ -116,7 +116,7 @@ git config --global gpg.format ssh
 git config --global user.signingkey ~/.ssh/id_ed25519.pub
 
 mkdir -p ~/.config/git
-echo "me@example.org $(cat ~/.ssh/id_ed25519.pub)" &gt;&gt; ~/.config/git/allowed_signers
+echo "me@example.org $(cat ~/.ssh/id_ed25519.pub)" >> ~/.config/git/allowed_signers
 git config --global gpg.ssh.allowedSignersFile ~/.config/git/allowed_signers
 
 git commit -S -m "Feat: Add strict parser parsing"
@@ -160,7 +160,7 @@ $ git worktree list
 /home/developer/src/inigo-hotfix  a8d9e0f [hotfix]
 
 $ git log --show-signature -n 1
-commit 75f6c7c312a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4 (HEAD -&gt; main)
+commit 75f6c7c312a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4 (HEAD -> main)
 Good "ssh" signature for me@example.org with ED25519 key SHA256:abc123xyz...
 Author: Developer Name <engineer@enterprise-domain.com>
 Date:   Mon Dec 7 10:00:00 2026 +0900

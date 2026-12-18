@@ -3,6 +3,7 @@ title: "LinuxブリッジにおけるLACP・LLDPフレーム透過処理の自�
 slug: "pnetlab-linux-bridge-lacp-lldp-forwarding"
 date: 2026-10-17T10:09:38+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "PNETLab等の仮想ネットワーク環境でLinuxブリッジがLACPやLLDPフレームを破棄する問題を、sysfsのgroup_fwd_mask制御とsystemdデーモンにより自動解決する手法を解説します。"
 categories: ["Linux System Admin"]
@@ -33,7 +34,7 @@ PNETLab上ではラボの起動・停止に伴い <code>vnet*</code> 仮想イ�
 シェルスクリプトを用いて <code>/sys/class/net/vnet*/brif/*/group_fwd_mask</code> を定期的にスキャンし、現在のマスク値が <code>0x4004</code> (16388) を含んでいない場合にのみ書き込みを行います。不必要な I/O 書き込みを削減するため、現在の設定値との差分比較を実施します。
 
 ```bash
-cat &gt; /usr/local/sbin/pnetlab-lacp-forward.sh &lt;&lt;'EOF'
+cat > /usr/local/sbin/pnetlab-lacp-forward.sh <<'EOF'
 #!/bin/bash
 
 MASK=0x4004
@@ -42,7 +43,7 @@ while true; do
   for f in /sys/class/net/vnet*/brif/*/group_fwd_mask; do
     [ -f "$f" ] || continue
 
-    old=$(cat "$f" 2&gt;/dev/null) || continue
+    old=$(cat "$f" 2>/dev/null) || continue
 
     # Validate hexadecimal or standard integer decimal strings
     [[ "$old" =~ ^(0[xX][0-9a-fA-F]+|[0-9]+)$ ]] || continue
@@ -53,7 +54,7 @@ while true; do
 
     # Apply configuration update only if current state diverges from target
     if (( old_dec != new_dec )); then
-      echo "$new_dec" &gt; "$f" 2&gt;/dev/null
+      echo "$new_dec" > "$f" 2>/dev/null
     fi
   done
 
@@ -73,7 +74,7 @@ chmod +x /usr/local/sbin/pnetlab-lacp-forward.sh
 プロセス監視およびシステム起動時の自動開始を担保するため、<code>systemd</code> ユニットとして定義します。
 
 ```bash
-cat &gt; /etc/systemd/system/pnetlab-lacp-forward.service &lt;&lt;'EOF'
+cat > /etc/systemd/system/pnetlab-lacp-forward.service <<'EOF'
 [Unit]
 Description=PNETLab LACP and LLDP Auto Forwarding
 After=network.target

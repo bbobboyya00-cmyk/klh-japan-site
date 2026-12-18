@@ -3,6 +3,7 @@ title: "API Gateway HTTP APIとCognito JWTオーソライザーによる境界�
 slug: "api-gateway-cognito-jwt-authorizer"
 date: 2026-12-13T10:10:05+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "API Gateway HTTP APIとAmazon CognitoによるJWTオーソライザー構築における401/403エラーの切り分けとルートスコープ検証手順を解説します。"
 categories: ["Backend Architecture"]
@@ -31,7 +32,7 @@ API Gateway HTTP APIのネイティブJWTオーソライザーは、Cognitoか�
           │
     [ JWT Authorizer ]
      ├── 署名検証 (JWKS取得と検証)
-     ├── 有効期間検証 (nbf &lt; Current Time &lt; exp)
+     ├── 有効期間検証 (nbf < Current Time < exp)
      ├── 発行者検証 (iss claim == Issuer URL)
      ├── 対象者検証 (aud / client_id claim == Audience)
      └── OAuth 2.0 Scope解決 (ルート定義との照合)
@@ -122,7 +123,7 @@ Cognitoのトークンエンドポイントから取得したトークンでリ�
 
 ```bash
 # トークンクレームのデコード確認
-echo "<jwt_access_token>" | cut -d. -f2 | base64 -d 2&gt;/dev/null | jq .
+echo "<jwt_access_token>" | cut -d. -f2 | base64 -d 2>/dev/null | jq .
 ```
 
 デコード結果に<code>aud</code>キーが存在せず、<code>client_id</code>キーのみが存在する場合、API Gatewayの<code>Audience</code>フィールドに登録した値がCognitoのApp Client IDと完全に一致しているか再確認します。

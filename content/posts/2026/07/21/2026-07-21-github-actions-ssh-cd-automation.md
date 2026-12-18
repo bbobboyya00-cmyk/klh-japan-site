@@ -3,6 +3,7 @@ title: "GitHub ActionsとSSHを用いた継続的デプロイメントの自動�
 slug: "github-actions-ssh-cd-automation"
 date: 2026-07-21T10:17:22+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "GitHub ActionsとSSHを利用し、手動デプロイのヒューマンエラーを排除する自動化パイプラインの構築手法を解説します。セキュリティと保守性を両立する実装ガイドです。"
 categories: ["DevOps Logistics"]
@@ -48,7 +49,7 @@ GitHub Actionsランナーからのアクセスを許可するため、Ed25519�
 ssh-keygen -t ed25519 -C "github-actions-deploy"
 
 # 公開鍵の登録（サーバー側）
-cat id_ed25519.pub &gt;&gt; ~/.ssh/authorized_keys
+cat id_ed25519.pub >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
 ```
 
@@ -81,7 +82,7 @@ echo "Deployment successfully completed!"
 
 ## 3. GitHub Secretsによる機密情報の管理
 
-セキュリティを担保するため、サーバーのIPアドレスやSSH秘密鍵をコードベースに含めてはなりません。GitHubリポジトリの `Settings &gt; Secrets and variables &gt; Actions` に以下の変数を登録します。
+セキュリティを担保するため、サーバーのIPアドレスやSSH秘密鍵をコードベースに含めてはなりません。GitHubリポジトリの `Settings > Secrets and variables > Actions` に以下の変数を登録します。
 
 | Secret Name | Description | 
 | :--- | :--- | 

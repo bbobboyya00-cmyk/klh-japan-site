@@ -3,6 +3,7 @@ title: "Proxmox Backup Server Deduplication Mechanism and Backup Operations Desi
 slug: "proxmox-backup-server-architecture-analysis"
 date: 2026-10-27T10:50:02+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Outlines chunk-based deduplication, encryption boundary constraints, internal mechanisms of Live Restore, and operational troubleshooting procedures in Proxmox Backup Server."
 categories: ["Linux System Admin"]
@@ -38,7 +39,7 @@ PBS features a differential transfer mechanism leveraging QEMU dirty bitmaps. Be
 |                                 \/                                    |
 |  Proxmox Backup Server (Datastore)                                    |
 |   4. Deduplicate against existing chunk catalog                       |
-|   5. Write new chunks &amp; update snapshot manifest index                |
+|   5. Write new chunks & update snapshot manifest index                |
 +-----------------------------------------------------------------------+
 ```
 
@@ -69,9 +70,9 @@ Unlike traditional incremental backups, PBS maintains an independent manifest fi
 |                     Manifest Indexing Architecture                    |
 +-----------------------------------------------------------------------+
 |  Snapshot Index (Point-in-Time)                                       |
-|   |-- Pointer -&gt; Chunk #00123 (Base OS data)                          |
-|   |-- Pointer -&gt; Chunk #04567 (Application binary)                    |
-|   |-- Pointer -&gt; Chunk #89012 (Modified DB block)                     |
+|   |-- Pointer -> Chunk #00123 (Base OS data)                          |
+|   |-- Pointer -> Chunk #04567 (Application binary)                    |
+|   |-- Pointer -> Chunk #89012 (Modified DB block)                     |
 +-----------------------------------------------------------------------+
 ```
 

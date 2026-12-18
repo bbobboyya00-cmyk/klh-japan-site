@@ -3,6 +3,7 @@ title: "高負荷Web環境におけるRedisキャッシュ戦略と障害抑止�
 slug: "redis-caching-strategies-concurrency-architecture"
 date: 2026-11-09T11:20:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "高トラフィック下におけるRDBMSのI/Oボトルネックを解消するため、Redisを活用したキャッシュ戦略、Stampede防止策、メモリ枯渇対策（maxmemory-policy）の技術設計と運用検証ログをまとめます。"
 categories: ["Backend Architecture"]
@@ -33,7 +34,7 @@ Redisは全データを主メモリ上に保持して処理を行うため、デ
 
 ```text
 +--------+      1. Read Request      +-----------------+
-| Client | ------------------------&gt; | Application     |
+| Client | ------------------------> | Application     |
 +--------+                           +-----------------+
                                        |             ^
                        2. Check Cache  |             | 5. Return Data
@@ -97,7 +98,7 @@ def get_user_profile(user_id: str):
     client.setex(cache_key, effective_ttl, db_data)
     return db_data
 
-def fetch_from_database(user_id: str) -&gt; str:
+def fetch_from_database(user_id: str) -> str:
     return f"{{\"id\": \"{user_id}\", \"status\": \"active\"}}"
 ```
 
@@ -130,7 +131,7 @@ maxmemory-samples 5
 <b>事象:</b> アプリケーション側でRedisへのSET操作時に以下のエラーが連続発生する。
 
 ```text
-(error) OOM command not allowed when used memory &gt; 'maxmemory'.
+(error) OOM command not allowed when used memory > 'maxmemory'.
 ```
 
 <b>原因分析:</b> <code>maxmemory-policy</code>が<code>noeviction</code>のまま設定されており、上限値に達した状態で新しいキーの追加またはデータ更新が試行されたためです。

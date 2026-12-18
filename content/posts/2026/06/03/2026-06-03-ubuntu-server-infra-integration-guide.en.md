@@ -3,6 +3,7 @@ title: "Integrated Implementation of Virtualization, Authentication, and Log Man
 slug: "ubuntu-server-infra-integration-guide"
 date: 2026-06-01T17:05:16+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A record of initial setup and security hardening procedures for KVM virtualization, DHCP, NTP, NIS/NFS, rsyslog, and Kerberos-based authentication integration on Ubuntu Server."
 categories: ["Linux System Admin"]
@@ -24,7 +25,7 @@ The infrastructure leverages KVM (Kernel-based Virtual Machine) to host multiple
 
 ```bash
 # Package installation
-sudo apt update &amp;&amp; sudo apt -y install qemu-kvm qemu-system libvirt-bin bridge-utils virt-manager
+sudo apt update && sudo apt -y install qemu-kvm qemu-system libvirt-bin bridge-utils virt-manager
 
 # Granting user privileges
 sudo adduser ubuntu libvirt

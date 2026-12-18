@@ -3,6 +3,7 @@ title: "Network Protocols and Request Lifecycle Structure in Backend Design"
 slug: "network-protocols-request-lifecycle-analysis"
 date: 2026-06-04T10:09:58+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical guide for backend engineers covering the OSI 7-layer model, the evolution from HTTP/1.1 to HTTP/3, DNS resolution flows, the operating principles of reverse proxies and L4/L7 load balancers, and the end-to-end request lifecycle."
 categories: ["Backend Architecture"]
@@ -377,9 +378,9 @@ Traces the step-by-step flow of communication from when a user enters a URL in a
 ```text
 [Browser] --(1. DNS Query)--> [DNS Server]
     |
-(2. TCP/QUIC Handshake &amp; HTTPS Request)
+(2. TCP/QUIC Handshake & HTTPS Request)
     v
-[L7 Load Balancer (ALB)] --(3. SSL Termination &amp; Route)--> [Nginx (Reverse Proxy)]
+[L7 Load Balancer (ALB)] --(3. SSL Termination & Route)--> [Nginx (Reverse Proxy)]
                                                                    |
                                                            (4. Forward Request)
                                                                    v

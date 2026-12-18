@@ -3,6 +3,7 @@ title: "自律型AIエージェントを組み込むDevOpsパイプラインの�
 slug: "agentic-devops-git-worktree-architecture"
 date: 2026-12-03T11:42:17+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "自律型AIエージェント主導のSDLCへの移行における制御プレーン設計、セキュリティガバナンス、およびGit Worktreeを活用したマルチエージェント並列開発環境の分離手法とトラブルシューティングを解説します。"
 categories: ["DevOps Logistics"]
@@ -134,7 +135,7 @@ set -euo pipefail
 # 削除済みワークツリーに紐づく不要なビルドキャッシュのクリーンアップスクリプト
 echo "[INFO] Running periodic workspace sanitation..."
 
-git worktree list | awk 'NR&gt;1 {print $1}' | while read -r wt_path; do
+git worktree list | awk 'NR>1 {print $1}' | while read -r wt_path; do
   if [ ! -d "${wt_path}" ]; then
     echo "[WARN] Stale worktree directory detected in git index, pruning..."
     git worktree prune

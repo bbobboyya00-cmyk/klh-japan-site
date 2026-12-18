@@ -3,6 +3,7 @@ title: "RHEL 8におけるHAProxyのオフライン依存関係解決とロー�
 slug: "rhel8-haproxy-offline-dnf-repository-deployment"
 date: 2026-09-01T10:17:28+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "RHEL 8の閉域網環境において、dnfコマンドを用いたHAProxyとその全依存RPMパッケージの取得、createrepoによるローカルリポジトリ作成、およびオフライン配備の手順とトラブルシューティングを解説します。"
 categories: ["Linux System Admin"]
@@ -56,7 +57,7 @@ sudo createrepo .
 `/etc/yum.repos.d/` 配下にローカルリポジトリを指し示す `.repo` 設定ファイルを作成します。
 
 ```bash
-cat &lt;&lt; EOF | sudo tee /etc/yum.repos.d/haproxy-local.repo
+cat << EOF | sudo tee /etc/yum.repos.d/haproxy-local.repo
 [haproxy-local]
 name=HAProxy Local Repository
 baseurl=file:///tmp/haproxy_rpms
@@ -118,7 +119,7 @@ sudo rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
 
 ```text
 $ sudo systemctl enable --now haproxy
-Created symlink /etc/systemd/system/multi-user.target.wants/haproxy.service -&gt; /usr/lib/systemd/system/haproxy.service.
+Created symlink /etc/systemd/system/multi-user.target.wants/haproxy.service -> /usr/lib/systemd/system/haproxy.service.
 
 $ sudo systemctl status haproxy
 ● haproxy.service - HAProxy Load Balancer

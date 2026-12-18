@@ -3,6 +3,7 @@ title: "Implementation Architecture of GitOps Sync Control Using Argo CD and Hel
 slug: "eks-argo-cd-helm-gitops-reconciliation"
 date: 2026-12-05T10:06:36+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Design notes on GitOps operations using Argo CD and Helm in an Amazon EKS environment. Explains mechanisms to prevent sync failures caused by mutable tags and diff detection control linked to commit hashes."
 categories: ["DevOps Logistics"]
@@ -27,18 +28,18 @@ In the GitOps approach, the application repository managing business logic is st
 [Application Repo (main)]
   │ (2) CI Pipeline Triggered
   ▼
-[Amazon ECR] ──&gt; Container Image Push (Tag: Git Commit SHA)
+[Amazon ECR] ──> Container Image Push (Tag: Git Commit SHA)
   │
   │ (3) CI commits new tag to values.yaml
   ▼
 [GitOps Repo (Helm Values)]
   │
-  │ (4) Polling &amp; Drift Detection (OutOfSync)
+  │ (4) Polling & Drift Detection (OutOfSync)
   ▼
 [Argo CD Controller]
   │ (5) Apply Manifests (Sync Action)
   ▼
-[Amazon EKS Cluster] ──&gt; RollingUpdate Execution
+[Amazon EKS Cluster] ──> RollingUpdate Execution
 ```
 
 1. <b>Integration into the Mainline</b>: Application code changes are reviewed via Pull Requests and merged into the `main` branch.

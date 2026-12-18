@@ -3,6 +3,7 @@ title: "Diagnosing asymmetric replies on a Traefik host running WARP"
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:07+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Compare route lookups with and without an explicit source address to investigate a tunnel-related timeout."
 categories: ["Linux System Admin"]
@@ -29,7 +30,7 @@ An issue occurred where external HTTPS requests to a Telegram-integrated clipboa
 5. <b>Physical Interface Verification</b>: Packet capture performed on the host physical NIC (<code>enp4s0</code>) confirmed that incoming <code>TCP SYN</code> packets from external clients reached the edge router and host NIC.
 
 ```text
-[Client] ---&gt; (TCP 443 SYN) ---&gt; [enp4s0 (Host)] ---&gt; [iptables DNAT] ---&gt; [br-77da1b8f5618] ---&gt; [Traefik 172.20.0.11]
+[Client] ---> (TCP 443 SYN) ---> [enp4s0 (Host)] ---> [iptables DNAT] ---> [br-77da1b8f5618] ---> [Traefik 172.20.0.11]
 ```
 
 At this stage, inbound traffic was confirmed to reach the proxy container normally, identifying that packet drops or routing loss were occurring on the reverse path (egress) side.

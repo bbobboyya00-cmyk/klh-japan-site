@@ -1,117 +1,41 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/systemd/</link><description>Recent content in Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/systemd/index.xml" rel="self" type="application/rss+xml"/><item><title>systemdユニット拡張によるNginxプロセス自動復旧とSlack障害通知フックの構築</title><link>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</link><pubDate>Thu, 17 Dec 2026 10:54:01 +0900</pubDate><guid>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</guid><description>&lt;h2 id="1-起動失敗と復旧の遅れ"&gt;1. 起動失敗と復旧の遅れ
-&lt;/h2&gt;&lt;p&gt;インフラストラクチャの規模が拡大するにつれ、Webサーバーやリバースプロキシプロセスの停止は回避すべき重要な課題となります。特にNginxの起動時やリロード時にアップストリームDNSが一時的に応答しない場合、Nginxは &lt;code&gt;nginx: [emerg] host not found in upstream&lt;/code&gt; エラーを出力して即座に終了します。&lt;/p&gt;
-&lt;p&gt;ネットワークやDNSの疎通が復旧した後もプロセスが自動再開されない場合、手動介入が行われるまでサービス停止が継続するリスクが存在します。原因特定自体が数分で完了する問題であっても、検知までの遅延が障害全体の大部分を占めることになります。本構成ノートでは、systemdのユニットオーバーライド機能を活用した自動プロセス復旧（Auto-Restart）および &lt;code&gt;ExecStopPost&lt;/code&gt; / &lt;code&gt;ExecStartPost&lt;/code&gt; フックを用いた軽量なSlack通知システムの構築手順と運用上の注意点を解説します。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h2 id="2-nginxのdns名前解決トラップとシステム動作"&gt;2. NginxのDNS名前解決トラップとシステム動作
-&lt;/h2&gt;&lt;p&gt;Nginxは標準的な構成において、起動時に &lt;code&gt;upstream&lt;/code&gt; ブロックへ指定されたホスト名のDNS解決を1度だけ実行する動作仕様を持っています。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;[Nginx Startup] ──&amp;amp;gt; [Queries DNS for Upstream Hostnames] ──&amp;amp;gt; [DNS Unresponsive] ──&amp;amp;gt; [Nginx Fatal Crash]
-&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;起動直後のタイミングでDNSサーバーに到達できない場合、Nginxは異常終了（Exit Status &amp;gt; 0）します。この問題は設定ファイルの文法エラーではなく、一時的なネットワークの疎通障害に起因するため、ネットワーク復旧後にプロセスを再起動する仕組みが必要です。プロセス制御レイヤーで自動再試行を行うことで、過渡的なDNSダウンによるサービス障害を防ぐことができます。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h2 id="3-systemd-unit-overrideによる自動再起動設定"&gt;3. systemd Unit Overrideによる自動再起動設定
-&lt;/h2&gt;&lt;p&gt;パッケージ管理下の &lt;code&gt;/lib/systemd/system/nginx.service&lt;/code&gt; を直接編集すると、パッケージ更新時に変更が上書きされます。そのため &lt;code&gt;systemctl edit nginx&lt;/code&gt; を使用してドロップインのオーバーライドファイルを生成します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl edit nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;以下のオーバーライド設定を注入します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Service]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;Restart&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;on-failure&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;RestartSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;1s&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStopPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh down&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;ExecStartPost&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;-/usr/local/bin/nginx-slack.sh up&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[Unit]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;StartLimitIntervalSec&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="パラメーターの役割と制約"&gt;パラメーターの役割と制約
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;Restart=on-failure&lt;/code&gt; は、正常終了（exit code 0 や &lt;code&gt;systemctl stop&lt;/code&gt;）以外の異常終了やシグナル受信時のみ再起動を実行します。&lt;code&gt;RestartSec=1s&lt;/code&gt; は、プロセス停止から再起動試行までのバックオフ時間を1秒に設定します。&lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; は、systemdのデフォルト再起動回数制限（StartLimitBurst）を無効化します。長時間のDNS障害時にも再起動試行を継続維持するために必須のパラメーターです。&lt;/p&gt;
-&lt;p&gt;設定の適用と反映確認コマンドは以下の通りです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl daemon-reload
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart nginx
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl show nginx -p Restart -p StartLimitIntervalSec
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="4-イベント駆動型slack通知スクリプトの実装"&gt;4. イベント駆動型Slack通知スクリプトの実装
-&lt;/h2&gt;&lt;p&gt;単にプロセスを自動再起動するだけでなく、異常検知時にエンジニアへ通知を行う構成を実装します。crontabによる定期ポーリングではなく、systemdのサービス実行フック（&lt;code&gt;ExecStopPost&lt;/code&gt;, &lt;code&gt;ExecStartPost&lt;/code&gt;）を利用してイベント駆動型で通知スクリプトを呼び出します。&lt;/p&gt;
-&lt;p&gt;スクリプト呼び出し時のプレフィックス &lt;code&gt;-&lt;/code&gt;（例: &lt;code&gt;- /usr/local/bin/nginx-slack.sh&lt;/code&gt;）は、通知スクリプトが失敗した場合でもNginxプロセスの管理自体をブロックさせないためのエラー無視フラグです。&lt;/p&gt;
-&lt;p&gt;&lt;code&gt;/usr/local/bin/nginx-slack.sh&lt;/code&gt; の実装コードは以下の通りです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/bin/bash
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Path: /usr/local/bin/nginx-slack.sh&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Permissions: root:root 700&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;WEBHOOK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;https://hooks.slack.com/services/YOUR/MANAGED/WEBHOOK_URL&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;MARK&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/run/nginx-alert.down
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HOST&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;hostname&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;send&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; curl -s -m &lt;span style="color:#ae81ff"&gt;5&lt;/span&gt; -X POST -H &lt;span style="color:#e6db74"&gt;&amp;#39;Content-type: application/json&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --data &lt;span style="color:#e6db74"&gt;&amp;#34;{\&amp;#34;text\&amp;#34;:\&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;\&amp;#34;}&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$WEBHOOK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;amp;gt;/dev/null
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; down&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 正常な管理者操作による停止（systemctl stop）の場合は通知しない&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;success&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# スパム防止：10分（600秒）以内の連続通知を抑制&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;amp;amp;&amp;amp;amp; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$((&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;date +%s&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;-&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;stat -c %Y &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;))&lt;/span&gt; -lt &lt;span style="color:#ae81ff"&gt;600&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; touch &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;🚨 [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process aborted unexpectedly (result=&lt;/span&gt;$SERVICE_RESULT&lt;span style="color:#e6db74"&gt;) - Initiating auto-restart sequence.&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; up&lt;span style="color:#f92672"&gt;)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 過去に障害状態（フラグファイルが存在）でない場合は復旧通知を出さない&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; exit &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rm -f &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$MARK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; send &lt;span style="color:#e6db74"&gt;&amp;#34;✅ [&lt;/span&gt;$HOST&lt;span style="color:#e6db74"&gt;] nginx process recovered and operating normally.&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実行権限の付与を行います。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chmod &lt;span style="color:#ae81ff"&gt;700&lt;/span&gt; /usr/local/bin/nginx-slack.sh
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chown root:root /usr/local/bin/nginx-slack.sh
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="スクリプトのロジック構造"&gt;スクリプトのロジック構造
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;SERVICE_RESULT&lt;/code&gt; 環境変数は、systemdがフックプロセスに渡す内部変数です。&lt;code&gt;systemctl stop&lt;/code&gt; 実行時は &lt;code&gt;success&lt;/code&gt; となるため、手動保守時の誤アラートを確実に回避します。フラグファイル（&lt;code&gt;/run/nginx-alert.down&lt;/code&gt;）は異常停止時のみ作成され、再起動成功時に削除されます。これにより、通常OS起動時や手動起動時に復旧通知が誤送信されるのを防止します。さらに、10分間のタイムスタンプ比較によるクールダウン機構を搭載し、DNS障害が継続して再起動ループに陥った際のWebhookスパムを防ぎます。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h2 id="5-troubleshooting"&gt;5. Troubleshooting
-&lt;/h2&gt;&lt;p&gt;障害発生時やテスト時に直面する代表的な設定上の摩擦要因（Friction Points）と対処法をまとめます。&lt;/p&gt;
-&lt;h3 id="systemctl-stop-によるテストの失敗"&gt;systemctl stop によるテストの失敗
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;systemctl stop nginx&lt;/code&gt; を実行しても &lt;code&gt;Restart=on-failure&lt;/code&gt; の条件を満たさないため、自動再起動およびダウン通知は発動しません。動作確認を行う場合は、&lt;code&gt;kill -9&lt;/code&gt; でマスタープロセスを直接終了させる必要があります。&lt;/p&gt;
-&lt;h3 id="webhookの無応答によるプロセス遅延"&gt;Webhookの無応答によるプロセス遅延
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;curl&lt;/code&gt; に &lt;code&gt;-m 5&lt;/code&gt;（タイムアウト5秒）を指定しない場合、ネットワーク障害時に通知処理がハングアップする恐れがあります。また、systemd側の &lt;code&gt;ExecStopPost=-&lt;/code&gt; の記述を漏らすと、通知処理の終了コードがsystemdのステータス遷移に影響を与えます。&lt;/p&gt;
-&lt;h3 id="再起動上限による監視停止"&gt;再起動上限による監視停止
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;StartLimitIntervalSec=0&lt;/code&gt; を設定し忘れると、systemdはデフォルトのレート制限（10秒間に5回など）によって再起動を諦め、サービスを &lt;code&gt;failed&lt;/code&gt; 状態で永久停止させます。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h2 id="6-terminal-verification-protocols"&gt;6. Terminal Verification Protocols
-&lt;/h2&gt;&lt;p&gt;設定適用後の状態確認および障害シミュレーションの検証ログ例です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo systemctl daemon-reload
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl show nginx -p Restart -p StartLimitIntervalSec
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Restart=on-failure
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;StartLimitIntervalSecUSec=0
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo kill -9 $(cat /run/nginx.pid)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sleep 2
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ systemctl status nginx.service
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Drop-In: /etc/systemd/system/nginx.service.d
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─override.conf
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-17 10:15:02 UTC; 1s ago
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14205 ExecStopPost=/usr/local/bin/nginx-slack.sh down (code=exited, status=0/SUCCESS)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 14208 ExecStartPost=/usr/local/bin/nginx-slack.sh up (code=exited, status=0/SUCCESS)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 14207 (nginx)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4663)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 4.2M
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 12ms
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14207 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─14209 nginx: worker process
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─14210 nginx: worker process
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="7-operational-notes"&gt;7. Operational Notes
-&lt;/h2&gt;&lt;p&gt;定期保守手順として、保守作業によるNginxの停止は必ず &lt;code&gt;systemctl stop nginx&lt;/code&gt; で実行してください。プロセスの &lt;code&gt;kill -9&lt;/code&gt; や不適切な終了コマンドの使用は自動復旧ロジックおよびアラート通知を意図せず誘発します。&lt;/p&gt;
-&lt;p&gt;通知チャネルの疎通テストを行う場合、通知スクリプト単体の検証は環境変数をダミー付与して直接実行することで安全に行えます: &lt;code&gt;sudo SERVICE_RESULT=exit-code /usr/local/bin/nginx-slack.sh down&lt;/code&gt;&lt;/p&gt;
-&lt;p&gt;二重監視の導入として、ホスト内部のsystemdによる自己修復機構に加えて、外部の監視プローブ（GitLab CI Probeや外部HTTP監視ツール）を併用することで、プロセスは生存していてもレスポンスを返さないハングアップ状態にも対処できる堅牢な構成が完成します。&lt;/p&gt;</description></item><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/systemd/</link><description>Recent content in Systemd on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/systemd/index.xml" rel="self" type="application/rss+xml"/><item><title>Nginx の再読み込みに失敗したら、再起動する前に何を見るか</title><link>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</link><pubDate>Thu, 17 Dec 2026 10:54:01 +0900</pubDate><guid>https://klifehack.com/p/systemd-nginx-auto-restart-slack-notification/</guid><description>&lt;p&gt;設定の変更後、ログに &lt;code&gt;host not found in upstream&lt;/code&gt; が出たのに、サイトは開ける。ここで再起動を急ぐと、それまで応答していたプロセスを止めてしまうことがあります。&lt;/p&gt;
+&lt;h2 id="起動時と再読み込み時の違い"&gt;起動時と再読み込み時の違い
+&lt;/h2&gt;&lt;p&gt;初回起動で設定を読み込めなければ、新しいプロセスはリクエストを処理できません。一方、稼働中のマスターが HUP を受け取り、新しい設定を適用できない場合、Nginx は以前の設定で処理を続けることがあります。変更したルートが動いているかは別に確かめます。&lt;/p&gt;
+&lt;h2 id="まず状態を読む"&gt;まず状態を読む
+&lt;/h2&gt;&lt;p&gt;次の例は systemd のサービス名が nginx の環境向けです。サービスを停止するコマンドは含みません。出力に含まれる内部ホスト名や環境変数は、共有前に伏せてください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl show nginx -p ActiveState -p SubState -p Result -p NRestarts
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl cat nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;journalctl -u nginx --since &lt;span style="color:#e6db74"&gt;&amp;#34;30 minutes ago&amp;#34;&lt;/span&gt; --no-pager
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;観測した状態&lt;/th&gt;
+ &lt;th&gt;次の確認&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;active のまま、旧ルートだけ成功&lt;/td&gt;
+ &lt;td&gt;再読み込み時刻のエラーと、サービスが参照している設定ファイル&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;failed、同じ名前解決エラーが繰り返される&lt;/td&gt;
+ &lt;td&gt;upstream 名の綴り、サービス環境での名前解決、依存サービスの起動順&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;active、対象の URL だけ 502&lt;/td&gt;
+ &lt;td&gt;同じ時刻のエラーログと転送先の待ち受け先&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="変更を反映する前に"&gt;変更を反映する前に
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;systemctl cat nginx&lt;/code&gt; で専用の設定パスが指定されていないか確認します。標準構成では &lt;code&gt;sudo nginx -t&lt;/code&gt; で構文と参照ファイルを検査します。失敗したら新しい設定を直すか、保存した旧設定に戻して再検査します。成功後にだけ、運用手順に従って再読み込みし、古いルートと変更したルートの双方で期待した内容が返ることを確認します。&lt;/p&gt;
+&lt;h2 id="通知をどう判定するか"&gt;通知をどう判定するか
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;Restart=on-failure&lt;/code&gt; はサービスの異常終了に対応する設定です。プロセスが生きたまま旧設定で応答する場合は検知できません。Slack などに通知する場合も、単なる起動通知と、対象 URL の本文まで確認した復旧通知を区別します。ここでは手順を説明しており、実際の障害ログや通知の送信結果は掲載していません。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://nginx.org/en/docs/control.html" target="_blank" rel="noopener"
+ &gt;NGINX · Controlling nginx&lt;/a&gt;
+· &lt;a class="link" href="https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html" target="_blank" rel="noopener"
+ &gt;systemd.service&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gateway向けリバースプロキシ構築</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、エッジWebサーバー層での静的コンテンツ配信とバックエンドAPIへのトラフィック転送を適切に分離することは、大規模なマイクロサービス運用における基本的な要件となります。標準のOSディストリビューションが提供するパッケージフォークでは、セキュリティパッチの適用や接続プール管理機能のアップデートに遅延が生じる場合があります。本稿では、Ubuntu 24.04 LTS (noble) 環境において &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリから安定版パッケージを導入し、Kong Gateway (v3.9.5) をアップストリームとする &lt;code&gt;/api/&lt;/code&gt; コンテキストパスのリバースプロキシ構成とレスポンス検証ログを記録します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt; +---------------------------------------+
  | Client / Web Browser |
  +-------------------+-------------------+
@@ -143,8 +67,8 @@
 &lt;/h2&gt;&lt;p&gt;予測可能性およびパフォーマンスを担保するため、OS標準のパッケージではなく &lt;code&gt;nginx.org&lt;/code&gt; の公式APTリポジトリを登録して最新の安定版を導入します。&lt;/p&gt;
 &lt;h3 id="11-依存パッケージのインストールとgpgキーリングの設定"&gt;1.1 依存パッケージのインストールとGPGキーリングの設定
 &lt;/h3&gt;&lt;p&gt;TLS経由のパッケージ取得および署名検証に必要なユーティリティを導入し、Nginx公式のGPG鍵を取得してバイナリキーリングに変換します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update &amp;amp;gt;/dev/null &amp;amp;amp;&amp;amp;amp; sudo apt-get install -y curl gnupg2 ca-certificates lsb-release &amp;amp;gt;/dev/null 2&amp;amp;gt;&amp;amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -s https://nginx.org/keys/nginx_signing.key | gpg --dearmor | sudo tee /usr/share/keyrings/nginx-archive-keyring.gpg &amp;amp;gt;/dev/null
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update &amp;gt;/dev/null &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; sudo apt-get install -y curl gnupg2 ca-certificates lsb-release &amp;gt;/dev/null 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -s https://nginx.org/keys/nginx_signing.key | gpg --dearmor | sudo tee /usr/share/keyrings/nginx-archive-keyring.gpg &amp;gt;/dev/null
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ls -l /usr/share/keyrings/nginx-archive-keyring.gpg
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-rw-r--r-- 1 root root 8538 Dec 6 17:10 /usr/share/keyrings/nginx-archive-keyring.gpg
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="12-aptソースリストへの追加"&gt;1.2 APTソースリストへの追加
@@ -153,7 +77,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/packages/ubuntu noble nginx
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="13-インストールとバージョン検証"&gt;1.3 インストールとバージョン検証
 &lt;/h3&gt;&lt;p&gt;インデックスを更新した上でNginxをインストールし、導入元ソースが &lt;code&gt;nginx.org&lt;/code&gt; であることを確認します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update &amp;amp;gt;/dev/null &amp;amp;amp;&amp;amp;amp; sudo apt-get install -y nginx 2&amp;amp;gt;&amp;amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; | grep -vE &lt;span style="color:#e6db74"&gt;&amp;#34;^debconf|dpkg-preconfigure&amp;#34;&lt;/span&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update &amp;gt;/dev/null &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; sudo apt-get install -y nginx 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; | grep -vE &lt;span style="color:#e6db74"&gt;&amp;#34;^debconf|dpkg-preconfigure&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -v; apt-cache policy nginx | grep -E &lt;span style="color:#e6db74"&gt;&amp;#34;Installed|nginx.org&amp;#34;&lt;/span&gt; | head -2
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Setting up nginx (1.30.8-1~noble) ...
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Installed: 1.30.8-1~noble
@@ -163,27 +87,27 @@
 &lt;/h2&gt;&lt;p&gt;アップストリームのコネクションプーリング、静的アセットのローカル配信、および &lt;code&gt;/api/&lt;/code&gt; プレフィックスのルーティングを定義した構成マニフェストを作成します。&lt;/p&gt;
 &lt;h3 id="21-設定ファイルの作成"&gt;2.1 設定ファイルの作成
 &lt;/h3&gt;&lt;p&gt;&lt;code&gt;/etc/nginx/conf.d/api-gateway.conf&lt;/code&gt; に設定を出力します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo tee /etc/nginx/conf.d/api-gateway.conf &amp;amp;gt;/dev/null &amp;amp;lt;&amp;amp;lt;&lt;span style="color:#e6db74"&gt;&amp;#39;EOF&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;upstream api_gateway &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server kong-gw:8000;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;keepalive 32;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;listen 80;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;root /usr/share/nginx/html;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;location /api/ &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_pass http://api_gateway;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_http_version 1.1;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_set_header Connection &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;#34;&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_set_header Host $host;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_set_header X-Forwarded-Proto $scheme;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;proxy_read_timeout 30s;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;EOF
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo tee /etc/nginx/conf.d/api-gateway.conf &amp;gt;/dev/null &lt;span style="color:#e6db74"&gt;&amp;lt;&amp;lt;&amp;#39;EOF&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;upstream api_gateway {
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;server kong-gw:8000;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;keepalive 32;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;server {
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;listen 80;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;root /usr/share/nginx/html;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;location /api/ {
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_pass http://api_gateway;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_http_version 1.1;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_set_header Connection &amp;#34;&amp;#34;;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_set_header Host $host;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_set_header X-Forwarded-Proto $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;proxy_read_timeout 30s;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;EOF&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;設定ディレクティブの解説:&lt;/b&gt;
 • &lt;b&gt;upstream api_gateway&lt;/b&gt;: Kong Gatewayのエントリポイント (&lt;code&gt;kong-gw:8000&lt;/code&gt;) を定義します。スケールアウト時はこのブロックにサーバーノードを追加します。
 • &lt;b&gt;keepalive 32&lt;/b&gt;: ワーカープロセスごとに最大32個のアイドルコネクションを維持し、TCPハンドシェイクのオーバーヘッドを削減します。
@@ -199,8 +123,8 @@
 &lt;/h2&gt;&lt;h3 id="31-静的テストファイルの配置とデーモン有効化"&gt;3.1 静的テストファイルの配置とデーモン有効化
 &lt;/h3&gt;&lt;p&gt;ローカル配信のテスト用HTMLファイルを配置し、systemdサービスを有効化・起動します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;lt;!DOCTYPE html&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;lt;title&amp;gt;Test Page&amp;lt;/title&amp;gt;&amp;lt;h1&amp;gt;Service Active&amp;lt;/h1&amp;gt;&amp;#39;&lt;/span&gt; | sudo tee /usr/share/nginx/html/index.html &amp;amp;gt;/dev/null
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable --now nginx 2&amp;amp;gt;&amp;amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; | tail -1; systemctl is-active nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;lt;title&amp;gt;Test Page&amp;lt;/title&amp;gt;&amp;lt;h1&amp;gt;Service Active&amp;lt;/h1&amp;gt;&amp;#39;&lt;/span&gt; | sudo tee /usr/share/nginx/html/index.html &amp;gt;/dev/null
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable --now nginx 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; | tail -1; systemctl is-active nginx
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Executing: /usr/lib/systemd/systemd-sysv-install enable nginx
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;active
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-ルーティング動作検証"&gt;3.2 ルーティング動作検証
@@ -301,14 +225,14 @@
 &lt;h2 id="検証用jspアーティファクトの作成"&gt;検証用JSPアーティファクトの作成
 &lt;/h2&gt;&lt;p&gt;プロキシ経由での動的スクリプト実行を検証するため、Tomcatのドキュメントルートにシステム時刻を出力するJSPファイルを配置します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nano /opt/tomcat/webapps/ROOT/test.jsp
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;pre tabindex="0"&gt;&lt;code class="language-jsp" data-lang="jsp"&gt;&amp;amp;lt;%@ page contentType=&amp;#34;text/html; charset=UTF-8&amp;#34; %&amp;amp;gt;
-&amp;amp;lt;%@ page import=&amp;#34;java.util.Date&amp;#34; %&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;pre tabindex="0"&gt;&lt;code class="language-jsp" data-lang="jsp"&gt;&amp;lt;%@ page contentType=&amp;#34;text/html; charset=UTF-8&amp;#34; %&amp;gt;
+&amp;lt;%@ page import=&amp;#34;java.util.Date&amp;#34; %&amp;gt;
 &amp;lt;html&amp;gt;
 &amp;lt;head&amp;gt;&amp;lt;title&amp;gt;Integration Test&amp;lt;/title&amp;gt;&amp;lt;/head&amp;gt;
 &amp;lt;body&amp;gt;
-&amp;lt;h1&amp;gt;Apache &amp;amp;amp; Tomcat Integration Test&amp;lt;/h1&amp;gt;
-&amp;lt;h3&amp;gt;Current Time: &amp;amp;lt;%= new Date() %&amp;amp;gt;&amp;lt;/h3&amp;gt;
-Request URI: &amp;amp;lt;%= request.getRequestURI() %&amp;amp;gt;
+&amp;lt;h1&amp;gt;Apache &amp;amp; Tomcat Integration Test&amp;lt;/h1&amp;gt;
+&amp;lt;h3&amp;gt;Current Time: &amp;lt;%= new Date() %&amp;gt;&amp;lt;/h3&amp;gt;
+Request URI: &amp;lt;%= request.getRequestURI() %&amp;gt;
 
 
 &amp;lt;/body&amp;gt;
@@ -479,7 +403,7 @@ Request URI: &amp;amp;lt;%= request.getRequestURI() %&amp;amp;gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;});
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;let&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;innerHTML&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;lt;header class=&amp;#34;infoDivHeader&amp;#34;&amp;gt;Picture Info&amp;lt;/header&amp;gt;&amp;#39;&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;imageProps&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;forEach&lt;/span&gt;((&lt;span style="color:#a6e22e"&gt;val&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;idx&lt;/span&gt;) &lt;span style="color:#f92672"&gt;=&amp;amp;&lt;/span&gt;&lt;span style="color:#a6e22e"&gt;gt&lt;/span&gt;; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;imageProps&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;forEach&lt;/span&gt;((&lt;span style="color:#a6e22e"&gt;val&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;idx&lt;/span&gt;) =&amp;gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;innerHTML&lt;/span&gt; &lt;span style="color:#f92672"&gt;+=&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;val&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;lt;br/&amp;gt;&amp;#39;&lt;/span&gt;;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;});
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="修正後コード"&gt;修正後コード
@@ -495,7 +419,7 @@ Request URI: &amp;amp;lt;%= request.getRequestURI() %&amp;amp;gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;// ヘッダーテキストを完全に除去
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;let&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;innerHTML&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;#39;&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;imageProps&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;forEach&lt;/span&gt;((&lt;span style="color:#a6e22e"&gt;val&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;idx&lt;/span&gt;) &lt;span style="color:#f92672"&gt;=&amp;amp;&lt;/span&gt;&lt;span style="color:#a6e22e"&gt;gt&lt;/span&gt;; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;imageProps&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;forEach&lt;/span&gt;((&lt;span style="color:#a6e22e"&gt;val&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;idx&lt;/span&gt;) =&amp;gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;innerHTML&lt;/span&gt; &lt;span style="color:#f92672"&gt;+=&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;val&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;lt;br/&amp;gt;&amp;#39;&lt;/span&gt;;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;});
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-troubleshooting"&gt;5. Troubleshooting
@@ -651,7 +575,7 @@ Request URI: &amp;amp;lt;%= request.getRequestURI() %&amp;amp;gt;
 &lt;/h3&gt;&lt;p&gt;ユーザ空間で動作するデーモンプロセスが、CUDA APIを呼び出して指定されたサイズのVRAM領域を確保します。NVIDIAのコンシューマ向けGPU（GeForceシリーズなど）では、プロフェッショナル向けGPU（QuadroやTesla）でサポートされているPeer-to-Peer（P2P）APIやBAR1メモリへの直接アクセスに制限があるため、NBD-VRAMは標準的なCUDAメモリコピー関数（cuMemcpyHtoD / cuMemcpyDtoH）を使用して、ホストRAMとGPUデバイスメモリ間のデータ転送を行います。&lt;/p&gt;
 &lt;h3 id="2-仮想ブロックデバイスの生成"&gt;2. 仮想ブロックデバイスの生成
 &lt;/h3&gt;&lt;p&gt;デーモンは、確保したVRAM領域をLinuxカーネルのNBDサブシステムと紐付けます。これにより、カーネルからは /dev/nbd0 などの標準的なブロックデバイスとして認識されます。データパスの構造は以下の通り定義されます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[Kernel Swap Subsystem] ──&amp;amp;gt; [/dev/nbd0] ──&amp;amp;gt; [NBD Daemon (User Space)] ──&amp;amp;gt; [CUDA API] ──&amp;amp;gt; [GPU VRAM]
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[Kernel Swap Subsystem] ──&amp;gt; [/dev/nbd0] ──&amp;gt; [NBD Daemon (User Space)] ──&amp;gt; [CUDA API] ──&amp;gt; [GPU VRAM]
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="3-スワップ領域の有効化"&gt;3. スワップ領域の有効化
 &lt;/h3&gt;&lt;p&gt;生成された仮想ブロックデバイスは、標準のLinuxユーティリティを用いてスワップとして初期化・有効化されます。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkswap /dev/nbd0

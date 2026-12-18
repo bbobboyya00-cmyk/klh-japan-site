@@ -3,6 +3,8 @@ title: "Behavioral Characteristics and Permission Design of Linux Special Permis
 slug: "linux-special-permissions-architecture-audit"
 date: 2026-11-25T10:27:01+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
+aliases: ["/p/linux-special-permissions-setuid-setgid-stickybit/"]
 image: ""
 description: "Summarizes the kernel-level behavior of SUID, SGID, and Sticky Bit, the differences between uppercase and lowercase notation, security auditing methods using the find command, and practical steps for privilege escalation mitigation using nosuid mounts."
 categories: ["Linux System Admin"]
@@ -118,16 +120,16 @@ To mitigate the risk of privilege escalation attacks, security audits require pe
 
 ```bash
 # Comprehensive search for SUID binaries
-find / -perm -4000 -type f 2&gt;/dev/null
+find / -perm -4000 -type f 2>/dev/null
 
 # Search for SGID binaries and files
-find / -perm -2000 -type f 2&gt;/dev/null
+find / -perm -2000 -type f 2>/dev/null
 
 # Search for directories with the Sticky Bit set
-find / -perm -1000 -type d 2&gt;/dev/null
+find / -perm -1000 -type d 2>/dev/null
 
 # Search for files with either SUID or SGID set (4000 + 2000 = 6000)
-find / -perm -6000 -type f 2&gt;/dev/null
+find / -perm -6000 -type f 2>/dev/null
 ```
 
 <code>-perm -4000</code> evaluates whether all specified bits are set. To prevent permission errors from cluttering the screen, standard error is redirected to <code>/dev/null</code>.
@@ -202,7 +204,7 @@ $ ls -ld /tmp
 drwxrwxrwt 15 root root 4096 Nov 25 10:00 /tmp
 
 # Example of extracting system files with SUID set
-$ find /usr/bin -perm -4000 -type f 2&gt;/dev/null
+$ find /usr/bin -perm -4000 -type f 2>/dev/null
 /usr/bin/chfn
 /usr/bin/chsh
 /usr/bin/passwd

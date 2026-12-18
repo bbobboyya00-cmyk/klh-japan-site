@@ -2,7 +2,7 @@
 title: "ソフトウェアエンジニアの技術的進化段階と専門領域のアーキテクチャ分析"
 slug: "software-engineering-evolution-roadmap"
 date: 2026-05-26T10:40:20+09:00
-draft: false
+draft: true
 image: ""
 description: "ソフトウェアエンジニアの成長過程を5段階のフェーズに分類し、各段階で求められる技術スタックと専門領域別のキャリアパスを分析した技術ロードマップ。CI/CD環境における実務的なスキルセットと成長戦略を詳述します。"
 categories: ["DevOps Logistics"]

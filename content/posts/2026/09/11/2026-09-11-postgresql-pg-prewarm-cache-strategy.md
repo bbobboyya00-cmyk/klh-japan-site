@@ -3,6 +3,7 @@ title: "pg_prewarmによるPostgreSQL Shared Buffersの事前ロードとAurora�
 slug: "postgresql-pg-prewarm-cache-strategy"
 date: 2026-09-11T10:30:15+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "PostgreSQLのコールドスタート時におけるShared Buffers枯渇とレイテンシ増大の回避策として、pg_prewarmモジュールおよびautoprewarmワーカーの内部挙動、AWS Aurora構成での自動化手順を検証します。"
 categories: ["Backend Architecture"]
@@ -87,7 +88,7 @@ PostgreSQL起動時、専用のバックグラウンドワーカーが`autoprewa
 [AWS Lambda Function] (SQL実行タスクを起動)
          │
          ▼
-[Aurora Read Replica] ──&gt; pg_prewarm() 実行 ──&gt; メモリにキャッシュロード
+[Aurora Read Replica] ──> pg_prewarm() 実行 ──> メモリにキャッシュロード
 ```
 
 1. Aurora Auto Scalingが新ターゲットをプロビジョニング。

@@ -3,6 +3,7 @@ title: "Verification of Boundary Authentication Architecture Using API Gateway H
 slug: "api-gateway-cognito-jwt-authorizer"
 date: 2026-12-13T10:10:06+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains troubleshooting 401/403 errors and route scope verification procedures when building a JWT authorizer with API Gateway HTTP API and Amazon Cognito."
 categories: ["Backend Architecture"]
@@ -36,7 +37,7 @@ The native JWT authorizer of API Gateway HTTP API automatically validates bearer
           │
     [ JWT Authorizer ]
      ├── Signature validation (JWKS retrieval and validation)
-     ├── Validity period verification (nbf &lt; Current Time &lt; exp)
+     ├── Validity period verification (nbf < Current Time < exp)
      ├── Issuer validation (iss claim == Issuer URL)
      ├── Audience validation (aud / client_id claim == Audience)
      └── OAuth 2.0 scope resolution (Matching against route definitions)
@@ -96,7 +97,7 @@ When a failure occurs, the root cause must be isolated quickly based on the retu
 [ Client Request Received ]
                              │
                              ▼
-            [ Token Signature, Validity &amp; Claims Match? ]
+            [ Token Signature, Validity & Claims Match? ]
                        │            │
                       No           Yes
                        │            │
@@ -136,7 +137,7 @@ When sending a request with a token acquired from the Cognito token endpoint, a 
 
 ```bash
 # Decode and verify token claims
-echo "<jwt_access_token>" | cut -d. -f2 | base64 -d 2&gt;/dev/null | jq .
+echo "<jwt_access_token>" | cut -d. -f2 | base64 -d 2>/dev/null | jq .
 ```
 
 When the decode result contains no `aud` key and only a `client_id` key is present, recheck whether the value registered in API Gateway's `Audience` field matches the Cognito App Client ID exactly.

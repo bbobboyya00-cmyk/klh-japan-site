@@ -2,7 +2,7 @@
 title: "Implementation Architecture Analysis of Micro-segmentation and SBOM in Genians ZTNA"
 slug: "genians-ztna-security-architecture-analysis"
 date: 2026-06-09T14:11:58+09:00
-draft: false
+draft: true
 image: ""
 description: "A technical explanation of micro-segmentation based on over 600 conditions provided by Genians ZTNA, FIDO2-compliant passkey authentication, and ensuring software supply chain transparency through SBOM."
 categories: ["DevOps Logistics"]

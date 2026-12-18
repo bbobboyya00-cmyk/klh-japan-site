@@ -3,6 +3,7 @@ title: "Construction of a Local LLM Infrastructure Using Open WebUI and Ollama i
 slug: "local-llm-open-webui-ollama-docker"
 date: 2026-07-03T10:52:55+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "An implementation note explaining the integration procedures for Open WebUI and Ollama using Docker, GPU optimization, and troubleshooting inter-container communication."
 categories: ["DevOps Logistics"]
@@ -88,7 +89,7 @@ Confirm container integrity and network connectivity to ensure the infrastructur
 # Check container status
 $ docker ps --filter "name=open-webui"
 CONTAINER ID   IMAGE                                COMMAND                  STATUS          PORTS                    NAMES
-7f8e9d0c1b2a   ghcr.io/open-webui/open-webui:main   "/app/backend/start.…"   Up 15 minutes   0.0.0.0:3000-&gt;8080/tcp   open-webui
+7f8e9d0c1b2a   ghcr.io/open-webui/open-webui:main   "/app/backend/start.…"   Up 15 minutes   0.0.0.0:3000->8080/tcp   open-webui
 
 # Check host port listening status
 $ ss -tulpn | grep :3000

@@ -3,6 +3,7 @@ title: "Docker環境におけるOpen WebUIとOllamaを用いたローカルLLM�
 slug: "local-llm-open-webui-ollama-docker"
 date: 2026-07-03T10:52:53+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Dockerを使用したOpen WebUIとOllamaの統合手順、GPU最適化、およびコンテナ間通信のトラブルシューティングを解説する実装ノート。"
 categories: ["DevOps Logistics"]
@@ -72,7 +73,7 @@ docker run -d -p 3000:8080 \
 # コンテナのステータス確認
 $ docker ps --filter "name=open-webui"
 CONTAINER ID   IMAGE                                COMMAND                  STATUS          PORTS                    NAMES
-7f8e9d0c1b2a   ghcr.io/open-webui/open-webui:main   "/app/backend/start.…"   Up 15 minutes   0.0.0.0:3000-&gt;8080/tcp   open-webui
+7f8e9d0c1b2a   ghcr.io/open-webui/open-webui:main   "/app/backend/start.…"   Up 15 minutes   0.0.0.0:3000->8080/tcp   open-webui
 
 # ホスト側ポートのリッスン状態確認
 $ ss -tulpn | grep :3000

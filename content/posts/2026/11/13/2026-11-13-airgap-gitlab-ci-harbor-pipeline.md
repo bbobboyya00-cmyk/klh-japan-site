@@ -3,6 +3,7 @@ title: "エアギャップクラスタ向けGitLab CIとHarborレジストリ連
 slug: "airgap-gitlab-ci-harbor-pipeline"
 date: 2026-11-13T11:32:57+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "閉域網Kubesprayクラスタを対象としたGitLab CI/CDパイプラインの構築メモ。内部Harbor連携、Dockerfile静的検証、タグ自動採番、--pull=false指定による外部通信遮断の構成を詳解します。"
 categories: ["DevOps Logistics"]
@@ -86,8 +87,8 @@ build:push:
       docker build --pull=false -t "$IMAGE_URI" .
       docker push "$IMAGE_URI"
 
-      echo "IMAGE_TAG=$IMAGE_TAG" &gt; build.env
-      echo "IMAGE_URI=$IMAGE_URI" &gt;&gt; build.env
+      echo "IMAGE_TAG=$IMAGE_TAG" > build.env
+      echo "IMAGE_URI=$IMAGE_URI" >> build.env
   artifacts:
     reports:
       dotenv: build.env
@@ -154,8 +155,8 @@ build:push:
       docker build --pull=false -t "$IMAGE_URI" .
       docker push "$IMAGE_URI"
 
-      echo "IMAGE_TAG=$IMAGE_TAG" &gt; build.env
-      echo "IMAGE_URI=$IMAGE_URI" &gt;&gt; build.env
+      echo "IMAGE_TAG=$IMAGE_TAG" > build.env
+      echo "IMAGE_URI=$IMAGE_URI" >> build.env
   artifacts:
     reports:
       dotenv: build.env
@@ -235,15 +236,15 @@ $ IMAGE_TAG="sha-3b8c1a9e"
 $ IMAGE_URI="harbor.devstack.co.kr:8443/kubespray/nginx-app:sha-3b8c1a9e"
 $ docker build --pull=false -t "$IMAGE_URI" .
 [+] Building 1.2s (6/6) FINISHED
- =&gt; [internal] load build definition from Dockerfile
- =&gt; =&gt; transferring dockerfile: 312B
- =&gt; [internal] load metadata for harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
- =&gt; [1/2] FROM harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
- =&gt; [2/2] COPY ./html /usr/share/nginx/html
- =&gt; exporting to image
- =&gt; =&gt; exporting layers
- =&gt; =&gt; writing image sha256:7f4a21e69b0dc881cb31e5f84918e9c60e42fbe5aa65825cfd9d06b12a8ff93a
- =&gt; =&gt; naming to harbor.devstack.co.kr:8443/kubespray/nginx-app:sha-3b8c1a9e
+ => [internal] load build definition from Dockerfile
+ => => transferring dockerfile: 312B
+ => [internal] load metadata for harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
+ => [1/2] FROM harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
+ => [2/2] COPY ./html /usr/share/nginx/html
+ => exporting to image
+ => => exporting layers
+ => => writing image sha256:7f4a21e69b0dc881cb31e5f84918e9c60e42fbe5aa65825cfd9d06b12a8ff93a
+ => => naming to harbor.devstack.co.kr:8443/kubespray/nginx-app:sha-3b8c1a9e
 
 $ docker push "$IMAGE_URI"
 The push refers to repository [harbor.devstack.co.kr:8443/kubespray/nginx-app]

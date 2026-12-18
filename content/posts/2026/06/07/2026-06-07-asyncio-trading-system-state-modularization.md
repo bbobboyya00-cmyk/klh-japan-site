@@ -2,7 +2,7 @@
 title: "asyncioを用いたシステムトレードにおける状態管理とモジュール化の設計パターン"
 slug: "asyncio-trading-system-state-modularization"
 date: 2026-06-07T18:18:49+09:00
-draft: false
+draft: true
 image: ""
 description: "asyncioを用いたシステムトレードにおける、状態管理の永続化、リスクベースのポジションサイジング、およびイベント駆動型パイプラインへのリファクタリング手法を解説します。"
 categories: ["Backend Architecture"]

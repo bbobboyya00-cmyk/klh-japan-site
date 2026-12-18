@@ -2,7 +2,7 @@
 title: "Genians ZTNAにおけるマイクロセグメンテーションとSBOMの実装アーキテクチャ分析"
 slug: "genians-ztna-security-architecture-analysis"
 date: 2026-06-09T14:11:57+09:00
-draft: false
+draft: true
 image: ""
 description: "Genians ZTNAが提供する600以上の条件に基づくマイクロセグメンテーション、FIDO2準拠のパスキー認証、およびSBOMによるソフトウェアサプライチェーンの透明性確保について技術的に解説します。"
 categories: ["DevOps Logistics"]

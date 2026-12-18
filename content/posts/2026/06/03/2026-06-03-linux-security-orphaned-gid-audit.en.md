@@ -3,6 +3,7 @@ title: "Detection of Unassociated GIDs and Security Hardening Procedures in Linu
 slug: "linux-security-orphaned-gid-audit"
 date: 2026-06-02T17:02:38+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the procedures for identifying and removing orphaned GIDs in Linux /etc/group that do not have corresponding user accounts. Provides a practical diagnostic script and remediation workflow based on security audit vulnerability assessment item [U-09]."
 categories: ["Linux System Admin"]
@@ -59,7 +60,7 @@ The following Bash script automatically detects the OS type, applies the appropr
 # GID threshold determination based on OS distribution
 if [ -f /etc/os-release ]; then
     . /etc/os-release
-    if [[ "$ID" == "rhel" &amp;&amp; "${VERSION_ID%%.*}" -le 6 ]]; then
+    if [[ "$ID" == "rhel" && "${VERSION_ID%%.*}" -le 6 ]]; then
         GID_MIN=500
     else
         GID_MIN=1000
@@ -80,7 +81,7 @@ awk -F: -v min=$GID_MIN '$3 >= min {print $3}' /etc/group | while read gid; do
     # Check if any user uses this GID as primary
     user_exists=$(awk -F: -v gid=$gid '$4 == gid {print $1}' /etc/passwd)
     
-    if [ -z "$user_exists" ] &amp;&amp; [ -z "$group_members" ]; then
+    if [ -z "$user_exists" ] && [ -z "$group_members" ]; then
         echo "Vulnerable: Orphaned GID detected -> Group: $group_name (GID: $gid)"
     fi
 done

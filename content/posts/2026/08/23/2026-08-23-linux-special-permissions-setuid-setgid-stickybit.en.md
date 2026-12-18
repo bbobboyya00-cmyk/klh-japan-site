@@ -2,7 +2,7 @@
 title: "Kernel Operation and Privilege Control of Special Permissions (SetUID, SetGID, Sticky Bit) in Linux"
 slug: "linux-special-permissions-setuid-setgid-stickybit"
 date: 2026-08-23T10:10:08+09:00
-draft: false
+draft: true
 image: ""
 description: "Explains the kernel-level operation mechanisms of SetUID, SetGID, and Sticky Bit in the Linux st_mode structure (16-bit) and RUID/EUID privilege transitions."
 categories: ["Linux System Admin"]

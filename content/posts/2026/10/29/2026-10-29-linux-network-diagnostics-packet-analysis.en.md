@@ -3,6 +3,7 @@ title: "Practical Network Troubleshooting and Packet Flow Diagnostics in Linux E
 slug: "linux-network-diagnostics-packet-analysis"
 date: 2026-10-29T10:51:10+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains techniques for hierarchically isolating network issues in Linux production environments along the OSI reference model. Covers everything from verifying IP/routing to packet analysis with tcpdump and TCP flag validation."
 categories: ["Linux System Admin"]
@@ -24,23 +25,23 @@ When detecting network anomalies, it is necessary to logically narrow down the i
 +---------------------------------------------------------------------------------------------------+
 |                                 Standard Diagnostic Progression Flow                              |
 +---------------------------------------------------------------------------------------------------+
-|  1. Physical Link &amp; NIC State                                                                     |
+|  1. Physical Link & NIC State                                                                     |
 |       v                                                                                           |
-|  2. Layer 3: IP Address &amp; CIDR Subnet Alignment                                                   |
+|  2. Layer 3: IP Address & CIDR Subnet Alignment                                                   |
 |       v                                                                                           |
-|  3. Layer 2/3: ARP Resolution &amp; Next-Hop Gateway Reachability                                     |
+|  3. Layer 2/3: ARP Resolution & Next-Hop Gateway Reachability                                     |
 |       v                                                                                           |
-|  4. Routing Table &amp; Egress Interface Selection                                                    |
+|  4. Routing Table & Egress Interface Selection                                                    |
 |       v                                                                                           |
-|  5. Layer 4: TCP/UDP Port Listeners &amp; Connection State Tracking                                    |
+|  5. Layer 4: TCP/UDP Port Listeners & Connection State Tracking                                    |
 |       v                                                                                           |
 |  6. Packet Filtering: Local, Host-Level, and Perimetric Firewalls                                 |
 |       v                                                                                           |
-|  7. Name Resolution: DNS Recursion &amp; Query Path                                                   |
+|  7. Name Resolution: DNS Recursion & Query Path                                                   |
 |       v                                                                                           |
-|  8. Layer 7: TLS Negotiation, HTTP Semantics &amp; Application Upstreams                              |
+|  8. Layer 7: TLS Negotiation, HTTP Semantics & Application Upstreams                              |
 |       v                                                                                           |
-|  9. Deep Packet Inspection: tcpdump Capture &amp; Flow Trajectory Analysis                            |
+|  9. Deep Packet Inspection: tcpdump Capture & Flow Trajectory Analysis                            |
 +---------------------------------------------------------------------------------------------------+
 ```
 
@@ -163,11 +164,11 @@ sudo chmod 600 /tmp/network-debug.pcap
 ```text
 Client (192.168.10.10)                       Server (192.168.20.50)
         |                                              |
-        |-------------- [SYN] Seq=0 ------------------&gt;|  Step 1: Connection Request
+        |-------------- [SYN] Seq=0 ------------------>|  Step 1: Connection Request
         |                                              |
-        |&lt;--------- [SYN, ACK] Seq=0 Ack=1 ------------|  Step 2: Acknowledgment &amp; Sync
+        |<--------- [SYN, ACK] Seq=0 Ack=1 ------------|  Step 2: Acknowledgment & Sync
         |                                              |
-        |-------------- [ACK] Seq=1 Ack=1 ------------&gt;|  Step 3: Handshake Established
+        |-------------- [ACK] Seq=1 Ack=1 ------------>|  Step 3: Handshake Established
         |                                              |
         |========= Established / Data Transfer ========|
 ```
@@ -179,8 +180,8 @@ The location of a bottleneck can be identified through TCP flag transitions in t
 #### Pattern 1: SYN Retransmission and Silent Drop (No Response)
 
 ```text
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, win 64240, length 0
 ```
 
 If <code>Flags [S]</code> is transmitted from the client but no response is received, drops by intermediate network firewalls (cloud Security Groups, NACLs, etc.), routing blackholes, or lost return packets due to asymmetric routing should be suspected.
@@ -190,8 +191,8 @@ If <code>Flags [S]</code> is transmitted from the client but no response is rece
 #### Pattern 2: Immediate TCP RST (Connection Refused)
 
 ```text
-192.168.10.10.52000 &gt; 192.168.20.50.443: Flags [S], seq 1001, length 0
-192.168.20.50.443 &gt; 192.168.10.10.52000: Flags [R.], seq 0, ack 1002, length 0
+192.168.10.10.52000 > 192.168.20.50.443: Flags [S], seq 1001, length 0
+192.168.20.50.443 > 192.168.10.10.52000: Flags [R.], seq 0, ack 1002, length 0
 ```
 
 If <code>Flags [R.]</code> is returned immediately from the target host, it indicates that the packet reached the destination host, but no process is listening on the relevant port, the OS connection backlog queue is exhausted, or the packet filter returned an explicit <code>REJECT</code> (<code>--reject-with tcp-reset</code>).

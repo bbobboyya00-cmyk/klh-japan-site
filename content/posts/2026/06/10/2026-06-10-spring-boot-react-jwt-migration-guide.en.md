@@ -3,6 +3,7 @@ title: "Implementation of Migration to a Stateless JWT Authentication Infrastruc
 slug: "spring-boot-react-jwt-migration-guide"
 date: 2026-06-10T18:54:12+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Details the migration process from session-based authentication to JWT (Access/Refresh Token). Explains implementation using Spring Boot and React, countermeasures for concurrent requests, and improvement results in operational metrics."
 categories: ["Backend Architecture"]
@@ -87,7 +88,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         
         String token = resolveAccessToken(request);
 
-        if (StringUtils.hasText(token) &amp;&amp; jwtTokenProvider.validateAccessToken(token)) {
+        if (StringUtils.hasText(token) && jwtTokenProvider.validateAccessToken(token)) {
             Authentication authentication = jwtTokenProvider.getAuthentication(token);
             SecurityContextHolder.getContext().setAuthentication(authentication);
         }
@@ -97,7 +98,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private String resolveAccessToken(HttpServletRequest request) {
         String bearerToken = request.getHeader(AUTHORIZATION_HEADER);
-        if (StringUtils.hasText(bearerToken) &amp;&amp; bearerToken.startsWith(BEARER_PREFIX)) {
+        if (StringUtils.hasText(bearerToken) && bearerToken.startsWith(BEARER_PREFIX)) {
             return bearerToken.substring(BEARER_PREFIX.length());
         }
         return null;
@@ -122,8 +123,8 @@ const api = axios.create({
 let isRefreshing = false;
 let failedQueue = [];
 
-const processQueue = (error, token = null) =&gt; {
-  failedQueue.forEach((prom) =&gt; {
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
     if (error) {
       prom.reject(error);
     } else {
@@ -134,40 +135,40 @@ const processQueue = (error, token = null) =&gt; {
 };
 
 api.interceptors.response.use(
-  (response) =&gt; response,
-  async (error) =&gt; {
+  (response) => response,
+  async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 &amp;&amp; !originalRequest._retry) {
+    if (error.response?.status === 401 && !originalRequest._retry) {
       if (isRefreshing) {
-        return new Promise((resolve, reject) =&gt; {
+        return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
-          .then((token) =&gt; {
+          .then((token) => {
             originalRequest.headers.Authorization = `Bearer ${token}`;
             return api(originalRequest);
           })
-          .catch((err) =&gt; Promise.reject(err));
+          .catch((err) => Promise.reject(err));
       }
 
       originalRequest._retry = true;
       isRefreshing = true;
 
-      return new Promise((resolve, reject) =&gt; {
+      return new Promise((resolve, reject) => {
         axios.post('https://api.cornerstone.io.kr/auth/refresh', {}, { withCredentials: true })
-          .then((res) =&gt; {
+          .then((res) => {
             const newAccessToken = res.data.accessToken;
             // Update the in-memory token store
             originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
             processQueue(null, newAccessToken);
             resolve(api(originalRequest));
           })
-          .catch((err) =&gt; {
+          .catch((err) => {
             processQueue(err, null);
             window.location.href = '/login?expired=true';
             reject(err);
           })
-          .finally(() =&gt; {
+          .finally(() => {
             isRefreshing = false;
           });
       });
@@ -192,7 +193,7 @@ There was an issue where if a logout occurred in one tab, other tabs would conti
 
 
 ```javascript
-window.addEventListener('storage', (event) =&gt; {
+window.addEventListener('storage', (event) => {
   if (event.key === 'cornerstone_logout_event') {
     // Clear in-memory tokens and redirect
     window.location.href = '/login?expired=true';

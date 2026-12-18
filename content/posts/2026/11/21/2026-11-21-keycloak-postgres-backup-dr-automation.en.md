@@ -3,7 +3,7 @@ title: "Building an Automated Backup Pipeline for Keycloak Database and Step-by-
 slug: "keycloak-postgres-backup-dr-automation"
 date: 2026-11-21T10:14:57+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains a two-tiered backup automation approach to avoid SPOF in Keycloak databases, along with a three-level disaster recovery (DR) rehearsal procedure based on service impact and troubleshooting techniques."
 categories: ["Linux System Admin"]
@@ -92,13 +92,13 @@ spec:
                   pg_dump -Fc -f "$N"
                   
                   # Verify dump file header structure and readability
-                  pg_restore -l "$N" &gt; /dev/null
+                  pg_restore -l "$N" > /dev/null
                   
                   # Generate SHA256 hash
-                  sha256sum "$N" &gt; "$N.sha256"
+                  sha256sum "$N" > "$N.sha256"
                   
                   # Update pointer to latest file
-                  echo "$N" &gt; .latest
+                  echo "$N" > .latest
                   
                   # Automatically delete local backups older than 7 days
                   find /backup -name 'keycloak-*.dump*' -mtime +7 -delete
@@ -174,8 +174,8 @@ Verify restore success and record counts by launching a temporary Pod without im
 
 ```bash
 # Deploy temporary verification Pod and wait
-kubectl apply -f - &lt;<eof "$(basename="" "$f"="" "$q"="" #="" $f).sha256"="" &&="" '="" -="" --="" --exit-on-error="" --for="condition=Ready" --no-owner="" --timeout="120s" -1)="" -c="" -d="" -n="" -t="" -u="" 2;="" \="" against="" and="" apiversion:="" backup="" baseline="" bash="" cd="" check="" claimname:="" compare="" containers:="" count="" do="" done="" env:="" eof="" exec="" execute="" f="$(ls" head="" image:="" integrity="" keycloak="" keycloak-*.dump="" keycloak-db-backup="" keycloak;="" kind:="" kubectl="" metadata:="" mountpath:="" name:="" namespace:="" never="" persistentvolumeclaim:="" pg_isready="" pg_restore="" pod="" postgres="" postgres:15="" postgres_db="" postgres_password="" postgres_user="" pre-acquired="" psql="" q="SELECT 'realm', count(*) FROM realm UNION ALL SELECT 'client', count(*) FROM client UNION ALL SELECT 'user_entity', count(*) FROM user_entity;" readonly:="" record="" restartpolicy:="" restore="" restore-test="" sha256sum="" sleep="" spec:="" the="" true="" until="" v1="" value:="" verify="" volumemounts:="" volumes:="" wait="" |=""> count-restore.txt
-diff -u count-before.txt count-restore.txt &amp;&amp; echo "CHECK_SUCCESS: Record counts match baseline."
+kubectl apply -f - <<eof "$(basename="" "$f"="" "$q"="" #="" $f).sha256"="" &&="" '="" -="" --="" --exit-on-error="" --for="condition=Ready" --no-owner="" --timeout="120s" -1)="" -c="" -d="" -n="" -t="" -u="" 2;="" \="" against="" and="" apiversion:="" backup="" baseline="" bash="" cd="" check="" claimname:="" compare="" containers:="" count="" do="" done="" env:="" eof="" exec="" execute="" f="$(ls" head="" image:="" integrity="" keycloak="" keycloak-*.dump="" keycloak-db-backup="" keycloak;="" kind:="" kubectl="" metadata:="" mountpath:="" name:="" namespace:="" never="" persistentvolumeclaim:="" pg_isready="" pg_restore="" pod="" postgres="" postgres:15="" postgres_db="" postgres_password="" postgres_user="" pre-acquired="" psql="" q="SELECT 'realm', count(*) FROM realm UNION ALL SELECT 'client', count(*) FROM client UNION ALL SELECT 'user_entity', count(*) FROM user_entity;" readonly:="" record="" restartpolicy:="" restore="" restore-test="" sha256sum="" sleep="" spec:="" the="" true="" until="" v1="" value:="" verify="" volumemounts:="" volumes:="" wait="" |=""> count-restore.txt
+diff -u count-before.txt count-restore.txt && echo "CHECK_SUCCESS: Record counts match baseline."
 
 # Clean up resources
 kubectl delete pod restore-test -n keycloak
@@ -227,7 +227,7 @@ This recovery flow is for cases where the local PV (`/data`) is physically lost 
 ```bash
 # Back up the target StatefulSet definition and delete it
 kubectl patch keycloak keycloak -n keycloak --type merge -p '{"spec":{"instances":0}}'
-kubectl get sts postgresql-db -n keycloak -o yaml &gt; sts-backup.yaml
+kubectl get sts postgresql-db -n keycloak -o yaml > sts-backup.yaml
 kubectl delete sts postgresql-db -n keycloak
 
 # Recreate the StatefulSet by reallocating to PV/PVC on the new node
@@ -258,7 +258,7 @@ statefulset.apps/postgresql-db   1/1     45d   postgres     postgres:15
 NAME                READY   STATUS    RESTARTS   AGE   IP            NODE
 pod/postgresql-db-0 1/1     Running   0          45d   10.244.3.12   infra-node-02
 
-$ kubectl exec -n keycloak restore-test -- bash -c 'cd /backup &amp;&amp; sha256sum -c keycloak-20261121-020000.dump.sha256'
+$ kubectl exec -n keycloak restore-test -- bash -c 'cd /backup && sha256sum -c keycloak-20261121-020000.dump.sha256'
 keycloak-20261121-020000.dump: OK
 
 $ kubectl exec -n keycloak restore-test -- bash -c 'pg_restore -U keycloak -d keycloak --no-owner --exit-on-error keycloak-20261121-020000.dump'

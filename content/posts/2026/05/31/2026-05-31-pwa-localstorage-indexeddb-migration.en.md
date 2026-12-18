@@ -3,6 +3,7 @@ title: "Analysis of LocalStorage Data Loss in PWA and IndexedDB Migration Steps 
 slug: "pwa-localstorage-indexeddb-migration"
 date: 2026-05-22T10:42:03+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Analyzes the root cause of sudden LocalStorage data loss in PWA environments and explains the migration to IndexedDB using localForage and verification steps for data persistence."
 categories: ["DevOps Logistics"]
@@ -136,7 +137,7 @@ Execute `navigator.storage.estimate()` from the console to check the allocated q
 
 
 ```javascript
-if (navigator.storage &amp;&amp; navigator.storage.estimate) {
+if (navigator.storage && navigator.storage.estimate) {
 navigator.storage.estimate().then(estimate => {
 console.log(`Quota: ${estimate.quota} bytes`);
 console.log(`Usage: ${estimate.usage} bytes`);
@@ -166,7 +167,7 @@ Explicitly request the browser to exclude the storage from automatic deletion ta
 
 
 ```javascript
-if (navigator.storage &amp;&amp; navigator.storage.persist) {
+if (navigator.storage && navigator.storage.persist) {
 navigator.storage.persist().then(granted => {
 console.log(`Persistent storage granted: ${granted}`);
 });

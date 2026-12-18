@@ -3,6 +3,7 @@ title: "Next.js・NestJSマルチコンテナ構成におけるNginxリバース
 slug: "nginx-reverse-proxy-docker-multi-tier"
 date: 2026-11-17T10:47:43+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Next.jsとNestJS、MySQLで構成されるマルチコンテナ環境において、Nginxリバースプロキシを用いたL7ルーティングとDockerブリッジネットワークのポートバインディング構造を解説します。"
 categories: ["Linux System Admin"]
@@ -132,7 +133,7 @@ server {
 コンテナネットワークを構築する際、コンテナ内部ポートの開放状態（Exposed）とホストインターフェースへの公開状態（Published）の違いを正確に把握する必要があります。
 
 * <b>未公開の内部状態 (`80/tcp`):</b> ソケットはコンテナ内部のネットワークスタックでのみLISTENしています。Dockerネットワーク外部（ホストOSやクライアント）からの直接接続は拒否されます。
-* <b>公開された外部状態 (`0.0.0.0:80-&gt;80/tcp`):</b> ホストOSの全ネットワークインターフェース（`0.0.0.0`）のポート80がコンテナ内部のポート80へ転送されます。これにより、AWS EC2などのパブリックIPまたはALB経由のトラフィックが正しくインフラ内部へと転送されます。
+* <b>公開された外部状態 (`0.0.0.0:80->80/tcp`):</b> ホストOSの全ネットワークインターフェース（`0.0.0.0`）のポート80がコンテナ内部のポート80へ転送されます。これにより、AWS EC2などのパブリックIPまたはALB経由のトラフィックが正しくインフラ内部へと転送されます。
 
 ## 稼働検証とステータス確認
 
@@ -144,7 +145,7 @@ NAME        IMAGE          COMMAND                  SERVICE     CREATED         
 backend     app-backend    "docker-entrypoint.s…"   backend     5 minutes ago   Up 5 minutes   4000/tcp
 database    mysql:8.0      "docker-entrypoint.s…"   database    5 minutes ago   Up 5 minutes   3306/tcp, 33060/tcp
 frontend    app-frontend   "docker-entrypoint.s…"   frontend    5 minutes ago   Up 5 minutes   3000/tcp
-nginx       nginx:alpine   "/docker-entrypoint.…"   nginx       5 minutes ago   Up 5 minutes   0.0.0.0:80-&gt;80/tcp, :::80-&gt;80/tcp
+nginx       nginx:alpine   "/docker-entrypoint.…"   nginx       5 minutes ago   Up 5 minutes   0.0.0.0:80->80/tcp, :::80->80/tcp
 
 $ curl -i http://localhost/api/posts
 HTTP/1.1 200 OK

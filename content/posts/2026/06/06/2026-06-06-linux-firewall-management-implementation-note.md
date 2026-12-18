@@ -3,6 +3,8 @@ title: "Linuxファイアウォール管理ツールの実装仕様：firewalld,
 slug: "linux-firewall-management-implementation-note"
 date: 2026-06-06T18:07:48+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
+aliases: ["/p/linux-firewall-management-systems-analysis/"]
 image: ""
 description: "Rocky LinuxとUbuntuにおける主要なファイアウォール管理ツール（firewalld, UFW, iptables, nftables）の具体的な設定手順とアーキテクチャの相違点について、実務的なコマンド体系を中心に解説します。"
 categories: ["Linux System Admin"]
@@ -65,7 +67,7 @@ UFWを有効化する際、リモート接続が遮断されないようSSHの�
 
 ```bash
 # UFWのインストール
-apt update &amp;&amp; apt install ufw -y
+apt update && apt install ufw -y
 
 # SSHを許可してから有効化
 ufw allow ssh

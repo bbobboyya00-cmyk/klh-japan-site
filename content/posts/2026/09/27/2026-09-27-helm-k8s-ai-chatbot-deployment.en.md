@@ -2,7 +2,7 @@
 title: "Review a Helm chart for a chatbot before a staging rollout"
 slug: "helm-k8s-ai-chatbot-deployment"
 date: 2026-09-27T10:08:25+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Check service selectors, TLS references and credential rotation using synthetic inputs."

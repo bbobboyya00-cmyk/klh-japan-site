@@ -2,7 +2,7 @@
 title: "ZroAct Stage 2におけるリアルタイム並列処理パイプラインの設計と非同期最適化"
 slug: "zroact-stage2-parallel-pipeline-optimization"
 date: 2026-06-21T10:15:12+09:00
-draft: false
+draft: true
 image: ""
 description: "ZroAct Stage 2の推論パイプラインにおける同期ボトルネックを解消するため、asyncio、run_in_executor、およびProducer-Consumerパターンを用いた非同期並列化手法をアーキテクチャの観点から解説します。"
 categories: ["Backend Architecture"]

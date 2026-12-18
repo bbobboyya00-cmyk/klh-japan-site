@@ -3,6 +3,7 @@ title: "Docker ComposeからKubernetesへの移行におけるアーキテクチ
 slug: "docker-compose-to-kubernetes-migration-strategy"
 date: 2026-07-11T10:06:06+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Docker ComposeからKubernetesへの移行期における、Node.jsランタイムの選定、ヘルスチェックの実装、およびグレースフルシャットダウンの設計指針を解説します。"
 categories: ["DevOps Logistics"]
@@ -52,12 +53,12 @@ const state = {
 };
 
 // 起動時の初期化処理（DB接続確認など）をシミュレート
-setTimeout(() =&gt; {
+setTimeout(() => {
   state.isReady = true;
   console.log('Application is ready to serve traffic');
 }, 5000);
 
-const server = http.createServer((req, res) =&gt; {
+const server = http.createServer((req, res) => {
   // Liveness Probe: プロセスが生存しているか
   if (req.url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -66,7 +67,7 @@ const server = http.createServer((req, res) =&gt; {
 
   // Readiness Probe: トラフィックをルーティングして良いか
   if (req.url === '/readyz') {
-    if (state.isReady &amp;&amp; !state.isShuttingDown) {
+    if (state.isReady && !state.isShuttingDown) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ status: 'ready' }));
     }
@@ -90,7 +91,7 @@ services:
   api:
     build: .
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=&gt;process.exit(r.ok?0:1)).catch(()=&gt;process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -102,25 +103,25 @@ services:
 Kubernetes環境では、ローリングアップデートやノードの再スケジューリングにより、コンテナの破棄が頻繁に発生します。SIGTERMシグナルを適切にハンドリングし、仕掛かり中のリクエストを完了させてから終了する「グレースフルシャットダウン」の実装が不可欠です。⚠️
 
 ```javascript
-const shutdown = (signal) =&gt; {
+const shutdown = (signal) => {
   console.log(`${signal} received. Starting graceful shutdown...`);
   state.isShuttingDown = true;
 
-  server.close(() =&gt; {
+  server.close(() => {
     console.log('Http server closed.');
     // DB接続のクローズなどをここに記述
     process.exit(0);
   });
 
   // 強制終了タイマー（K8sのterminationGracePeriodSecondsに合わせる）
-  setTimeout(() =&gt; {
+  setTimeout(() => {
     console.error('Could not close connections in time, forcefully shutting down');
     process.exit(1);
   }, 25000);
 };
 
-process.on('SIGTERM', () =&gt; shutdown('SIGTERM'));
-process.on('SIGINT', () =&gt; shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 ```
 
 ## Troubleshooting: 移行時に直面する典型的な課題
@@ -141,7 +142,7 @@ process.on('SIGINT', () =&gt; shutdown('SIGINT'));
 # コンテナのステータスとヘルスチェック結果の確認
 $ docker ps --format "table {{.Names}}	{{.Status}}	{{.Ports}}"
 NAMES               STATUS                     PORTS
-app-v22-jod         Up 5 minutes (healthy)     0.0.0.0:3000-&gt;3000/tcp
+app-v22-jod         Up 5 minutes (healthy)     0.0.0.0:3000->3000/tcp
 
 # ヘルスチェックエンドポイントへのリクエスト検証
 $ curl -i http://localhost:3000/readyz

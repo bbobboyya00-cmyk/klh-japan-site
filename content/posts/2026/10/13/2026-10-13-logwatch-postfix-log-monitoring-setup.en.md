@@ -3,7 +3,7 @@ title: "Design of System Log Aggregation and Periodic Delivery Using Logwatch an
 slug: "logwatch-postfix-log-monitoring-setup"
 date: 2026-10-13T10:14:12+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Implementation procedure for log monitoring using Logwatch and Postfix in an Ubuntu 24.04 environment. Covers configuration file definitions, cron integration, and Postfix delivery troubleshooting."
 categories: ["Linux System Admin"]
@@ -29,7 +29,7 @@ Logwatch parses log files for each service (SSH, iptables, Apache, Postfix, cron
 | Linux Node (Ubuntu 24.04.4 LTS)                             |
 |                                                             |
 |  /var/log/auth.log ---+                                     |
-|  /var/log/syslog   ---+--&gt; [ Logwatch Engine ]              |
+|  /var/log/syslog   ---+--> [ Logwatch Engine ]              |
 |  /var/log/mail.log ---+       |                             |
 |                               v                             |
 |                      [ /usr/sbin/sendmail ]                 |

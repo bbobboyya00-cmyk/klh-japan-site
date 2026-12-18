@@ -3,6 +3,7 @@ title: "Implementing High-Performance Data Streaming with React 18 and SSE"
 slug: "react18-sse-streaming-implementation"
 date: 2026-06-27T10:48:24+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Implementation methods for achieving low-latency streaming on Edge Runtime by combining React 18 Suspense and SSE. Details practical operational points such as avoiding proxy buffering and reconnection logic."
 categories: ["Backend Architecture"]
@@ -32,7 +33,7 @@ async function SlowSection() {
   // Data fetching with intentional delay
   const data = await fetch('https://api.example.com/slow-endpoint', {
     cache: 'no-store'
-  }).then((res) =&gt; res.json());
+  }).then((res) => res.json());
 
   return (
     <section classname="p-4 border rounded">
@@ -49,7 +50,7 @@ export default function Page() {
     <main classname="container mx-auto">
 <h1>Streaming SSR Demo</h1>
       {/* Fallback is sent immediately without waiting for SlowSection to resolve */}
-      <suspense classname="animate-pulse" fallback="{&lt;div">Loading...}&gt;
+      <suspense classname="animate-pulse" fallback="{<div">Loading...}>
         <slowsection></slowsection>
 </suspense>
 </main>
@@ -71,7 +72,7 @@ export async function GET() {
 
   const stream = new ReadableStream({
     start(controller) {
-      const send = (data: any) =&gt; {
+      const send = (data: any) => {
         const chunk = `data: ${JSON.stringify(data)}
 
 `;
@@ -82,19 +83,19 @@ export async function GET() {
       send({ status: 'connected', timestamp: Date.now() });
 
       // Simulated data push
-      const timer = setInterval(() =&gt; {
+      const timer = setInterval(() => {
         send({ value: Math.random(), ts: Date.now() });
       }, 1000);
 
       // Heartbeat to prevent proxy timeouts (15-second interval)
-      const heartbeat = setInterval(() =&gt; {
+      const heartbeat = setInterval(() => {
         controller.enqueue(encoder.encode(':keep-alive
 
 '));
       }, 15000);
 
       // Cleanup when connection is closed
-      return () =&gt; {
+      return () => {
         clearInterval(timer);
         clearInterval(heartbeat);
       };
@@ -128,25 +129,25 @@ export function useSSE<t>(url: string) {
   const [data, setData] = useState<t[]>([]);
   const eventSourceRef = useRef<eventsource null="" |="">(null);
 
-  useEffect(() =&gt; {
+  useEffect(() => {
     const es = new EventSource(url);
     eventSourceRef.current = es;
 
-    es.onmessage = (event) =&gt; {
+    es.onmessage = (event) => {
       try {
         const parsed = JSON.parse(event.data);
-        setData((prev) =&gt; [...prev, parsed]);
+        setData((prev) => [...prev, parsed]);
       } catch (err) {
         console.error('Parse error:', err);
       }
     };
 
-    es.onerror = () =&gt; {
+    es.onerror = () => {
       console.error('SSE connection failed. Attempting to reconnect...');
       es.close();
     };
 
-    return () =&gt; {
+    return () => {
       es.close();
     };
   }, [url]);
@@ -162,7 +163,7 @@ In scenarios where EventSource is restricted or when streaming requires flexible
 
 
 ```javascript
-async function consumeNDJSON(response: Response, onChunk: (data: any) =&gt; void) {
+async function consumeNDJSON(response: Response, onChunk: (data: any) => void) {
   const reader = response.body?.getReader();
   if (!reader) return;
 

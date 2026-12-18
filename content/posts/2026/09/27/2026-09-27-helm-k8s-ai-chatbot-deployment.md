@@ -2,7 +2,7 @@
 title: "医療系AIチャットボットをKubernetesへ展開するHelm v3チャート構成とGitOpsパイプライン"
 slug: "helm-k8s-ai-chatbot-deployment"
 date: 2026-09-27T10:08:23+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "病院のEMR連携およびOpenAI APIを利用するAIチャットボットを、Helm v3とArgoCDを用いてKubernetes上に安全かつ宣言的に構築する手法を解説します。"

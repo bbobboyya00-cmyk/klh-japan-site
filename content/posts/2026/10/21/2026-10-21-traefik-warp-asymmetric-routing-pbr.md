@@ -3,7 +3,7 @@ title: "TraefikとCloudflare WARP併用時の非対称ルーティング障害�
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:06+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "TraefikリバースプロキシとCloudflare WARP共存環境で発生した非対称ルーティングによる接続タイムアウト障害の根本原因解析と、PBRを用いたパケット軌道修正の技術記録。"
 categories: ["Linux System Admin"]
@@ -26,7 +26,7 @@ Telegram連携用クリップボードWebサービス（<code>copy.ds2qgd.dedyn.
 5. <b>物理インターフェース検証</b>: ホストの物理NIC（<code>enp4s0</code>）に対してパケットキャプチャを実行した結果、外部クライアントからの<code>TCP SYN</code>パケットは境界ルータおよびホストNICに到達していることを確認。
 
 ```text
-[Client] ---&gt; (TCP 443 SYN) ---&gt; [enp4s0 (Host)] ---&gt; [iptables DNAT] ---&gt; [br-77da1b8f5618] ---&gt; [Traefik 172.20.0.11]
+[Client] ---> (TCP 443 SYN) ---> [enp4s0 (Host)] ---> [iptables DNAT] ---> [br-77da1b8f5618] ---> [Traefik 172.20.0.11]
 ```
 
 この時点でインバウンド通信はプロキシコンテナまで正常に到達しており、パケットドロップまたは経路喪失がリバースパス（エグレス）側で発生していることが特定されました。
@@ -154,14 +154,14 @@ cache iif br-77da1b8f5618
 $ sudo tcpdump -nn -i enp4s0 port 443
 tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
 listening on enp4s0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
-14:22:01.104231 IP 203.0.113.45.54122 &gt; 192.168.1.50.443: Flags [S], seq 382109281, win 65535, options [mss 1460,sackOK,TS val 2831920 ecr 0], length 0
-14:22:01.104412 IP 192.168.1.50.443 &gt; 203.0.113.45.54122: Flags [S.], seq 109283912, ack 382109282, win 65160, options [mss 1460,sackOK,TS val 9481230 ecr 2831920], length 0
-14:22:01.142109 IP 203.0.113.45.54122 &gt; 192.168.1.50.443: Flags [.], ack 1, win 65535, length 0
-14:22:01.144512 IP 203.0.113.45.54122 &gt; 192.168.1.50.443: Flags [P.], seq 1:518, ack 1, win 65535, length 517
-14:22:01.146201 IP 192.168.1.50.443 &gt; 203.0.113.45.54122: Flags [P.], seq 1:1420, ack 518, win 65160, length 1419
-14:22:01.210419 IP 203.0.113.45.54122 &gt; 192.168.1.50.443: Flags [F.], seq 518, ack 1420, win 65535, length 0
-14:22:01.210582 IP 192.168.1.50.443 &gt; 203.0.113.45.54122: Flags [F.], seq 1420, ack 519, win 65160, length 0
-14:22:01.248102 IP 203.0.113.45.54122 &gt; 192.168.1.50.443: Flags [.], ack 1421, win 65535, length 0
+14:22:01.104231 IP 203.0.113.45.54122 > 192.168.1.50.443: Flags [S], seq 382109281, win 65535, options [mss 1460,sackOK,TS val 2831920 ecr 0], length 0
+14:22:01.104412 IP 192.168.1.50.443 > 203.0.113.45.54122: Flags [S.], seq 109283912, ack 382109282, win 65160, options [mss 1460,sackOK,TS val 9481230 ecr 2831920], length 0
+14:22:01.142109 IP 203.0.113.45.54122 > 192.168.1.50.443: Flags [.], ack 1, win 65535, length 0
+14:22:01.144512 IP 203.0.113.45.54122 > 192.168.1.50.443: Flags [P.], seq 1:518, ack 1, win 65535, length 517
+14:22:01.146201 IP 192.168.1.50.443 > 203.0.113.45.54122: Flags [P.], seq 1:1420, ack 518, win 65160, length 1419
+14:22:01.210419 IP 203.0.113.45.54122 > 192.168.1.50.443: Flags [F.], seq 518, ack 1420, win 65535, length 0
+14:22:01.210582 IP 192.168.1.50.443 > 203.0.113.45.54122: Flags [F.], seq 1420, ack 519, win 65160, length 0
+14:22:01.248102 IP 203.0.113.45.54122 > 192.168.1.50.443: Flags [.], ack 1421, win 65535, length 0
 
 8 packets captured
 8 packets received by filter

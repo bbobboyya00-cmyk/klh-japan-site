@@ -3,7 +3,7 @@ title: "Ubuntu 24.04におけるNginx公式リポジトリの導入とKong Gatew
 slug: "ubuntu-nginx-kong-reverse-proxy"
 date: 2026-12-09T10:26:05+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Ubuntu 24.04 LTS環境にてNginx公式APTリポジトリから安定版を導入し、静的ファイル配信とKong Gatewayへの/api/転送ルーティングを構成する検証手順。"
 categories: ["Linux System Admin"]
@@ -52,8 +52,8 @@ author: "K-Life Hack"
 TLS経由のパッケージ取得および署名検証に必要なユーティリティを導入し、Nginx公式のGPG鍵を取得してバイナリキーリングに変換します。
 
 ```bash
-sudo apt-get update &gt;/dev/null &amp;&amp; sudo apt-get install -y curl gnupg2 ca-certificates lsb-release &gt;/dev/null 2&gt;&amp;1
-curl -s https://nginx.org/keys/nginx_signing.key | gpg --dearmor | sudo tee /usr/share/keyrings/nginx-archive-keyring.gpg &gt;/dev/null
+sudo apt-get update >/dev/null && sudo apt-get install -y curl gnupg2 ca-certificates lsb-release >/dev/null 2>&1
+curl -s https://nginx.org/keys/nginx_signing.key | gpg --dearmor | sudo tee /usr/share/keyrings/nginx-archive-keyring.gpg >/dev/null
 ls -l /usr/share/keyrings/nginx-archive-keyring.gpg
 
 ```
@@ -80,7 +80,7 @@ deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/
 インデックスを更新した上でNginxをインストールし、導入元ソースが <code>nginx.org</code> であることを確認します。
 
 ```bash
-sudo apt-get update &gt;/dev/null &amp;&amp; sudo apt-get install -y nginx 2&gt;&amp;1 | grep -vE "^debconf|dpkg-preconfigure"
+sudo apt-get update >/dev/null && sudo apt-get install -y nginx 2>&1 | grep -vE "^debconf|dpkg-preconfigure"
 nginx -v; apt-cache policy nginx | grep -E "Installed|nginx.org" | head -2
 
 ```
@@ -101,7 +101,7 @@ nginx version: nginx/1.30.8
 <code>/etc/nginx/conf.d/api-gateway.conf</code> に設定を出力します。
 
 ```bash
-sudo tee /etc/nginx/conf.d/api-gateway.conf &gt;/dev/null &lt;&lt;'EOF'
+sudo tee /etc/nginx/conf.d/api-gateway.conf >/dev/null <<'EOF'
 upstream api_gateway {
 server kong-gw:8000;
 keepalive 32;
@@ -153,8 +153,8 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 
 ```bash
 echo '<!DOCTYPE html>
-<title>Test Page</title><h1>Service Active</h1>' | sudo tee /usr/share/nginx/html/index.html &gt;/dev/null
-sudo systemctl enable --now nginx 2&gt;&amp;1 | tail -1; systemctl is-active nginx
+<title>Test Page</title><h1>Service Active</h1>' | sudo tee /usr/share/nginx/html/index.html >/dev/null
+sudo systemctl enable --now nginx 2>&1 | tail -1; systemctl is-active nginx
 
 ```
 

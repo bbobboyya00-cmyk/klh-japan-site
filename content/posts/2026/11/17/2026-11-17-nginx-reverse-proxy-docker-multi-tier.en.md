@@ -3,6 +3,7 @@ title: "Nginx Reverse Proxy Design and Port Binding in a Next.js / NestJS Multi-
 slug: "nginx-reverse-proxy-docker-multi-tier"
 date: 2026-11-17T10:47:44+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains L7 routing using an Nginx reverse proxy and Docker bridge network port binding architecture in a multi-container environment comprising Next.js, NestJS, and MySQL."
 categories: ["Linux System Admin"]
@@ -142,7 +143,7 @@ When architecting container networks, it is critical to accurately distinguish b
 
 
 * <b>Unpublished Internal State (`80/tcp`):</b> The socket is LISTENing only on the container's internal network stack. Direct connections from outside the Docker network (the host OS or external clients) are rejected.
-* <b>Published External State (`0.0.0.0:80-&gt;80/tcp`):</b> Port 80 on all network interfaces of the host OS (`0.0.0.0`) is forwarded to port 80 inside the container. This enables traffic arriving via public IPs, such as on AWS EC2 or through an ALB, to be correctly forwarded into the infrastructure.
+* <b>Published External State (`0.0.0.0:80->80/tcp`):</b> Port 80 on all network interfaces of the host OS (`0.0.0.0`) is forwarded to port 80 inside the container. This enables traffic arriving via public IPs, such as on AWS EC2 or through an ALB, to be correctly forwarded into the infrastructure.
 
 ## Operational Verification and Status Checks
 
@@ -156,7 +157,7 @@ NAME        IMAGE          COMMAND                  SERVICE     CREATED         
 backend     app-backend    "docker-entrypoint.s…"   backend     5 minutes ago   Up 5 minutes   4000/tcp
 database    mysql:8.0      "docker-entrypoint.s…"   database    5 minutes ago   Up 5 minutes   3306/tcp, 33060/tcp
 frontend    app-frontend   "docker-entrypoint.s…"   frontend    5 minutes ago   Up 5 minutes   3000/tcp
-nginx       nginx:alpine   "/docker-entrypoint.…"   nginx       5 minutes ago   Up 5 minutes   0.0.0.0:80-&gt;80/tcp, :::80-&gt;80/tcp
+nginx       nginx:alpine   "/docker-entrypoint.…"   nginx       5 minutes ago   Up 5 minutes   0.0.0.0:80->80/tcp, :::80->80/tcp
 
 $ curl -i http://localhost/api/posts
 HTTP/1.1 200 OK

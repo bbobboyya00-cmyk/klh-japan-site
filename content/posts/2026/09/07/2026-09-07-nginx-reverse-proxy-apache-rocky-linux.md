@@ -3,6 +3,7 @@ title: "Rocky Linux 9におけるNginxリバースプロキシ構成とApacheポ
 slug: "nginx-reverse-proxy-apache-rocky-linux"
 date: 2026-09-07T10:03:58+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Rocky Linux 9環境でNginxをリバースプロキシとして導入し、既存Apacheのポート80競合解消からSELinuxネットワークリレー設定、502エラー対策までを整理します。"
 categories: ["Linux System Admin"]
@@ -18,13 +19,13 @@ Webシステムのトラフィック増大に伴い、従来のプロセス／�
                   +----------------------------------------------+
                   |               Rocky Linux 9                  |
                   |                                              |
-[ Client ] ------&gt;| [ Port 80: Nginx ]                           |
+[ Client ] ------>| [ Port 80: Nginx ]                           |
  (Browser)   HTTP |        |                                     |
                   |        | proxy_pass (Internal Forwarding)    |
                   |        v                                     |
                   | [ Port 8080: Apache HTTP Server ]            |
                   |        |                                     |
-                  |        +--&gt; VirtualHost: site-a.com          |
+                  |        +--> VirtualHost: site-a.com          |
                   +----------------------------------------------+
 ```
 

@@ -3,6 +3,7 @@ title: "Nexus Repositoryを活用したアーティファクト管理の設計�
 slug: "nexus-repository-artifact-management-design"
 date: 2026-07-09T10:37:04+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Nexus RepositoryのHosted/Proxy/Group構成、Maven/npm/Dockerクライアント設定、クリーンアップポリシー、トラブルシューティング手法を解説する技術分析ノート。"
 categories: ["DevOps Logistics"]
@@ -88,7 +89,7 @@ Mavenビルドにおいて、外部への直接アクセスを遮断し、Nexus�
 ### ⚠️ Friction Point 2: プロキシリポジトリ経由のSSLハンドシェイクエラー (PKIX path building failed)
 
 * <b>原因</b>: 社内プロキシやSSL可視化アプライアンスが介在する場合、外部レジストリ（Maven Central等）の証明書チェーンが切断され、Nexusが動作するJVMが接続を拒否します。
-* <b>対策</b>: Nexusの管理画面（`Security -&gt; SSL Certificates`）から対象ホストの証明書を直接取得し、Nexusの信頼済み証明書ストア（Truststore）に追加します。
+* <b>対策</b>: Nexusの管理画面（`Security -> SSL Certificates`）から対象ホストの証明書を直接取得し、Nexusの信頼済み証明書ストア（Truststore）に追加します。
 
 ## 5. 運用検証ログ (Operational Verifications)
 

@@ -3,6 +3,7 @@ title: "MacBookとDocker Caddyによる自動TLS対応エッジサーバー構�
 slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:19+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "MacBookとDocker環境においてCaddyリバースプロキシを活用し、自動証明書発行とポートフォワーディングを組み合わせたパブリック公開手順を解説します。"
 categories: ["DevOps Logistics"]
@@ -28,7 +29,7 @@ author: "K-Life Hack"
 [パブリックWAN IP] (ISPルーター / ゲートウェイ)
        │
        ▼
-[ポートフォワーディング処理] (外部 80/443 -&gt; MacBook LAN IP)
+[ポートフォワーディング処理] (外部 80/443 -> MacBook LAN IP)
        │
        ▼
 [MacBook ホストOS] (ホームサーバー)
@@ -177,7 +178,7 @@ your-domain.com {
 ```text
 $ docker ps --format "table {{.Names}}	{{.Status}}	{{.Ports}}"
 NAMES          STATUS          PORTS
-caddy-server   Up 12 minutes   0.0.0.0:80-&gt;80/tcp, 0.0.0.0:443-&gt;443/tcp, 0.0.0.0:443-&gt;443/udp
+caddy-server   Up 12 minutes   0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 0.0.0.0:443->443/udp
 
 $ ss -tulpn | grep -E ':(80|443)'
 tcp   LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("docker-proxy",pid=14201,fd=4))

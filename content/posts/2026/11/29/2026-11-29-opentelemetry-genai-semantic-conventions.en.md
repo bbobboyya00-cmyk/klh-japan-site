@@ -3,6 +3,7 @@ title: "Implementing LLM Pipeline Observability Infrastructure with OpenTelemetr
 slug: "opentelemetry-genai-semantic-conventions"
 date: 2026-11-29T10:45:48+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical note on implementing distributed tracing, token aggregation, and data redaction for LLM/RAG pipelines using OpenTelemetry architecture and GenAI Semantic Conventions."
 categories: ["Backend Architecture"]
@@ -24,14 +25,14 @@ OpenTelemetry is a framework that collects, processes, and exports traces, metri
 +--------------------------------------------------------------------------------------------------+
 |                                    OpenTelemetry (OTel) Scope                                    |
 |                                                                                                  |
-|  [Applications &amp; AI Pipelines]                                                                   |
+|  [Applications & AI Pipelines]                                                                   |
 |          │                                                                                       |
 |          ▼                                                                                       |
 |   Instrumentation ──────► Collection ──────► Processing / Transformation ──────► Export Pipeline |
 |  (Tracing, Metrics, Logs)  (gRPC / HTTP OTLP)  (Batching, Filtering, Sampling)   (Vendor-Neutral) |
 |                                                                                         │        |
 |                                                                                         ▼        |
-|                                                       [Storage &amp; Visualization Backends]         |
+|                                                       [Storage & Visualization Backends]         |
 |                                                       Prometheus, Jaeger, Grafana Tempo,         |
 |                                                       Datadog, Arize Phoenix, Langfuse           |
 +--------------------------------------------------------------------------------------------------+
@@ -80,7 +81,7 @@ Traceloop.init(
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
 @tool(name="vector_search")
-def search_vector_db(query: str) -&gt; list[str]:
+def search_vector_db(query: str) -> list[str]:
     # Document retrieval process compliant with gen_ai.retrieval specifications
     return [
         "OpenTelemetry standardizes metrics, traces, and logs across cloud environments.",
@@ -88,7 +89,7 @@ def search_vector_db(query: str) -&gt; list[str]:
     ]
 
 @task(name="synthesize_prompt")
-def construct_prompt(query: str, contexts: list[str]) -&gt; str:
+def construct_prompt(query: str, contexts: list[str]) -> str:
     context_str = "
 ".join(contexts)
     return f"Context:
@@ -98,7 +99,7 @@ Question: {query}
 Answer:"
 
 @workflow(name="rag_pipeline")
-def run_pipeline(user_query: str) -&gt; str:
+def run_pipeline(user_query: str) -> str:
     # 1. Context retrieval from knowledge base
     contexts = search_vector_db(query=user_query)
     

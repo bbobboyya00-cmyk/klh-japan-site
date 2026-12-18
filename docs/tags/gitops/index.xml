@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Gitops on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/gitops/</link><description>Recent content in Gitops on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 05 Dec 2026 10:06:35 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/gitops/index.xml" rel="self" type="application/rss+xml"/><item><title>Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造</title><link>https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/</link><pubDate>Sat, 05 Dec 2026 10:06:35 +0900</pubDate><guid>https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/</guid><description>&lt;p&gt;Kubernetesクラスタの運用規模がマイクロサービス化に伴って拡大すると、手動の&lt;code&gt;kubectl apply&lt;/code&gt;やCIパイプラインからの直接デプロイは構成ドリフトとトレーサビリティの喪失を招きます。クラスタの運用状態（Live State）と設定定義（Desired State）の乖離を防ぎ、人的介入による誤設定を排除するためには、Gitリポジトリを唯一の信頼できる情報源（Single Source of Truth）として宣言的に同期するGitOpsパイプラインの導入が求められます。特にHelmチャートによるマニフェスト共通化とArgo CDによる継続的差分検知を組み合わせる環境では、コンテナイメージのタグ管理や同期ライフサイクルの設計が配信信頼性を左右します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Gitops on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/gitops/</link><description>Recent content in Gitops on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/gitops/index.xml" rel="self" type="application/rss+xml"/><item><title>Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造</title><link>https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/</link><pubDate>Sat, 05 Dec 2026 10:06:35 +0900</pubDate><guid>https://klifehack.com/p/eks-argo-cd-helm-gitops-reconciliation/</guid><description>&lt;p&gt;Kubernetesクラスタの運用規模がマイクロサービス化に伴って拡大すると、手動の&lt;code&gt;kubectl apply&lt;/code&gt;やCIパイプラインからの直接デプロイは構成ドリフトとトレーサビリティの喪失を招きます。クラスタの運用状態（Live State）と設定定義（Desired State）の乖離を防ぎ、人的介入による誤設定を排除するためには、Gitリポジトリを唯一の信頼できる情報源（Single Source of Truth）として宣言的に同期するGitOpsパイプラインの導入が求められます。特にHelmチャートによるマニフェスト共通化とArgo CDによる継続的差分検知を組み合わせる環境では、コンテナイメージのタグ管理や同期ライフサイクルの設計が配信信頼性を左右します。&lt;/p&gt;
 &lt;h2 id="デプロイメントライフサイクルの分離構造"&gt;デプロイメントライフサイクルの分離構造
 &lt;/h2&gt;&lt;p&gt;GitOpsアプローチでは、ビジネスロジックを管理するアプリケーションリポジトリと、Kubernetesリソースの配備構成を管理するGitOps構成リポジトリを厳密に分離します。CIプロセスが直接EKSクラスタと通信する権限を持たせないことにより、クラスタへの直接変更リスクを遮断します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt;[Developer]
@@ -7,18 +7,18 @@
 [Application Repo (main)]
  │ (2) CI Pipeline Triggered
  ▼
-[Amazon ECR] ──&amp;amp;gt; Container Image Push (Tag: Git Commit SHA)
+[Amazon ECR] ──&amp;gt; Container Image Push (Tag: Git Commit SHA)
  │
  │ (3) CI commits new tag to values.yaml
  ▼
 [GitOps Repo (Helm Values)]
  │
- │ (4) Polling &amp;amp;amp; Drift Detection (OutOfSync)
+ │ (4) Polling &amp;amp; Drift Detection (OutOfSync)
  ▼
 [Argo CD Controller]
  │ (5) Apply Manifests (Sync Action)
  ▼
-[Amazon EKS Cluster] ──&amp;amp;gt; RollingUpdate Execution
+[Amazon EKS Cluster] ──&amp;gt; RollingUpdate Execution
 &lt;/code&gt;&lt;/pre&gt;&lt;ol&gt;
 &lt;li&gt;&lt;b&gt;メインラインへの統合&lt;/b&gt;: アプリケーションコードの変更はPull Request経由でレビューを経て&lt;code&gt;main&lt;/code&gt;ブランチへマージされます。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;ビルドおよびレジストリ登録&lt;/b&gt;: CIパイプライン（GitHub Actions、GitLab CIなど）がコンテナイメージをビルドし、コミットSHAを付与してAmazon ECRへプッシュします。&lt;/li&gt;

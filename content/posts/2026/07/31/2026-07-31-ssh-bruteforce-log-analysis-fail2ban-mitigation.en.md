@@ -3,6 +3,7 @@ title: "SSH Brute-Force Attack Log Analysis and Building Dynamic Defense with Fa
 slug: "ssh-bruteforce-log-analysis-fail2ban-mitigation"
 date: 2026-07-31T10:03:38+09:00
 draft: false
+lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the construction of a Linux authentication log analysis pipeline, the implementation of an automated IP blocking mechanism using Fail2ban, and SSH hardening techniques."
 categories: ["Linux System Admin"]
@@ -43,7 +44,7 @@ To quickly identify top IP addresses with high attack frequencies from large log
 
 
 ```bash
-grep "Failed password" /var/log/auth.log | awk '{for(i=1;i&lt;=NF;i++) if($i=="from") print $(i+1)}' | sort | uniq -c | sort -nr | head -n 10
+grep "Failed password" /var/log/auth.log | awk '{for(i=1;i<=NF;i++) if($i=="from") print $(i+1)}' | sort | uniq -c | sort -nr | head -n 10
 ```
 
 Through <code>awk</code> loop processing, the field immediately following the <code>from</code> token is reliably extracted even when column positions vary depending on the presence of <code>invalid user</code>.
