@@ -2,7 +2,7 @@
 title: "Automated Configuration for LACP and LLDP Frame Pass-Through on Linux Bridges"
 slug: "pnetlab-linux-bridge-lacp-lldp-forwarding"
 date: 2026-10-17T10:09:39+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains a method to automatically resolve the issue where Linux bridges drop LACP and LLDP frames in virtual network environments such as PNETLab, using sysfs group_fwd_mask control and a systemd daemon."

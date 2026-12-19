@@ -1,19 +1,19 @@
 ---
-title: "NginxリバースプロキシによるSSLオフロードとApache mod_remoteip連携の実践"
 slug: "nginx-ssl-offload-apache-mod-remoteip"
 date: 2026-10-11T10:07:10+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "NginxでのSSL終端とバックエンドApacheへのトラフィック転送時における、mod_remoteipを用いたクライアント実IP復元手順と設定検証ログを記録した技術ノート。"
 categories: ["Linux System Admin"]
-tags: ["nginx", "apache", "mod_remoteip", "ssl-offloading", "reverse-proxy"]
 author: "K-Life Hack"
+title: "Apache のログに NGINX の IP しか出ないとき"
+description: "接続元と転送されたアドレスを分けて記録します。信頼する中継元を限定し、直接接続した利用者が指定したヘッダーを本人確認に使わないようにします。"
+tags: ["nginx", "apache", "mod_remoteip"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャの規模が拡大する過程において、各バックエンドノードで個別にSSL/TLS証明書を管理・更新し、暗号化ハンドシェイクのCPUリソースを消費させる設計は、証明書更新の運用漏れやリソース競合を招く要因となります。こうした暗号処理のオーバーヘッドと運用コストを排除するため、エッジ層にリバースプロキシを配置してSSL終端（SSL Offloading）を集約し、バックエンドには平文HTTPで高速にルーティングするアーキテクチャが一般的に採用されます。
+接続元と転送されたアドレスを分けて記録します。信頼する中継元を限定し、直接接続した利用者が指定したヘッダーを本人確認に使わないようにします。
 
-しかし、この構成ではプロキシサーバがバックエンドに対して新しいTCPセッションを確立するため、バックエンドのWebサーバ側（Apache）のアクセスログや内部アプリケーション層において、接続元IPアドレスがプロキシの内部IPでマスクされてしまう問題が生じます。本稿では、Rocky Linux 9上のNginxによるTLS 1.2/1.3終端と、CentOS 7上のApacheにおける<code>mod_remoteip</code>を用いたクライアントIP復元パイプラインの構築・検証手順を整理します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## システムトポロジと設計仕様
 
@@ -24,12 +24,12 @@ author: "K-Life Hack"
 - 内部IP: `192.168.20.11`
 - 役割: Port 80/443リスナー、TLS終端、HTTP/2ネゴシエーション、ヘッダー書き換え
 - <b>バックエンドノード</b>
-- OS: CentOS 7
+- OS: CentOS 7 (legacy)
 - 内部IP: `192.168.20.12`
 - 役割: Apache (`httpd`)、PHPランタイム、平文HTTP（Port 80）でのリクエスト処理
-- <b>ドメイン解決</b>: 対象FQDN（`tech.viahost.co.kr`）はエッジプロキシのIPに紐付けられます。
+- <b>ドメイン解決</b>: 対象FQDN（`edge.example.com`）はエッジプロキシのIPに紐付けられます。
 
-## バックエンドWebサーバのベースライン構築 (CentOS 7)
+## バックエンドWebサーバのベースライン構築 (CentOS 7 (legacy))
 
 バックエンドノード（<code>192.168.20.12</code>）では、外部からの直接HTTPS接続は遮断し、Nginxからの内部転送のみを受け付けます。
 
@@ -51,20 +51,20 @@ Rocky Linux 9ノード（<code>192.168.20.11</code>）にNginxを導入し、暗
 dnf install -y nginx
 ```
 
-VirtualHost設定ファイル（<code>/etc/nginx/conf.d/tech.viahost.co.kr.conf</code>）を作成し、以下のディレクティブを定義します。
+VirtualHost設定ファイル（<code>/etc/nginx/conf.d/edge.example.com.conf</code>）を作成し、以下のディレクティブを定義します。
 
 ```nginx
 # HTTP リスナー - HTTPSへの正規化リダイレクト
 server {
     listen 80;
-    server_name tech.viahost.co.kr;
+    server_name edge.example.com;
     return 301 https://$host$request_uri;
 }
 
 # HTTPS リスナー - SSL終端およびプロキシ転送
 server {
     listen 443 ssl http2;
-    server_name tech.viahost.co.kr;
+    server_name edge.example.com;
 
     # SSL証明書パス
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
@@ -106,7 +106,7 @@ systemctl start nginx
 
 ### 1. モジュールの読み込み確認
 
-CentOS 7のApache 2.4系では、<code>mod_remoteip</code>が標準で同梱されています。設定ファイル内で読み込まれているか確認します。
+CentOS 7 (legacy)のApache 2.4系では、<code>mod_remoteip</code>が標準で同梱されています。設定ファイル内で読み込まれているか確認します。
 
 ```apache
 LoadModule remoteip_module modules/mod_remoteip.so
@@ -138,9 +138,9 @@ LogFormat "%a %l %u %t \"%r\" %>s %b" common
 systemctl restart httpd
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
-リバースプロキシ構成の初期導入時に頻発するフリクションポイントと確認手順です。
+リバースプロキシ構成の初期導入時に頻発する注意点と確認手順です。
 
 ### 1. HTTP 502 Bad Gateway が返却される
 
@@ -170,8 +170,8 @@ systemctl restart httpd
 tcp   LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=15234,fd=6))
 tcp   LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=15234,fd=7))
 
-[root@proxy-node ~]# curl -I -k https://tech.viahost.co.kr/phpinfo.php
-HTTP/2 200 
+[root@proxy-node ~]# curl -I -k https://edge.example.com/phpinfo.php
+HTTP/2 200
 server: nginx/1.20.1
 date: Sun, 11 Oct 2026 04:12:05 GMT
 content-type: text/html; charset=UTF-8
@@ -188,9 +188,9 @@ content-type: text/html; charset=UTF-8
 
 接続元の実IPアドレス（<code>203.0.113.45</code>）が先頭フィールド（<code>%a</code>）に正常に記録されていることが確認できます。
 
-## Configuration Notes
+## 設定時の注意点
 
-- 🛠️ <b>バックエンドクラスタへの拡張</b>: 単一ホストへの転送から冗長構成へ移行する場合、Nginx側で`upstream`ブロックを定義し、ヘルスチェックおよびバランシングアルゴリズムを設定します。
+- <b>バックエンドクラスタへの拡張</b>: 単一ホストへの転送から冗長構成へ移行する場合、Nginx側で`upstream`ブロックを定義し、ヘルスチェックおよびバランシングアルゴリズムを設定します。
 
   ```nginx
   upstream backend_cluster {
@@ -199,4 +199,9 @@ content-type: text/html; charset=UTF-8
   }
   ```
 
-- ⚠️ <b>セキュリティレイヤの統合</b>: エッジプロキシ層にWAF（Web Application Firewall）を組み込むことで、バックエンドへの到達前に悪意のあるリクエストパラメータやインジェクション攻撃を走査・遮断する構成への発展が可能です。
+- <b>セキュリティレイヤの統合</b>: エッジプロキシ層にWAF（Web Application Firewall）を組み込むことで、バックエンドへの到達前に悪意のあるリクエストパラメータやインジェクション攻撃を走査・遮断する構成への発展が可能です。
+
+## 関連資料
+
+- [httpd.apache.org · mod_remoteip](https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html)
+- [NGINX の転送後に Host が内部名になるとき](/p/nginx-proxy-pass-host-header-preservation/)

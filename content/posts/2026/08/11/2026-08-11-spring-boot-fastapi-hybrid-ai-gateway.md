@@ -2,7 +2,7 @@
 title: "Spring BootとFastAPIによる異種マイクロサービス連携とSSEストリーミングの実装"
 slug: "spring-boot-fastapi-hybrid-ai-gateway"
 date: 2026-08-11T10:02:44+09:00
-draft: false
+draft: true
 image: ""
 description: "Spring BootとFastAPIを組み合わせたハイブリッドAIマイクロサービス構成における、非同期SSEストリーミング処理とイベントループのボトルネック回避策を解説します。"
 categories: ["Backend Architecture"]

@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker/</link><description>Recent content in Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker/index.xml" rel="self" type="application/rss+xml"/><item><title>Uptime Kumaを用いたセルフホスト監視基盤のコンテナデプロイと運用検証</title><link>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</link><pubDate>Tue, 15 Dec 2026 10:09:16 +0900</pubDate><guid>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</guid><description>&lt;p&gt;分散インフラやマイクロサービスアーキテクチャの運用において、外部公開エンドポイントや内部サービスの停止を検知できない「サイレントダウンタイム」は、SLA/SLOの遵守において深刻なリスクをもたらします。クラウドプロバイダーが提供するマネージド監視サービスは手軽である一方、監視対象エンドポイントの増加に伴うコスト増や、プライベートサブネット内のリソースに対するプローブ配置の難しさが課題となる場合があります。こうした制約のもとで、リソースフットプリントを最小限に抑えつつ、HTTP(s)、TCP、Ping、DNSなどのアクティブな合成ヘルスチェックを迅速に内製化する手段として、Uptime Kumaのセルフホスト導入が有効な選択肢となります。&lt;/p&gt;
-&lt;p&gt;本稿では、Dockerコンテナを用いたUptime Kuma v2のデプロイメントパイプライン、データ永続化のためのボリューム設計、初期セットアップ手順、および運用時のトラブルシューティング手順を技術的観点からまとめます。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker/</link><description>Recent content in Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker/index.xml" rel="self" type="application/rss+xml"/><item><title>Uptime Kuma が自分のサイトだけを監視できないとき</title><link>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</link><pubDate>Tue, 15 Dec 2026 10:09:16 +0900</pubDate><guid>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</guid><description>&lt;p&gt;ブラウザで開ける URL を監視コンテナでも使えるとは限りません。localhost が指す場所と名前解決の結果を比較し、監視履歴が再作成後も残るかを別に確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="コンテナデプロイメントパイプライン"&gt;コンテナデプロイメントパイプライン
 &lt;/h2&gt;&lt;p&gt;Uptime KumaはNode.jsおよびSQLiteをベースに動作する単一バイナリ/コンテナ構造を採用しており、ホストOSに対する依存関係を最小限に抑えた環境分離が可能です。以下に、Docker CLIを用いたデプロイメント手順を示します。&lt;/p&gt;
 &lt;h3 id="1-イメージの取得"&gt;1. イメージの取得
@@ -9,7 +13,7 @@
 &lt;/h3&gt;&lt;p&gt;以下の実行オプションを指定してコンテナを起動します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker run -d &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --restart&lt;span style="color:#f92672"&gt;=&lt;/span&gt;always &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 3001:3001 &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 127.0.0.1:3001:3001 &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -v uptime-kuma:/app/data &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --name uptime-kuma &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; louislam/uptime-kuma:2
@@ -17,7 +21,7 @@
 &lt;/h4&gt;&lt;ul&gt;
 &lt;li&gt;&lt;code&gt;-d&lt;/code&gt;: バックグラウンドデーモンとしてプロセスを実行し、呼び出し元シェルから制御を分離します。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;--restart=always&lt;/code&gt;: ホスト再起動時や内部プロセスの予期せぬクラッシュ時、Dockerデーモンがコンテナを自動再起動します。&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;-p 3001:3001&lt;/code&gt;: ホスト側のポート3001をコンテナのポート3001（Node.js webサーバおよびWebSocket通信）にバインドします。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;-p 127.0.0.1:3001:3001&lt;/code&gt;: ホスト側のポート3001をコンテナのポート3001（Node.js webサーバおよびWebSocket通信）にバインドします。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;-v uptime-kuma:/app/data&lt;/code&gt;: 名前付きボリューム &lt;code&gt;uptime-kuma&lt;/code&gt; をコンテナ内ディレクトリ &lt;code&gt;/app/data&lt;/code&gt; にマウントします。内部のSQLiteデータベース（&lt;code&gt;kuma.db&lt;/code&gt;）や設定ファイルを永続化し、コンテナ更新時のデータ消失を防ぎます。&lt;/li&gt;
 &lt;li&gt;&lt;code&gt;--name uptime-kuma&lt;/code&gt;: Docker名前空間内で一意の識別子を付与し、ライフサイクル制御を容易にします。&lt;/li&gt;
 &lt;/ul&gt;
@@ -25,7 +29,7 @@
 &lt;/h2&gt;&lt;p&gt;コンテナ起動完了後、HTTPクライアント経由で初期管理設定を実施します。&lt;/p&gt;
 &lt;ol&gt;
 &lt;li&gt;
-&lt;p&gt;&lt;b&gt;管理画面へのアクセス&lt;/b&gt;&lt;br&gt;
+&lt;p&gt;&lt;b&gt;管理画面へのアクセス&lt;/b&gt;
 Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;http://localhost:3001
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
@@ -33,18 +37,18 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;p&gt;※リモート環境の場合は、ホストのIPアドレスまたはホスト名に適宜読み替えてください。&lt;/p&gt;
 &lt;ol start="2"&gt;
 &lt;li&gt;
-&lt;p&gt;&lt;b&gt;管理者アカウントの生成&lt;/b&gt;&lt;br&gt;
+&lt;p&gt;&lt;b&gt;管理者アカウントの生成&lt;/b&gt;
 初期接続時、セットアップウィザードが呼び出されます。管理用のユーザー名およびパスワードを入力し、ルート認証プロファイルを生成します。&lt;/p&gt;
 &lt;/li&gt;
 &lt;li&gt;
-&lt;p&gt;&lt;b&gt;監視プローブの追加&lt;/b&gt;&lt;br&gt;
+&lt;p&gt;&lt;b&gt;監視プローブの追加&lt;/b&gt;
 ダッシュボード左上の「追加（Add）」より監視設定画面を開きます。Monitor Type（HTTP(s)、TCP Port、Pingなど）、Friendly Name、ターゲットURL/IP、インターバル（秒単位）、リトライ回数、通知インテグレーション（Slack、Discord、Webhook等）を定義し、ヘルスチェックを開始します。&lt;/p&gt;
 &lt;/li&gt;
 &lt;/ol&gt;
 &lt;h2 id="トラブルシューティング"&gt;トラブルシューティング
 &lt;/h2&gt;&lt;h3 id="1-ホスト側ポートの競合eaddrinuse"&gt;1. ホスト側ポートの競合（EADDRINUSE）
-&lt;/h3&gt;&lt;p&gt;⚠️ ホスト上で既に他のサービスがポート3001を占有している場合、コンテナ起動時に以下のバインドエラーが発生します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker: Error response from daemon: driver failed programming external connectivity on endpoint uptime-kuma: Bind for 0.0.0.0:3001 failed: port is already allocated.
+&lt;/h3&gt;&lt;p&gt;ホスト上で既に他のサービスがポート3001を占有している場合、コンテナ起動時に以下のバインドエラーが発生します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker: Error response from daemon: driver failed programming external connectivity on endpoint uptime-kuma: Bind for 127.0.0.1:3001 failed: port is already allocated.
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;対応手順:&lt;/b&gt; ホスト側でポート3001を使用しているプロセスを特定するか、ホスト公開ポートを変更してコンテナを再実行します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ポートを占有しているプロセスの確認&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep :3001
@@ -52,25 +56,25 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ホスト側を別ポート（例: 8081）に割り当てて起動する場合&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker run -d &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --restart&lt;span style="color:#f92672"&gt;=&lt;/span&gt;always &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 8081:3001 &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 127.0.0.1:8081:3001 &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -v uptime-kuma:/app/data &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --name uptime-kuma &lt;span style="color:#ae81ff"&gt;\
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; louislam/uptime-kuma:2
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-マウントディレクトリの書き込み権限不足"&gt;2. マウントディレクトリの書き込み権限不足
-&lt;/h3&gt;&lt;p&gt;⚠️ 名前付きボリュームではなくホストの特定ディレクトリ（例: &lt;code&gt;-v /opt/uptime-kuma:/app/data&lt;/code&gt;）をバインドマウントした場合、コンテナ内プロセス（UID 1000など）に書き込み権限がないと、SQLiteのオープンに失敗してコンテナが即時終了（CrashLoopBackOff）することがあります。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;名前付きボリュームではなくホストの特定ディレクトリ（例: &lt;code&gt;-v /opt/uptime-kuma:/app/data&lt;/code&gt;）をバインドマウントした場合、コンテナ内プロセス（UID 1000など）に書き込み権限がないと、SQLiteのオープンに失敗してコンテナが即時終了（CrashLoopBackOff）することがあります。&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;対応手順:&lt;/b&gt; ホスト側ディレクトリの所有権をコンテナ実行ユーザーに合わせるか、名前付きボリューム（&lt;code&gt;-v uptime-kuma:/app/data&lt;/code&gt;）を利用してDockerデーモンにパーミッション管理を委任します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# バインドマウント時のパーミッション修正例&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo chown -R 1000:1000 /opt/uptime-kuma
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# バインドマウント時の所有者の確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;stat -c &lt;span style="color:#e6db74"&gt;&amp;#34;%u:%g %a %n&amp;#34;&lt;/span&gt; /opt/uptime-kuma
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="3-websocket接続切断によるダッシュボード同期不全"&gt;3. WebSocket接続切断によるダッシュボード同期不全
-&lt;/h3&gt;&lt;p&gt;💡 リバースプロキシ（NGINXやTraefikなど）の背後に配置する際、&lt;code&gt;Upgrade&lt;/code&gt; および &lt;code&gt;Connection&lt;/code&gt; ヘッダーを転送しない構成になっていると、ダッシュボードのメトリクスがリアルタイム更新されず切断アラートが表示されます。リバースプロキシ側でWebSocketのパススルー設定が正しく記述されているか確認してください。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;リバースプロキシ（NGINXやTraefikなど）の背後に配置する際、&lt;code&gt;Upgrade&lt;/code&gt; および &lt;code&gt;Connection&lt;/code&gt; ヘッダーを転送しない構成になっていると、ダッシュボードのメトリクスがリアルタイム更新されず切断アラートが表示されます。リバースプロキシ側でWebSocketのパススルー設定が正しく記述されているか確認してください。&lt;/p&gt;
 &lt;h2 id="検証コマンドとログ確認"&gt;検証コマンドとログ確認
-&lt;/h2&gt;&lt;p&gt;🛠️ コンテナが正常に稼働しているかを確認するための検証プロトコルログ例を以下に示します。&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;コンテナが正常に稼働しているかを確認するための検証プロトコルログ例を以下に示します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --filter name=uptime-kuma
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;4c9a87d0e1b2 louislam/uptime-kuma:2 &amp;#34;/usr/bin/dumb-init …&amp;#34; 2 minutes ago Up 2 minutes (healthy) 0.0.0.0:3001-&amp;gt;3001/tcp, :::3001-&amp;gt;3001/tcp uptime-kuma
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;4c9a87d0e1b2 louislam/uptime-kuma:2 &amp;#34;/usr/bin/dumb-init …&amp;#34; 2 minutes ago Up 2 minutes (healthy) 127.0.0.1:3001-&amp;gt;3001/tcp, :::3001-&amp;gt;3001/tcp uptime-kuma
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep 3001
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 0.0.0.0:3001 0.0.0.0:* users:((&amp;#34;docker-proxy&amp;#34;,pid=14231,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 127.0.0.1:3001 0.0.0.0:* users:((&amp;#34;docker-proxy&amp;#34;,pid=14231,fd=4))
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 [::]:3001 [::]:* users:((&amp;#34;docker-proxy&amp;#34;,pid=14238,fd=4))
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I http://localhost:3001
@@ -83,7 +87,74 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Connection: keep-alive
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Keep-Alive: timeout=5
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="運用上の留意事項"&gt;運用上の留意事項
-&lt;/h2&gt;&lt;p&gt;Uptime Kumaは軽量かつスタンドアロンで完結する監視ツールですが、単一インスタンス構成のSQLiteデータベースに依存しているため、監視ターゲット数が数百件を超える場合やプローブ間隔を極端に短く（1秒など）設定した場合は、I/O性能がボトルネックになる可能性があります。運用規模が拡大する場合は、ホストマシンのディスクI/Oレイテンシを監視し、必要に応じて定期的なSQLiteデータベースのVACUUM処理やバックアップ戦略（ボリュームスナップショットなど）を導入することが推奨されます。&lt;/p&gt;</description></item><item><title>Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す</title><link>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</link><pubDate>Wed, 10 Jun 2026 14:07:51 +0900</pubDate><guid>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</guid><description>&lt;p&gt;ボタンのラベルを変えただけなのに、毎回 npm ci から始まる。レジストリを増やす前に、ビルドログで最初にキャッシュを使えなかったステップを探します。&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;Uptime Kumaは軽量かつスタンドアロンで完結する監視ツールですが、単一インスタンス構成のSQLiteデータベースに依存しているため、監視ターゲット数が数百件を超える場合やプローブ間隔を極端に短く（1秒など）設定した場合は、I/O性能がボトルネックになる可能性があります。運用規模が拡大する場合は、ホストマシンのディスクI/Oレイテンシを監視し、必要に応じて定期的なSQLiteデータベースのVACUUM処理やバックアップ戦略（ボリュームスナップショットなど）を導入することが推奨されます。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://github.com/louislam/uptime-kuma/wiki" target="_blank" rel="noopener"
+ &gt;github.com · wiki&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>PostgreSQL が running でもアプリの初回接続が失敗する理由</title><link>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</link><pubDate>Tue, 01 Dec 2026 10:24:24 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/</guid><description>&lt;p&gt;Compose で起動直後だけ接続に失敗する場合は、コンテナの開始、DB の接続受付、アプリの初期化を別の時刻として記録します。&lt;/p&gt;
+&lt;h2 id="db-コンテナの内側から確認する"&gt;DB コンテナの内側から確認する
+&lt;/h2&gt;&lt;p&gt;サービス名が db で pg_isready を含むイメージを想定します。ログは手元だけで確認し、認証情報を外部に貼り付けないでください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose ps
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose exec -T db pg_isready
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose logs --tail&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;20&lt;/span&gt; db
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="待機を追加する前の判断"&gt;待機を追加する前の判断
+&lt;/h2&gt;&lt;p&gt;アプリの失敗時刻が DB の受付開始より早ければ、DB に healthcheck を定義し、アプリ側の depends_on で condition: service_healthy を使う方法があります。&lt;/p&gt;
+&lt;p&gt;受付開始後も失敗する場合、DB 内の検査ではアプリからの名前解決や認証まで確認できません。アプリの接続先が localhost になっていないか、同じネットワークに参加しているかを調べます。&lt;/p&gt;
+&lt;p&gt;接続後にテーブルがないと言われたら、マイグレーションの完了を確認します。稼働中の再接続も別の課題です。固定の待ち時間を延ばしても、この二つは解決できません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/compose/how-tos/startup-order/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる</title><link>https://klifehack.com/p/docker-buildx-bake-secrets-management/</link><pubDate>Wed, 05 Aug 2026 10:05:55 +0900</pubDate><guid>https://klifehack.com/p/docker-buildx-bake-secrets-management/</guid><description>&lt;p&gt;ビルド時だけ必要な値が次のステップにも残るかを、内容を表示せずに確認します。実際の認証情報は使いません。&lt;/p&gt;
+&lt;h2 id="存在と不在を別の行で検査する"&gt;存在と不在を別の行で検査する
+&lt;/h2&gt;&lt;p&gt;空の検証用ディレクトリに次の Dockerfile だけを用意します。最初の RUN で空でないこと、次の RUN で見えないことを確認する構成です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-dockerfile" data-lang="dockerfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# syntax=docker/dockerfile:1&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;FROM&lt;/span&gt; &lt;span style="color:#e6db74"&gt;alpine:3.20&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;RUN&lt;/span&gt; --mount&lt;span style="color:#f92672"&gt;=&lt;/span&gt;type&lt;span style="color:#f92672"&gt;=&lt;/span&gt;secret,id&lt;span style="color:#f92672"&gt;=&lt;/span&gt;demo,required&lt;span style="color:#f92672"&gt;=&lt;/span&gt;true test -s /run/secrets/demo&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;RUN&lt;/span&gt; test ! -e /run/secrets/demo&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="キャッシュを使わずに比較する"&gt;キャッシュを使わずに比較する
+&lt;/h2&gt;&lt;p&gt;Bash で &lt;code&gt;DEMO=sample docker buildx build --no-cache --secret id=demo,env=DEMO .&lt;/code&gt; を実行します。イメージの取得には通信が必要です。&lt;/p&gt;
+&lt;p&gt;次に &lt;code&gt;docker buildx build --no-cache .&lt;/code&gt; として比較します。必要な secret を渡さないため、最初の RUN で止まるのが期待結果です。Bake を使う場合も対象と ID の対応を確認します。&lt;/p&gt;
+&lt;p&gt;この検査が示すのはマウントの有効範囲だけです。処理中に別ファイルへコピーした値やログ出力は残り得るので、利用する処理も別途確認します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/build/building/secrets/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-buildx-bake-ssh-forwarding/" &gt;Buildx Bake で SSH エージェントが見えないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Compose から Kubernetes へ移す前に、DB 停止時の挙動を決める</title><link>https://klifehack.com/p/docker-compose-to-kubernetes-migration-strategy/</link><pubDate>Sat, 11 Jul 2026 10:06:06 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-to-kubernetes-migration-strategy/</guid><description>&lt;p&gt;DB の一時停止で全 Pod が同時に再起動すると、復旧時に接続が集中します。移行時に二つの判定を分けて設計します。&lt;/p&gt;
+&lt;h2 id="4-通りの状態を列挙する"&gt;4 通りの状態を列挙する
+&lt;/h2&gt;&lt;p&gt;すべての要求に DB が必要で、接続は自動回復するアプリを想定します。Python で判定表を作る例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; itertools
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; process_ok, db_ok &lt;span style="color:#f92672"&gt;in&lt;/span&gt; itertools&lt;span style="color:#f92672"&gt;.&lt;/span&gt;product([&lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;, &lt;span style="color:#66d9ef"&gt;False&lt;/span&gt;], repeat&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(process_ok, db_ok, &lt;span style="color:#e6db74"&gt;&amp;#34;ready&amp;#34;&lt;/span&gt;, process_ok &lt;span style="color:#f92672"&gt;and&lt;/span&gt; db_ok,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;live&amp;#34;&lt;/span&gt;, process_ok)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;True True ready True live True
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;True False ready False live True
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;False True ready False live False
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;False False ready False live False
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2-行目に注目する"&gt;2 行目に注目する
+&lt;/h2&gt;&lt;p&gt;アプリが正常で DB だけが停止した行では、ready は False、live は True です。新規の通常トラフィックを外し、プロセスは残す想定です。&lt;/p&gt;
+&lt;p&gt;検証環境で依存先の応答を模擬し、Ready の変化と再起動回数を別々に記録します。復旧後に再接続して Ready に戻ることまで確認します。&lt;/p&gt;
+&lt;p&gt;キャッシュだけで処理できる要求があるなら、この表ではサービスを止めすぎます。起動時だけ遅い場合は startup probe も別に検討します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/" &gt;PostgreSQL が running でもアプリの初回接続が失敗する理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Docker Compose で api には届くのに localhost には届かない理由</title><link>https://klifehack.com/p/docker-compose-networking-service-discovery/</link><pubDate>Fri, 19 Jun 2026 10:16:43 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-networking-service-discovery/</guid><description>&lt;p&gt;同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。&lt;/p&gt;
+&lt;h2 id="検証用のネットワークを作る"&gt;検証用のネットワークを作る
+&lt;/h2&gt;&lt;p&gt;空の検証用フォルダーに compose.yaml として保存します。Docker Compose v2 とイメージを取得できる環境を想定します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;alpine:3.20&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;command&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#34;sleep&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;300&amp;#34;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;api&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;back&lt;/span&gt;: {}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-分以内に二つの宛先を比べる"&gt;5 分以内に二つの宛先を比べる
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;docker compose up -d&lt;/code&gt; の後、api の起動を待ち、&lt;code&gt;docker compose exec app wget -qO- http://api/&lt;/code&gt; を試します。NGINX のページが返る想定です。&lt;/p&gt;
+&lt;p&gt;次に URL を http://localhost/ に変えます。app 側では sleep しか起動していないので、同じページは返りません。名前解決に失敗する場合は所属ネットワークを比較します。&lt;/p&gt;
+&lt;p&gt;5 分後に app は終了します。検証を終えたら、同じ検証フォルダーで &lt;code&gt;docker compose down&lt;/code&gt; を実行して今回のコンテナとネットワークを片付けます。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/compose/how-tos/networking/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-reverse-proxy-docker-multi-tier/" &gt;Docker の NGINX からバックエンドだけが見えないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す</title><link>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</link><pubDate>Wed, 10 Jun 2026 14:07:51 +0900</pubDate><guid>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</guid><description>&lt;p&gt;ボタンのラベルを変えただけなのに、毎回 npm ci から始まる。レジストリを増やす前に、ビルドログで最初にキャッシュを使えなかったステップを探します。&lt;/p&gt;
 &lt;h2 id="ファイルを渡す順番で何が変わるか"&gt;ファイルを渡す順番で何が変わるか
 &lt;/h2&gt;&lt;p&gt;次は単一の npm プロジェクトで、同じベースイメージと作業ディレクトリを使う場合の比較です。A と B は Dockerfile の抜粋を示す記号です。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A COPY . .
@@ -127,70 +198,27 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
  &gt;Docker · Optimize cache usage&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://docs.docker.com/build/cache/backends/registry/" target="_blank" rel="noopener"
  &gt;Docker · Registry cache&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>Dockerコンテナ上のApacheからホストOSのPHP-FPMへFastCGIプロキシ経由で接続する実装</title><link>https://klifehack.com/p/docker-apache-host-php-fpm-proxy/</link><pubDate>Tue, 26 May 2026 17:40:20 +0900</pubDate><guid>https://klifehack.com/p/docker-apache-host-php-fpm-proxy/</guid><description>&lt;h1 id="dockerコンテナapacheとホストosphp-fpmのハイブリッド構成によるphp実行環境の構築"&gt;Dockerコンテナ(Apache)とホストOS(PHP-FPM)のハイブリッド構成によるPHP実行環境の構築
-&lt;/h1&gt;&lt;h2 id="1-アーキテクチャの概要と選定理由"&gt;1. アーキテクチャの概要と選定理由
-&lt;/h2&gt;&lt;p&gt;本稿では、Dockerコンテナ内で動作するApache HTTP Server（以下、Apache）と、ホストOS上で直接動作するPHP-FPM（FastCGI Process Manager）を連携させるハイブリッド構成の実装プロセスを詳述します。通常、Docker環境では同一コンテナ内、あるいはサイドカー構成でPHPを動作させることが一般的ですが、本構成ではプレゼンテーション層（Apache）とアプリケーション処理層（PHP）を物理的・論理的に分離します。&lt;/p&gt;
-&lt;h3 id="11-現状の課題"&gt;1.1 現状の課題
-&lt;/h3&gt;&lt;p&gt;コンテナ化されたApache（コンテナ名: &lt;b&gt;web2&lt;/b&gt;）において、静的コンテンツ（HTML）の配信は正常に行われていたものの、PHPファイルの要求に対してパースが行われず、ソースコードがそのまま露出するか、ブラウザがファイルをダウンロードしようとする事象が確認されました。これは、コンテナ内にPHPインタープリタが存在しない、あるいはApacheがPHPリクエストを適切にハンドリングできていないことに起因します。&lt;/p&gt;
-&lt;h3 id="12-採用されたソリューションハイブリッドプロキシモデル"&gt;1.2 採用されたソリューション：ハイブリッド・プロキシ・モデル
-&lt;/h3&gt;&lt;p&gt;以下の2つの選択肢を検討した結果、オプション2を採用しました。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;コンテナの再構築&lt;/b&gt;: ApacheとPHPを同梱した新しいイメージを作成する。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ハイブリッド・プロキシ・モデル&lt;/b&gt;: 既存のApacheコンテナとホストOS上のPHP-FPMをネットワークブリッジ経由で接続する。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;オプション2の採用により、コンテナイメージの肥大化を防ぎつつ、ホストOSのネイティブなハードウェアリソースをPHP処理に活用することが可能となります。また、PHP拡張モジュールの管理や設定変更をホスト側で完結できるため、運用柔軟性が向上します。&lt;/p&gt;
-&lt;h2 id="2-ホストos側の設定php-fpmの構築"&gt;2. ホストOS側の設定：PHP-FPMの構築
-&lt;/h2&gt;&lt;p&gt;ホストOS側で、コンテナからのFastCGIリクエストを受け付けるための環境を整備します。&lt;/p&gt;
-&lt;h3 id="21-パッケージのインストール"&gt;2.1 パッケージのインストール
-&lt;/h3&gt;&lt;p&gt;ホストOSのパッケージマネージャ（dnf）を使用し、PHP本体および主要なモジュールをインストールします。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf install -y php-fpm php-mysqlnd php-opcache php-mbstring
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;各モジュールの役割は以下の通りです：&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;php-fpm&lt;/b&gt;: Webサーバーからのリクエストを処理するFastCGIマネージャ。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;php-mysqlnd&lt;/b&gt;: データベース接続用ドライバ。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;php-opcache&lt;/b&gt;: コンパイル済みバイトコードを共有メモリに保持し、実行速度を向上。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;php-mbstring&lt;/b&gt;: マルチバイト文字列（日本語等）の適切な処理に必須。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="22-php-fpm-設定の変更-wwwconf"&gt;2.2 PHP-FPM 設定の変更 (www.conf)
-&lt;/h3&gt;&lt;p&gt;デフォルトでは、PHP-FPMはUnixドメインソケットまたは 127.0.0.1:9000 でリスンしており、外部（コンテナ）からのアクセスが拒否されます。これをネットワーク経由で受け付けるように変更します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;vi /etc/php-fpm.d/www.conf
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;以下の項目を修正します：&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;; 外部からのリクエストを許可するポート設定&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;listen&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;8080&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;; アクセスを許可するクライアントの制限（必要に応じて調整）&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;listen.allowed_clients&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;127.0.0.1, 192.168.159.10&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;設定変更後、サービスを起動・有効化します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start php-fpm
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable php-fpm
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="3-dockerコンテナ側の設定apache-fastcgiプロキシ"&gt;3. Dockerコンテナ側の設定：Apache FastCGIプロキシ
-&lt;/h2&gt;&lt;p&gt;次に、Apacheコンテナ（&lt;b&gt;web2&lt;/b&gt;）がPHPリクエストをホストOSのポート8080へ転送するように設定します。&lt;/p&gt;
-&lt;h3 id="31-apache設定ファイルの編集"&gt;3.1 Apache設定ファイルの編集
-&lt;/h3&gt;&lt;p&gt;コンテナのシェルに入り、httpd.conf を編集します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker exec -it web2 /bin/bash
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;vi /usr/local/apache2/conf/httpd.conf
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="311-プロキシモジュールの有効化"&gt;3.1.1 プロキシモジュールの有効化
-&lt;/h4&gt;&lt;p&gt;以下の行のコメントアウトを解除し、FastCGIプロキシ機能を有効にします。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LoadModule proxy_module modules/mod_proxy.so
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LoadModule proxy_fcgi_module modules/mod_proxy_fcgi.so
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="312-ハンドラの設定"&gt;3.1.2 ハンドラの設定
-&lt;/h4&gt;&lt;p&gt;ファイルの末尾に、PHPファイルに対するプロキシ設定を追加します。ここではホストOSのIPアドレスを 192.168.159.10 と仮定します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ProxyPassMatch ^/(.*\.php(/.*)?)$ fcgi://192.168.159.10:8080/var/www/html/$1
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;この設定により、拡張子が .php のリクエストはすべて指定されたFastCGIエンドポイントへ転送されます。&lt;/p&gt;
-&lt;h2 id="4-統合テストと検証"&gt;4. 統合テストと検証
-&lt;/h2&gt;&lt;p&gt;設定完了後、コンテナとホスト間の通信が正常に行われるか検証します。&lt;/p&gt;
-&lt;h3 id="41-検証フロー"&gt;4.1 検証フロー
-&lt;/h3&gt;&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;エントリーポイント&lt;/b&gt;: コンテナ上の index.php（HTMLフォーム）にアクセス。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;データ送信&lt;/b&gt;: フォームから POST メソッドで login.php へデータを送信。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;プロキシ処理&lt;/b&gt;: Apacheが login.php へのリクエストを検知し、ホストOSの 192.168.159.10:8080 へ転送。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;PHP実行&lt;/b&gt;: ホストOSのPHP-FPMがスクリプトを実行し、結果をApacheに返却。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;レスポンス&lt;/b&gt;: ブラウザに実行結果が表示されることを確認。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;PHPコードがそのまま表示されず、期待通りにサーバーサイドで処理された結果が返ってくれば、プロキシ連携は成功です。&lt;/p&gt;
-&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;⚠️ &lt;b&gt;ネットワークの到達性&lt;/b&gt;: コンテナからホストOSのIPアドレスに対して、ポート8080が開放されていることをファイアウォール（firewalld等）の設定で確認してください。&lt;/li&gt;
-&lt;li&gt;🛠️ &lt;b&gt;ファイルパスの整合性&lt;/b&gt;: Apache側で見ているドキュメントルートと、PHP-FPM側が参照するスクリプトのパスが一致している必要があります。不一致の場合、&lt;code&gt;File not found&lt;/code&gt; エラーが発生します。&lt;/li&gt;
-&lt;li&gt;💡 &lt;b&gt;パフォーマンス&lt;/b&gt;: ネットワーク経由のプロキシとなるため、高トラフィック環境ではUnixドメインソケットと比較してオーバーヘッドが発生する可能性があります。必要に応じて php-opcache のチューニングを検討してください。&lt;/li&gt;
-&lt;/ul&gt;</description></item></channel></rss>
+&lt;/ul&gt;</description></item><item><title>Docker でイメージを更新しても古い画面が残るとき</title><link>https://klifehack.com/p/docker-image-orchestration-and-persistence/</link><pubDate>Wed, 10 Jun 2026 10:06:46 +0900</pubDate><guid>https://klifehack.com/p/docker-image-orchestration-and-persistence/</guid><description>&lt;p&gt;タグを更新しても起動中のコンテナの中身は自動では変わりません。イメージとマウントを別々に追います。&lt;/p&gt;
+&lt;h2 id="同じホストで-id-を照合する"&gt;同じホストで ID を照合する
+&lt;/h2&gt;&lt;p&gt;app:stable は確認対象のローカルタグ、web はコンテナ名の例です。実際の名前を使い、同じ Docker コンテキストで実行します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker image inspect --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Id}}&amp;#39;&lt;/span&gt; app:stable
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker inspect --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Image}}&amp;#39;&lt;/span&gt; web
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker inspect --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{range .Mounts}}{{println .Type .Destination}}{{end}}&amp;#39;&lt;/span&gt; web
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="id-が同じでも内容が違う場合"&gt;ID が同じでも内容が違う場合
+&lt;/h2&gt;&lt;p&gt;最初の二つが違えば、タグの参照先とコンテナ作成時のイメージが異なります。再作成を計画する前に永続データの場所を確認します。&lt;/p&gt;
+&lt;p&gt;一致する場合、配信ディレクトリにマウントが重なっていないかを調べます。イメージ内のファイルがマウントの裏に隠れることがあります。&lt;/p&gt;
+&lt;p&gt;マウントも違わなければ、配信先の複数レプリカとブラウザキャッシュを確認します。切り分けのためにボリュームを消す必要はありません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/reference/cli/docker/container/inspect/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/" &gt;Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Windows の Immich でアップロード先を見失ったとき</title><link>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</link><pubDate>Thu, 21 May 2026 17:44:15 +0900</pubDate><guid>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</guid><description>&lt;p&gt;スマートフォンで送信が終わったのに Windows の想定フォルダーが空なら、まずサーバー側で写真を開けるか確認します。&lt;/p&gt;
+&lt;h2 id="コンテナ側のマウントを確認する"&gt;コンテナ側のマウントを確認する
+&lt;/h2&gt;&lt;p&gt;Docker Desktop と WSL2 を使う例です。Compose のディレクトリで実行し、immich_server は一覧に表示されたコンテナ名に置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose ps
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker inspect --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{range .Mounts}}{{println .Destination .Type}}{{end}}&amp;#39;&lt;/span&gt; immich_server
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="bind-と-volume-で探す場所が変わる"&gt;bind と volume で探す場所が変わる
+&lt;/h2&gt;&lt;p&gt;bind なら Compose 定義のホスト側パスと実際に起動したプロジェクトを比較します。Windows 側と WSL 側から別々の設定を使っていないかも確認します。&lt;/p&gt;
+&lt;p&gt;volume なら Docker 管理の領域です。エクスプローラーで目的のフォルダーが空でも、直ちに消失とは言えません。確認のためにボリュームを削除しないでください。&lt;/p&gt;
+&lt;p&gt;サーバーにも写真がない場合は、小さなテスト画像で同一 LAN とリモート接続を比較します。送信時刻と失敗した経路だけを記録し、個人写真や位置情報をログに添付しません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/reference/cli/docker/container/inspect/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-image-orchestration-and-persistence/" &gt;Docker でイメージを更新しても古い画面が残るとき&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

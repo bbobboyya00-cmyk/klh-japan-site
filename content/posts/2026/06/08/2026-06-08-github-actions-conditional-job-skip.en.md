@@ -1,30 +1,21 @@
 ---
-title: "Design Patterns for Skipping Specific Jobs While Maintaining Required Status Checks in GitHub Actions"
 slug: "github-actions-conditional-job-skip"
 date: 2026-06-08T14:15:57+09:00
 draft: false
 image: ""
-description: "This article explains conditional job skipping design patterns to avoid conflicts with GitHub Actions' Required Status Checks and reduce the load on self-hosted runners."
 categories: ["DevOps Logistics"]
-tags: ["self-hosted-runner"]
 author: "K-Life Hack"
+title: "When a required GitHub Actions check remains pending"
+description: "Distinguish a filtered workflow from a skipped job within a run. Vary one changed path at a time and check whether the required check name is actually reported."
+tags: ["GitHub-Actions", "CI"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In collaborative development, setting "Required Status Checks" for pull requests (PRs) to protect the quality of the main branch (such as `main`) is a standard practice. This prevents unverified code from being merged.
-
-
-However, PRs that do not require running builds or tests, such as documentation updates, comment typo fixes, or minor configuration file changes, occur frequently. Especially in environments operating self-hosted runners, occupying limited infrastructure resources with unnecessary CI jobs directly leads to queue congestion and deployment delays.
-
-
-This article explains GitHub Actions design patterns to safely skip unnecessary CI jobs while satisfying the security requirements of required status checks.
-
-
+Distinguish a filtered workflow from a skipped job within a run. Vary one changed path at a time and check whether the required check name is actually reported.
 
 ## 1. Issues Caused by Skipping the Entire Workflow
 
 As an approach to lower CI execution costs, path filtering (`paths-ignore`) or suppressing the entire workflow trigger via commit messages is often considered first.
-
-
 
 ### Configuration Example Using Path Filtering
 
@@ -42,21 +33,15 @@ on:
 
 If "Required Status Checks" are enabled in GitHub's branch protection rules, configuring the workflow itself not to trigger prevents GitHub from detecting the initialization of the corresponding status check. As a result, the status check remains in a "<b>Pending</b>" state indefinitely on the PR screen, locking the merge button.
 
-
-
 ### Solution
 
-💡 To avoid this issue, the <b>workflow itself must always be triggered</b> so that GitHub recognizes the status check. Then, you can dynamically skip heavy test jobs using conditional branching (`if`) inside the workflow. In GitHub Actions, even if a job ends with a "`skipped`" status, it still satisfies the "Success" condition of the required status check, allowing you to safely proceed with the merge.
-
-
+To avoid this issue, the <b>workflow itself must always be triggered</b> so that GitHub recognizes the status check. Then, you can dynamically skip heavy test jobs using conditional branching (`if`) inside the workflow. In GitHub Actions, even if a job ends with a "`skipped`" status, it still satisfies the "Success" condition of the required status check, allowing you to safely proceed with the merge.
 
 ## 2. Implementation Patterns for Conditional Job Skipping
 
 ### Pattern 1: Simple Evaluation by PR Title
 
 The simplest implementation is to determine whether the PR title contains a specific keyword (e.g., `ci skip`).
-
-
 
 ```yaml
 jobs:
@@ -71,15 +56,11 @@ jobs:
 
 The `contains` function in GitHub Actions is case-insensitive. Therefore, it works without additional normalization processing even for variations such as `[ci skip]`, `[CI SKIP]`, or `Ci Skip`.
 
-
-
 ---
 
 ### Pattern 2: Separating Evaluation Logic and Execution Jobs
 
 While Pattern 1 is concise, it has the drawback that when the entire job is skipped, it is difficult to leave logs explaining "why it was skipped." To resolve this, we separate the evaluation job and the execution job.
-
-
 
 ```yaml
 jobs:
@@ -110,12 +91,9 @@ jobs:
 
 ### Pattern 3: Robust Configuration with a Dedicated Status Check Job (ci-result)
 
-🛠️ In production operations, rewriting GitHub's branch protection rules (the target name of the required status check) every time you rename or split test jobs incurs high operational overhead and invites configuration errors.
-
+In production operations, rewriting GitHub's branch protection rules (the target name of the required status check) every time you rename or split test jobs incurs high operational overhead and invites configuration errors.
 
 To prevent this, we recommend a configuration that defines a lightweight static job `ci-result` that only performs the final pass/fail evaluation, and registering only this `ci-result` in the branch protection rules.
-
-
 
 ```yaml
 jobs:
@@ -148,16 +126,11 @@ jobs:
 
 1. <b>Immutable Status Check Name</b>: Since the branch protection rule only needs to monitor `ci-result`, there is no need to change the protection rule even if you split or rename internal test jobs (`pr-test`).
 
-
 2. <b>Deterministic Error Handling</b>: If a test fails, it is reliably blocked with `exit 1`, and if skipped, it safely allows merging with `exit 0`.
-
-
 
 ## 3. Selection Criteria for Skip Triggers
 
 When introducing conditional skipping, which trigger to adopt depends on the organization's operational policy.
-
-
 
 | Skip Strategy | Implementation Mechanism | Pros | Cons |
 | :--- | :--- | :--- | :--- |
@@ -167,9 +140,7 @@ When introducing conditional skipping, which trigger to adopt depends on the org
 
 ## 4. Operational Governance and Impact on Production CD
 
-⚠️ While CI skipping is a powerful feature, its abuse increases the risk of unverified code mixing into the main branch. We recommend establishing the following guidelines.
-
-
+While CI skipping is a powerful feature, its abuse increases the risk of unverified code mixing into the main branch. We recommend establishing the following guidelines.
 
 * <b>Definition of Targets Prohibited from Skipping</b>: For PRs that modify the following files, CI skipping is prohibited regardless of the title.
   * Authentication and authorization logic
@@ -179,8 +150,7 @@ When introducing conditional skipping, which trigger to adopt depends on the org
   * CI/CD definitions themselves under `.github/workflows/`
 * <b>Separation from Production CD Pipelines</b>: Even if CI skipping is allowed during the PR phase, design the deployment (CD) pipeline after merging into the main branch to <b>never allow skipping</b>. By always running full tests and builds during post-merge artifact creation and deployment to staging environments, you ensure final safety.
 
-## Key Takeaways
+## Further reading
 
-* When required status checks are enabled, you must control skipping at the job level inside the workflow, rather than stopping the trigger of the workflow itself.
-* By placing an aggregating job like `ci-result` at the end, you can build a flexible conditional branching pipeline while keeping the branch protection rule configuration fixed.
-* While improving development efficiency and security often tend to be in a trade-off relationship, combining the formulation of appropriate skip rules with strict verification in post-merge CD allows you to optimize self-hosted runner resources without compromising safety.
+- [docs.github.com · control jobs with conditions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)
+- [A GitHub Actions test disappeared after a merge](/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/)

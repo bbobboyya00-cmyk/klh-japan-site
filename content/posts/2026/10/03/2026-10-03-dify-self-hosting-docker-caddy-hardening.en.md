@@ -2,7 +2,7 @@
 title: "Self-Hosting Dify with Docker and Caddy: Setup and Security Hardening Design"
 slug: "dify-self-hosting-docker-caddy-hardening"
 date: 2026-10-03T10:14:29+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical note detailing self-hosting procedures for Dify Community Edition using Docker and Caddy, bypassing UFW and Docker network conflicts, automatic SSL renewal, and security hardening measures."

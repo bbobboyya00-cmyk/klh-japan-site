@@ -2,7 +2,7 @@
 title: "OCI ARMインスタンスにおけるnixos-anywhereとdiskoを用いたNixOSの宣言的デプロイ"
 slug: "oci-arm-nixos-anywhere-disko-deployment"
 date: 2026-06-12T18:24:14+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "OCI ARMインスタンス上でnixos-anywhereとdiskoを活用し、既存のUbuntu環境をNixOSへkexec経由で置換する自動化プロセスの技術解説。"

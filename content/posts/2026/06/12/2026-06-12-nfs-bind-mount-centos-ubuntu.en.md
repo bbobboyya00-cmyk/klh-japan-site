@@ -2,7 +2,7 @@
 title: "NFS Export Configuration Using Bind Mount in a CentOS 7.9 Environment"
 slug: "nfs-bind-mount-centos-ubuntu"
 date: 2026-06-12T14:10:56+09:00
-draft: false
+draft: true
 image: ""
 description: "NFS configuration procedures and troubleshooting using Bind Mount to safely share data under /root on CentOS 7.9 with an Ubuntu client."
 categories: ["Linux System Admin"]

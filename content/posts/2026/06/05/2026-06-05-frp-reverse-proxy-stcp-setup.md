@@ -2,7 +2,7 @@
 title: "FRPを用いたNAT内ローカルサービスの外部公開とSTCPセキュアトンネリングの実装"
 slug: "frp-reverse-proxy-stcp-setup"
 date: 2026-06-05T14:14:35+09:00
-draft: false
+draft: true
 image: ""
 description: "NATやファイアウォール配下のローカルサービスを安全に外部公開するためのFRP（Fast Reverse Proxy）の導入、systemdによるデーモン化、およびSTCPを用いたセキュアな接続構成を解説します。"
 categories: ["Linux System Admin"]

@@ -2,7 +2,7 @@
 title: "Supabase Free Planのプロジェクト停止を防止するGitHub Actionsの自動化実装"
 slug: "supabase-keepalive-automation-github-actions"
 date: 2026-07-05T10:12:16+09:00
-draft: false
+draft: true
 image: ""
 description: "Supabase Free Planの7日間無操作による自動停止を回避するため、GitHub Actionsを利用した定期的なREST APIリクエストによる死活監視の実装手順とセキュリティ上の留意点を解説します。"
 categories: ["DevOps Logistics"]

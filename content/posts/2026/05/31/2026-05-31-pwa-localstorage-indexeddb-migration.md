@@ -2,7 +2,7 @@
 title: "PWAにおけるLocalStorageデータ消失の解析とlocalForageによるIndexedDB移行手順"
 slug: "pwa-localstorage-indexeddb-migration"
 date: 2026-05-22T10:42:03+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "PWA環境でLocalStorageのデータが突然消失する挙動の根本原因を解析し、localForageを用いたIndexedDBへの移行、データ永続化の検証手順を解説します。"

@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Celery-Beat on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/celery-beat/</link><description>Recent content in Celery-Beat on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Fri, 05 Jun 2026 12:45:41 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/celery-beat/index.xml" rel="self" type="application/rss+xml"/><item><title>Celeryを用いた分散ジョブスケジューリングの設計と運用プラクティス</title><link>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;分散システムにおいて、定期的なバッチ処理や非同期のバックグラウンドタスクを確実に実行することは、システムの信頼性を維持するための重要な要件です。Pythonエコシステムにおいて広く採用されているCeleryは、メッセージブローカーを介してタスクを分散実行する強力な仕組みを提供します。&lt;/p&gt;
-&lt;p&gt;本稿では、Celeryを用いたジョブスケジューリングのアーキテクチャ、具体的な設定方法、コンテナ環境におけるライフサイクル制御、および運用上の注意点について解説します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Celery-Beat on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/celery-beat/</link><description>Recent content in Celery-Beat on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/celery-beat/index.xml" rel="self" type="application/rss+xml"/><item><title>Celery Beat の定期処理が二度届くとき</title><link>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。&lt;/p&gt;
 &lt;h2 id="1-celery-beatとcelery-workerの協調アーキテクチャ"&gt;1. Celery BeatとCelery Workerの協調アーキテクチャ
 &lt;/h2&gt;&lt;p&gt;Celeryにおけるスケジューリング機能は、タスクの「スケジュール管理（トリガー）」と「実行」を物理的・論理的に分離した設計になっています。これを実現するために、&lt;b&gt;Celery Beat&lt;/b&gt;と&lt;b&gt;Celery Worker&lt;/b&gt;という2つの異なるコンポーネントが協調して動作します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------+
@@ -23,7 +22,7 @@
 &lt;/code&gt;&lt;/pre&gt;&lt;h3 id="celery-beatスケジューラ"&gt;Celery Beat（スケジューラ）
 &lt;/h3&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;役割&lt;/b&gt;: スケジュール管理に特化した単一のデーモンプロセスです。設定された時間やインターバルに達した際に、タスクを実行するためのメッセージをメッセージブローカーに送信します。&lt;/li&gt;
-&lt;li&gt;💡 &lt;b&gt;永続化と状態管理&lt;/b&gt;: デフォルトでは &lt;code&gt;celerybeat-schedule&lt;/code&gt; というローカルデータベースファイル（通常はshelve形式）を使用して、各タスクの最終実行日時を記録します。これにより、プロセスが再起動した際にも、未実行のタスクや重複実行を正確に判定できます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;永続化と状態管理&lt;/b&gt;: デフォルトでは &lt;code&gt;celerybeat-schedule&lt;/code&gt; というローカルデータベースファイル（通常はshelve形式）を使用して、各タスクの最終実行日時を記録します。これにより、プロセスが再起動した際にも、未実行のタスクや重複実行を正確に判定できます。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;動的スケジューリング&lt;/b&gt;: 静的な設定ファイルだけでなく、&lt;code&gt;django-celery-beat&lt;/code&gt; や &lt;code&gt;redbeat&lt;/code&gt; などの拡張ライブラリを使用することで、データベースやRedisから動的にスケジュールを読み込み、プロセスを再起動することなくスケジュールを変更することが可能です。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3 id="celery-workerワーカー"&gt;Celery Worker（ワーカー）
@@ -63,10 +62,10 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# スケジュールのズレを防ぐためのタイムゾーン設定&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app&lt;span style="color:#f92672"&gt;.&lt;/span&gt;conf&lt;span style="color:#f92672"&gt;.&lt;/span&gt;timezone &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;Asia/Tokyo&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;⚠️ タイムゾーン設定（&lt;code&gt;timezone&lt;/code&gt;）を明示的に指定しない場合、協定世界時（UTC）や実行環境のシステムクロックに依存するため、意図しない時間帯にタスクが実行される原因となります。必ず明示的に定義する必要があります。&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;タイムゾーン設定（&lt;code&gt;timezone&lt;/code&gt;）を明示的に指定しない場合、協定世界時（UTC）や実行環境のシステムクロックに依存するため、意図しない時間帯にタスクが実行される原因となります。必ず明示的に定義する必要があります。&lt;/p&gt;
 &lt;h2 id="3-コンテナ環境におけるライフサイクル制御とスケーリング"&gt;3. コンテナ環境におけるライフサイクル制御とスケーリング
 &lt;/h2&gt;&lt;p&gt;KubernetesやECSなどのコンテナオーケストレーション環境でCeleryを運用する場合、ローリングアップデートやコンテナのスケールイン・アウト時におけるタスクのライフサイクル制御が極めて重要になります。&lt;/p&gt;
-&lt;h3 id="-celery-beatのシングルトン制約"&gt;⚠️ Celery Beatのシングルトン制約
+&lt;h3 id="celery-beatのシングルトン制約"&gt;Celery Beatのシングルトン制約
 &lt;/h3&gt;&lt;p&gt;Celery Beatは、&lt;b&gt;同一のスケジュールに対して重複してメッセージを送信しないよう、必ず単一のインスタンス（シングルトン）として動作させる必要があります&lt;/b&gt;。冗長化のためにBeatプロセスを複数起動すると、同一のスケジュールタスクが重複してトリガーされ、データの整合性が破損するリスクが生じます。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;対策&lt;/b&gt;: Kubernetesでデプロイする場合、&lt;code&gt;Deployment&lt;/code&gt; のレプリカ数を &lt;code&gt;1&lt;/code&gt; に制限するか、&lt;code&gt;StatefulSet&lt;/code&gt; を使用して厳密に単一のPodのみが動作するように制御します。&lt;/li&gt;
@@ -88,7 +87,7 @@
 多数 of タスクが同時に起動するのを防ぐため、タスクの開始時刻にランダムな遅延（ジッター）を挿入する設計を検討してください。&lt;/li&gt;
 &lt;/ol&gt;
 &lt;h2 id="5-エラーハンドリングとリトライ戦略"&gt;5. エラーハンドリングとリトライ戦略
-&lt;/h2&gt;&lt;p&gt;💡 ネットワークの一時的な瞬断やデータベースのタイムアウトなど、一時的な障害によってタスクが失敗した場合に備え、適切なリトライポリシーを定義します。指数バックオフ（Exponential Backoff）を導入することで、失敗直後の再試行による下流システムへの負荷集中を回避できます。&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;ネットワークの一時的な瞬断やデータベースのタイムアウトなど、一時的な障害によってタスクが失敗した場合に備え、適切なリトライポリシーを定義します。指数バックオフ（Exponential Backoff）を導入することで、失敗直後の再試行による下流システムへの負荷集中を回避できます。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@app.task&lt;/span&gt;(bind&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;, max_retries&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;, default_retry_delay&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;60&lt;/span&gt;)
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;execute_database_backup&lt;/span&gt;(self):
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt;:
@@ -140,8 +139,8 @@
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;p&gt;🛠️ 本番環境でCeleryによるジョブスケジューリングを安定して運用するために、以下のチェックリストを確認してください。&lt;/p&gt;
+&lt;h2 id="設定時の注意点"&gt;設定時の注意点
+&lt;/h2&gt;&lt;p&gt;本番環境でCeleryによるジョブスケジューリングを安定して運用するために、以下のチェックリストを確認してください。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;プロセスの分離&lt;/b&gt;: 本番環境では、スケジューラ（Beat）とワーカー（Worker）を必ず別々のプロセス（またはコンテナ）として起動しているか。
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ワーカープロセスの起動&lt;/span&gt;
@@ -153,4 +152,10 @@
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;タイムゾーンの一致&lt;/b&gt;: &lt;code&gt;app.conf.timezone&lt;/code&gt; が正しく設定され、データベースやOSのタイムゾーンと整合性が取れているか。&lt;/li&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;ブローカーの接続監視&lt;/b&gt;: メッセージブローカー（Redis/RabbitMQ）への接続瞬断時に、再接続が自動で行われる設定になっているか。&lt;/li&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;デッドレターキューの検討&lt;/b&gt;: 繰り返し失敗するタスクを隔離し、他の定期実行タスクのブロッキングを防ぐ設計がなされているか。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html" target="_blank" rel="noopener"
+ &gt;docs.celeryq.dev · periodic tasks&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/realtime-data-aggregation-redis-pipeline/" &gt;再配信で集計がずれる。Redis に書く前にイベント ID を確認する&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

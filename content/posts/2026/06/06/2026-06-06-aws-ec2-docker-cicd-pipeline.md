@@ -2,7 +2,7 @@
 title: "AWSインフラのプロビジョニングとDockerベースCI/CDパイプラインの実装"
 slug: "aws-ec2-docker-cicd-pipeline"
 date: 2026-06-06T10:13:37+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "AWS EC2(ARM64)とRDSを用いた決済基盤の構築、およびGitHub ActionsによるDockerデプロイメントの自動化プロセスを詳解。Spring Cloud AWSの依存関係競合解決やHTTPS構成の変遷を含む実務的な実装記録。"

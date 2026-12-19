@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Configmap on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/configmap/</link><description>Recent content in Configmap on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/configmap/index.xml" rel="self" type="application/rss+xml"/><item><title>Kubernetesにおける設定管理とデータ永続化の抽象化設計</title><link>https://klifehack.com/p/k8s-config-persistence-strategy/</link><pubDate>Wed, 15 Jul 2026 10:11:40 +0900</pubDate><guid>https://klifehack.com/p/k8s-config-persistence-strategy/</guid><description>&lt;h1 id="kubernetesにおけるpodのライフサイクル管理とデータの永続化戦略"&gt;KubernetesにおけるPodのライフサイクル管理とデータの永続化戦略
-&lt;/h1&gt;&lt;p&gt;Kubernetesを用いたインフラ構成において、Podは本質的に短命（Ephemeral）なリソースとして設計されています。ノードのメンテナンス、ローリングアップデート、あるいは予期せぬシステム障害により、Podは頻繁に破棄され、新しいインスタンスに置き換わります。この動的なライフサイクルにおいて、アプリケーションの設定や生成されたデータをPod内部のファイルシステムに依存させることは、インスタンス再起動時のデータ消失や設定の不整合を招く致命的なリスクとなります。本稿では、アプリケーションのコードと設定を分離し、データの永続性を保証するためのアーキテクチャ設計について詳述します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>ConfigMap on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/configmap/</link><description>Recent content in ConfigMap on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/configmap/index.xml" rel="self" type="application/rss+xml"/><item><title>Pod を作り直した後、設定とデータはどこに残るか</title><link>https://klifehack.com/p/k8s-config-persistence-strategy/</link><pubDate>Wed, 15 Jul 2026 10:11:40 +0900</pubDate><guid>https://klifehack.com/p/k8s-config-persistence-strategy/</guid><description>&lt;p&gt;一つの設定値と一つの保存ファイルを選び、Pod の外にある参照元をたどります。設定を配布する仕組みと書き込み結果の保存先を分けると、消えた理由を絞れます。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="設定管理の分離configmapの導入"&gt;設定管理の分離：ConfigMapの導入
 &lt;/h2&gt;&lt;p&gt;アプリケーションの動作を制御する環境変数や設定ファイルをコンテナイメージに含める（Baking）手法は、環境ごとのイメージ作成を強いるため、デプロイパイプラインの柔軟性を著しく低下させます。ConfigMapを利用することで、イメージを不変（Immutable）に保ちながら、実行時に設定を注入することが可能になります。&lt;/p&gt;
 &lt;h3 id="configmapの作成と注入"&gt;ConfigMapの作成と注入
@@ -50,14 +54,14 @@
 &lt;li&gt;&lt;b&gt;ReplicaSet&lt;/b&gt;: Podの生存状態を監視し、異常終了したPodを即座に再作成する自己修復（Self-healing）メカニズムを提供します。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;DaemonSet&lt;/b&gt;: ログ収集エージェントやモニタリングツールなど、すべてのノードで一様に実行されるべきPodの配置を保証します。&lt;/li&gt;
 &lt;/ol&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
 &lt;/h2&gt;&lt;p&gt;実務環境で直面する代表的な課題と解決策を以下に示します。&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;⚠️ &lt;b&gt;ConfigMap更新の反映遅延&lt;/b&gt;: 環境変数として注入された設定は、Podの再起動なしには更新されません。ボリュームマウントの場合、Kubeletの同期サイクル（デフォルト約1分）に従って更新されますが、アプリケーション側でファイルの変更を監視（Watch）するロジックが必要です。&lt;/li&gt;
-&lt;li&gt;⚠️ &lt;b&gt;PVCのBinding失敗&lt;/b&gt;: PVCがPending状態から遷移しない場合、要求されたaccessModesやstorageClassNameが既存のPVまたはStorageClassと一致しているか確認してください。&lt;/li&gt;
-&lt;li&gt;⚠️ &lt;b&gt;権限エラー&lt;/b&gt;: ボリュームマウントされたディレクトリに対して、コンテナ内の非ルートユーザーが書き込み権限を持たない場合があります。securityContextのfsGroupを設定することで解決可能です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ConfigMap更新の反映遅延&lt;/b&gt;: 環境変数として注入された設定は、Podの再起動なしには更新されません。ボリュームマウントの場合、Kubeletの同期サイクル（デフォルト約1分）に従って更新されますが、アプリケーション側でファイルの変更を監視（Watch）するロジックが必要です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;PVCのBinding失敗&lt;/b&gt;: PVCがPending状態から遷移しない場合、要求されたaccessModesやstorageClassNameが既存のPVまたはStorageClassと一致しているか確認してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;権限エラー&lt;/b&gt;: ボリュームマウントされたディレクトリに対して、コンテナ内の非ルートユーザーが書き込み権限を持たない場合があります。securityContextのfsGroupを設定することで解決可能です。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;h2 id="operational-verifications"&gt;Operational Verifications
+&lt;h2 id="動作確認の例"&gt;動作確認の例
 &lt;/h2&gt;&lt;p&gt;デプロイ後の整合性を確認するための標準的な検証コマンドです。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# ConfigMapのデータ整合性確認
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl describe configmap app-config
@@ -75,5 +79,9 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl get pvc
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME STATUS VOLUME CAPACITY ACCESS MODES STORAGECLASS AGE
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;data-claim Bound pvc-550e8400-e29b-41d4-a716-446655440000 10Gi RWO standard 5m
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="key-takeaways"&gt;Key Takeaways
-&lt;/h2&gt;&lt;p&gt;Kubernetesにおけるリソース管理の本質は、「Podは使い捨てである」という前提に立ち、設定をConfigMapへ、状態をPV/PVCへ外部化することにあります。この疎結合な設計を徹底することで、インフラの変更に対する耐性が高まり、自動化されたスケーリングと自己修復が最大限に機能するクラウドネイティブな環境が実現します。&lt;/p&gt;</description></item></channel></rss>
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/k8s-statefulset-architecture-storage/" &gt;StatefulSet で Pod 名は同じなのにデータが違う場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

@@ -2,7 +2,7 @@
 title: "Design and Implementation Verification of Stateless Authentication with Spring Security and JJWT"
 slug: "spring-security-jwt-stateless-authentication"
 date: 2026-07-29T10:11:28+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the procedure and troubleshooting for adopting the JJWT library in a Spring Security environment to implement a stateless JWT authentication filter and property management."

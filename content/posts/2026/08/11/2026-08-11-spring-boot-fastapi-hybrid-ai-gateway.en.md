@@ -2,7 +2,7 @@
 title: "Implementing Heterogeneous Microservice Integration and SSE Streaming with Spring Boot and FastAPI"
 slug: "spring-boot-fastapi-hybrid-ai-gateway"
 date: 2026-08-11T10:02:45+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains asynchronous SSE streaming processing and event loop bottleneck avoidance strategies in a hybrid AI microservice architecture combining Spring Boot and FastAPI."
 categories: ["Backend Architecture"]

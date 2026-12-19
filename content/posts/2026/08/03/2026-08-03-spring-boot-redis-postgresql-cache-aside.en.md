@@ -1,27 +1,24 @@
 ---
-title: "Implementation and Failure Design of the Redis Cache-Aside Pattern in a Spring Boot and PostgreSQL Environment"
 slug: "spring-boot-redis-postgresql-cache-aside"
 date: 2026-08-03T10:08:22+09:00
 draft: false
 image: ""
-description: "Explains how to build a Cache-Aside pattern using Spring Boot and Redis to reduce PostgreSQL read load, key considerations for AOP proxies, and failure design using error handlers."
 categories: ["Backend Architecture"]
-tags: ["spring-boot-redis-cache"]
 author: "K-Life Hack"
+title: "Stale Redis reads after a Spring Boot update"
+description: "Line up the read, database commit and cache eviction for one ID. Include the race where a read starts before the commit and repopulates stale data after eviction."
+tags: ["spring-boot-redis-cache"]
+aliases: ["/p/redis-caching-strategies-concurrency-architecture/"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In architectures with increasing database access frequency, concentrating direct queries on relational databases such as PostgreSQL causes latency degradation and resource exhaustion. Especially in systems with a high proportion of read requests, placing an in-memory data store in front of the persistence layer to temporarily cache query results is an effective design.
+Line up the read, database commit and cache eviction for one ID. Include the race where a read starts before the commit and repopulates stale data after eviction.
 
-
-This article outlines the implementation steps for integrating Redis as a secondary cache in a Spring Boot application using the Cache-Aside pattern, as well as fallback processing during infrastructure failures.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Architecture Configuration and Role Allocation
 
 To balance data reliability and search performance, the responsibilities of PostgreSQL and Redis are clearly separated.
-
-
 
 | Item | PostgreSQL | Redis |
 | :--- | :--- | :--- |
@@ -30,15 +27,11 @@ To balance data reliability and search performance, the responsibilities of Post
 | <b>Data Model</b> | Relational structure (SQL) | Key-value structure |
 | <b>Consistency Guarantee</b> | Adherence to ACID transactions | Improved response speed via low-latency processing |
 
-⚠️ Even if all Redis instances completely stop, the application must maintain a state where it can retrieve canonical data from PostgreSQL and continue processing.
-
-
+Even if all Redis instances completely stop, the application must maintain a state where it can retrieve canonical data from PostgreSQL and continue processing.
 
 ## Processing Flow of the Cache-Aside Pattern
 
 In the Cache-Aside (Lazy-Loading) pattern, the application primarily controls reading from and writing to the cache.
-
-
 
 1. When receiving a request from a client, first check whether the specified key exists in Redis.
 2. <b>Cache Hit</b>: If the key exists, return the value from Redis without accessing PostgreSQL.
@@ -48,8 +41,6 @@ In the Cache-Aside (Lazy-Loading) pattern, the application primarily controls re
 
 Add the starters for Spring Cache abstraction and Redis integration to <code>build.gradle</code>.
 
-
-
 ```groovy
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-cache'
@@ -58,8 +49,6 @@ dependencies {
 ```
 
 Define the basic cache properties in <code>application.properties</code>. In production environments, connection information should be injected via environment variables.
-
-
 
 ```properties
 spring.cache.type=redis
@@ -71,18 +60,13 @@ spring.cache.redis.cache-null-values=false
 spring.cache.redis.key-prefix=my-service:
 ```
 
-💡 <b>spring.cache.redis.cache-null-values=false</b>: Setting to prevent caching null values when the database query result is null.
+<b>spring.cache.redis.cache-null-values=false</b>: Setting to prevent caching null values when the database query result is null.
 
-
-💡 <b>spring.cache.redis.key-prefix</b>: Adds a prefix to prevent key collisions in multi-service environments.
-
-
+<b>spring.cache.redis.key-prefix</b>: Adds a prefix to prevent key collisions in multi-service environments.
 
 ## Enabling Cache Abstraction and Annotation Implementation
 
 Create a configuration class annotated with <code>@EnableCaching</code> to enable cache processing via AOP proxies.
-
-
 
 ```java
 import org.springframework.cache.annotation.EnableCaching;
@@ -95,8 +79,6 @@ public class CacheConfig {
 ```
 
 Annotate service methods performing read operations with <code>@Cacheable</code>.
-
-
 
 ```java
 import lombok.RequiredArgsConstructor;
@@ -121,10 +103,7 @@ public class PlaceService {
 
 The generated Redis key format will be similar to <code>my-service:placeDetail::100</code>. Note that the Redis TTL countdown is not extended by <code>GET</code> operations; it counts uniformly from the time a write (<code>SET</code>) is performed.
 
-
 During updates or deletions, use <code>@CacheEvict</code> to explicitly remove stale data.
-
-
 
 ```java
 import lombok.RequiredArgsConstructor;
@@ -161,8 +140,6 @@ public class PlaceService {
 ## Fault Tolerance Design (CacheErrorHandler)
 
 By default, Spring Cache rethrows exceptions when connection failures or timeouts occur with Redis, causing the entire request to error out. To fall back to PostgreSQL and continue processing even when Redis is down, implement a custom <code>CacheErrorHandler</code>.
-
-
 
 ```java
 import lombok.extern.slf4j.Slf4j;
@@ -205,39 +182,27 @@ public class CacheConfig implements CachingConfigurer {
 ```
 
 ## Troubleshooting
-
 ### 1. Cache Invalidation Due to Spring AOP Self-Invocation
 
 When calling a method annotated with <code>@Cacheable</code> from another method within the same class (e.g., <code>this.getDetail(id)</code>), the Spring AOP proxy is bypassed. As a result, cache processing is not executed, and the database is always accessed.
 
-
-🛠️ <b>Mitigation</b>: Separate the logic so that the target method for caching is always called from an external component/service.
-
-
+<b>Mitigation</b>: Separate the logic so that the target method for caching is always called from an external component/service.
 
 ### 2. Key Bloat When Applying Cache to Multivariate Search Queries
 
 Generating cache keys by combining multiple search conditions (such as <code>keyword</code>, <code>category</code>, <code>page</code>, etc.) increases cardinality and lowers the cache hit rate. Furthermore, it unnecessarily consumes Redis memory space.
 
-
-🛠️ <b>Mitigation</b>: Avoid applying cache to dynamic composite search queries and design the caching strategy primarily around single-entity primary key lookups (PK Lookups).
-
-
+<b>Mitigation</b>: Avoid applying cache to dynamic composite search queries and design the caching strategy primarily around single-entity primary key lookups (PK Lookups).
 
 ### 3. Cache Inconsistency During Network Partitions
 
 If <code>@CacheEvict</code> to Redis fails due to network disruption after a successful update in PostgreSQL, the error handler prevents the application from crashing, but stale data remains in Redis.
 
-
-🛠️ <b>Mitigation</b>: In domains requiring strict data consistency, consider setting a shorter TTL or implementing asynchronous retry/event-driven data invalidation mechanisms.
-
-
+<b>Mitigation</b>: In domains requiring strict data consistency, consider setting a shorter TTL or implementing asynchronous retry/event-driven data invalidation mechanisms.
 
 ## Verification Command Logs
 
 Steps for starting the Redis container in a local environment and checking key status.
-
-
 
 ```yaml
 # docker-compose.yml
@@ -249,8 +214,6 @@ services:
 ```
 
 Terminal verification example:
-
-
 
 ```text
 $ docker compose up -d redis
@@ -275,12 +238,13 @@ $ docker compose exec redis redis-cli TTL "my-service:placeDetail::100"
 
 If the return value of the <code>TTL</code> command is <code>-2</code>, the key does not exist (expired or evicted); <code>-1</code> means no expiration; a positive integer represents the remaining time in seconds.
 
-
-
 ## Operational Notes
 
 Introducing a caching layer using Redis contributes to reducing PostgreSQL load. However, because in-memory data stores are subject to memory limits (<code>maxmemory</code>) and eviction policies, systems must be designed under the assumption that data may be unexpectedly lost.
 
-
 Prioritizing cache application for data with low update frequencies and high read frequencies, combined with fault fallback mechanisms via <code>CacheErrorHandler</code>, is essential for stable system operations.
 
+## Further reading
+
+- [docs.spring.io · annotations](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html)
+- [When one expiring Redis key triggers a burst of database reads](/en/p/redis-cache-stampede-redisson-distributed-lock/)

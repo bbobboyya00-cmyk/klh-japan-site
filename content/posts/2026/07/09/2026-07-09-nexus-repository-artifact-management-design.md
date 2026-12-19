@@ -2,7 +2,7 @@
 title: "Nexus Repositoryを活用したアーティファクト管理の設計手法とパイプライン統合"
 slug: "nexus-repository-artifact-management-design"
 date: 2026-07-09T10:37:04+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Nexus RepositoryのHosted/Proxy/Group構成、Maven/npm/Dockerクライアント設定、クリーンアップポリシー、トラブルシューティング手法を解説する技術分析ノート。"

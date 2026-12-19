@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>TCP on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/tcp/</link><description>Recent content in TCP on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/tcp/index.xml" rel="self" type="application/rss+xml"/><item><title>ping は通るのに HTTPS が遅い。curl の時間を引き算する</title><link>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</link><pubDate>Fri, 09 Oct 2026 10:46:32 +0900</pubDate><guid>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</guid><description>&lt;p&gt;ping への応答では、ブラウザが名前を解決し、接続し、最初のデータを受け取るまでの時間は分かりません。1 回の HTTPS 要求を区間に分けます。&lt;/p&gt;
+&lt;h2 id="応答本文を保存せずに時刻を取る"&gt;応答本文を保存せずに時刻を取る
+&lt;/h2&gt;&lt;p&gt;管理している公開テスト用 URL に置き換えます。プロキシやリダイレクトのない新規接続を想定し、同じ端末から測ります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -sS -o /dev/null --max-time &lt;span style="color:#ae81ff"&gt;10&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -w &lt;span style="color:#e6db74"&gt;&amp;#39;dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} status=%{http_code}\n&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; https://example.com/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="例002006015065-秒"&gt;例：0.02、0.06、0.15、0.65 秒
+&lt;/h2&gt;&lt;p&gt;各数値は開始時からの累積です。説明用の例では DNS が 0.02 秒、TCP 接続までの追加時間が 0.04 秒、TLS 完了までがさらに 0.09 秒です。&lt;/p&gt;
+&lt;p&gt;最初の応答まではさらに 0.50 秒あります。この区間には通信時間も含まれるため、サーバーの処理時間そのものとは言えません。アクセスログの処理時間と照合してください。&lt;/p&gt;
+&lt;p&gt;接続失敗では後続の値がゼロになる場合があります。その場合は引き算をせず、curl のエラーと最後に完了した段階を記録します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener"
+ &gt;curl.se&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item><item><title>TIME_WAIT が多いときに EADDRNOTAVAIL の原因を絞る</title><link>https://klifehack.com/p/linux-tcp-time-wait-eaddrnotavail-optimization/</link><pubDate>Thu, 23 Jul 2026 10:11:52 +0900</pubDate><guid>https://klifehack.com/p/linux-tcp-time-wait-eaddrnotavail-optimization/</guid><description>&lt;p&gt;大量の TIME_WAIT を見ても、すぐにカーネル設定を変える必要はありません。まず失敗した操作が bind か connect かを確認します。&lt;/p&gt;
+&lt;h2 id="アプリと同じネットワーク名前空間で見る"&gt;アプリと同じネットワーク名前空間で見る
+&lt;/h2&gt;&lt;p&gt;Linux で概要、接続例、動的ポート範囲、割り当て済みアドレスを読みます。head は表示例を絞る目的です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -tan state time-wait | head
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat /proc/sys/net/ipv4/ip_local_port_range
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip -brief address
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="送信元を指定しているか"&gt;送信元を指定しているか
+&lt;/h2&gt;&lt;p&gt;明示した送信元で bind に失敗したら、そのアドレスが実行環境に割り当てられているかを確認します。ホスト側の IP がコンテナ側にもあるとは限りません。&lt;/p&gt;
+&lt;p&gt;自動割り当ての connect なら、同じ宛先への新規接続数、接続プールの利用率、失敗時刻を照合します。範囲内のポート数を全通信の一律の上限とは扱えません。&lt;/p&gt;
+&lt;p&gt;再利用を検討する際は検証環境で同じ要求数を流し、接続作成回数とエラー件数を比較します。待機中のソケット数だけで成否を判断しません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://man7.org/linux/man-pages/man7/ip.7.html" target="_blank" rel="noopener"
+ &gt;man7.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

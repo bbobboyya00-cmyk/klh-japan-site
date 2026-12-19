@@ -1,19 +1,19 @@
 ---
-title: "Proxmox Backup Serverの重複排除メカニズムとバックアップ運用設計"
 slug: "proxmox-backup-server-architecture-analysis"
 date: 2026-10-27T10:50:01+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Proxmox Backup ServerにおけるChunkベース重複排除、暗号化境界の制約、Live Restoreの内部動作と運用上のトラブルシューティング手順を整理します。"
 categories: ["Linux System Admin"]
-tags: ["proxmox backup"]
 author: "K-Life Hack"
+title: "Proxmox Backup Server で転送量と復元容量が違う理由"
+description: "小さな転送で終了したバックアップを一つ選び、転送した差分と復元対象の全容量を区別します。別の検証先でファイルを開けるかも確認します。"
+tags: ["proxmox-backup"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-仮想化基盤の規模拡大に伴い、仮想マシン（VM）の増加とデータストレージの膨張はバックアップウィンドウの長時間化を招きます。従来のフルイメージバックアップを定常的に繰り返す設計では、ネットワーク帯域の枯渇およびストレージコストの増大が避けられず、RPO（目標復旧時点）の短縮を著しく阻害します。
+小さな転送で終了したバックアップを一つ選び、転送した差分と復元対象の全容量を区別します。別の検証先でファイルを開けるかも確認します。
 
-Proxmox Backup Server（PBS）は、データ転送の最適化とストレージ使用量の削減を目的として設計されたバックアップソリューションです。本稿では、PBSの内部アーキテクチャ、重複排除のメカニズム、暗号化境界における制約、および運用トラブルシューティングについて整理します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## 差分転送とChunkベース重複排除アーキテクチャ
 
@@ -76,7 +76,7 @@ PBSにおけるクライアントサイド暗号化（AES-256-GCM）を使用す
 * <b>非暗号化Chunk</b>: SHA-256ハッシュの再計算による検証。
 * <b>暗号化Chunk</b>: PBSサーバー側は復号キーを保持しないため、データ構造のチェックサム（CRC-32）による完全性確認を実施。
 
-## Troubleshooting
+## 問題の切り分け
 
 PBS運用中に発生する代表的な障害パターンと、その対処手順を示します。
 
@@ -108,7 +108,7 @@ proxmox-backup-manager datastore verify datastore1
 proxmox-backup-manager task log UPID:pbs-server:00001234:00005678:datastore1
 ```
 
-## 運用検証ログプロトコル
+## 出力例
 
 PBSノードにおけるデータストア状況およびポートリスニングの検証ログ例を以下に示します。
 
@@ -135,6 +135,11 @@ tcp   LISTEN 0      4096                *:8007            *:*    users:(("proxmo
 └────────────────┴──────────────────────────────────────────┘
 ```
 
-## Operational Notes
+## 運用時の注意点
 
 Proxmox Backup Serverは、Chunkベースの重複排除と差分転送により、ストレージ効率とリストア速度の両立を実現します。ただし、クライアント暗号化の適用方針、ネットワーク帯域の確保、および定期的なVerificationジョブの自動化を行わなければ、障害発生時の迅速な復旧を阻害する要因となります。アーキテクチャの特性を理解した設計と事前検証を推奨します。
+
+## 関連資料
+
+- [pbs.proxmox.com · maintenance](https://pbs.proxmox.com/docs/maintenance.html)
+- [restic の追記専用バックアップから1ファイルを復元して確かめる](/p/restic-rest-server-append-only-backup/)

@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Kubespray on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/kubespray/</link><description>Recent content in Kubespray on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/kubespray/index.xml" rel="self" type="application/rss+xml"/><item><title>GitLab CI and Harbor Registry Integration Pipeline Implementation for Air-Gapped Clusters</title><link>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:58 +0900</pubDate><guid>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;In air-gapped environments where internet connectivity is restricted or completely disconnected, outbound communication to external public registries (such as Docker Hub or Quay.io) is blocked by firewalls. When operating a Kubernetes cluster using Kubespray in such infrastructure, if container image dependency resolution includes public endpoints, the build pipeline will halt due to timeouts or name resolution errors. To ensure reproducibility in the container build process and eliminate unintended external network requests, a static validation gate with an internal private registry as a prerequisite and a pipeline configuration dedicated to isolated environments are essential.&lt;/p&gt;
-&lt;p&gt;This article outlines the implementation specifications of a GitLab CI/CD pipeline designed to securely generate, validate, and distribute workload images deployed to a Kubespray cluster, built upon the internal registry &amp;ldquo;Harbor&amp;rdquo;.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Kubespray on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/kubespray/</link><description>Recent content in Kubespray on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/kubespray/index.xml" rel="self" type="application/rss+xml"/><item><title>Where an offline GitLab pipeline stops pulling from Harbor</title><link>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:58 +0900</pubDate><guid>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;A failure before the script starts implicates the job image. A failure at FROM implicates the builder. Check credentials and CA trust at the component performing each pull.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="overall-pipeline-architecture-and-execution-base-parameters"&gt;Overall Pipeline Architecture and Execution Base Parameters
 &lt;/h2&gt;&lt;p&gt;In the target environment, the GitLab Runner itself is placed within the isolated network, constraining target nodes via the &lt;code&gt;docker&lt;/code&gt; and &lt;code&gt;offline&lt;/code&gt; execution tags. The global configuration used across the entire pipeline is as follows:&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;stages&lt;/span&gt;:
@@ -7,7 +11,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;harbor.devstack.co.kr:8443&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;registry.example.com:8443&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_PROJECT&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;kubespray&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;IMAGE_NAME&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;nginx-app&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
@@ -18,10 +22,10 @@
 &lt;p&gt;&lt;b&gt;&lt;code&gt;stages&lt;/code&gt; definition:&lt;/b&gt; Composed of &lt;code&gt;validate&lt;/code&gt; (a static validation phase to inspect whether the Dockerfile in the repository correctly references the base image from the internal registry) and &lt;code&gt;build&lt;/code&gt; (a phase that performs authentication against the internal Harbor, image tag generation based on commit metadata, container image build and push, and environment variable metadata output).&lt;/p&gt;
 &lt;/li&gt;
 &lt;li&gt;
-&lt;p&gt;&lt;b&gt;&lt;code&gt;variables&lt;/code&gt; definition:&lt;/b&gt; Specifies the private Harbor&amp;rsquo;s FQDN and TLS communication port (&lt;code&gt;harbor.devstack.co.kr:8443&lt;/code&gt;) in &lt;code&gt;HARBOR_REGISTRY&lt;/code&gt;, and sets the project namespace (&lt;code&gt;kubespray&lt;/code&gt;) to isolate and store Kubespray artifacts in &lt;code&gt;HARBOR_PROJECT&lt;/code&gt;. Additionally, defines the target workload container image name (&lt;code&gt;nginx-app&lt;/code&gt;) in &lt;code&gt;IMAGE_NAME&lt;/code&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;&lt;code&gt;variables&lt;/code&gt; definition:&lt;/b&gt; Specifies the private Harbor&amp;rsquo;s FQDN and TLS communication port (&lt;code&gt;registry.example.com:8443&lt;/code&gt;) in &lt;code&gt;HARBOR_REGISTRY&lt;/code&gt;, and sets the project namespace (&lt;code&gt;kubespray&lt;/code&gt;) to isolate and store Kubespray artifacts in &lt;code&gt;HARBOR_PROJECT&lt;/code&gt;. Additionally, defines the target workload container image name (&lt;code&gt;nginx-app&lt;/code&gt;) in &lt;code&gt;IMAGE_NAME&lt;/code&gt;.&lt;/p&gt;
 &lt;/li&gt;
 &lt;li&gt;
-&lt;p&gt;&lt;b&gt;Execution image (&lt;code&gt;image&lt;/code&gt;):&lt;/b&gt; The runner container itself does not rely on a public registry and is pulled from &lt;code&gt;harbor.devstack.co.kr:8443/kubespray/ci/docker:29.1.4-cli&lt;/code&gt;. Pinning the version to &lt;code&gt;29.1.4-cli&lt;/code&gt; prevents build failures caused by behavioral discrepancies in CLI options.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Execution image (&lt;code&gt;image&lt;/code&gt;):&lt;/b&gt; The runner container itself does not rely on a public registry and is pulled from &lt;code&gt;registry.example.com:8443/kubespray/ci/docker:29.1.4-cli&lt;/code&gt;. Pinning the version to &lt;code&gt;29.1.4-cli&lt;/code&gt; prevents build failures caused by behavioral discrepancies in CLI options.&lt;/p&gt;
 &lt;/li&gt;
 &lt;/ol&gt;
 &lt;h2 id="detailed-job-design-by-stage"&gt;Detailed Job Design by Stage
@@ -36,7 +40,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;test -f Dockerfile&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;grep -q &amp;#34;$HARBOR_REGISTRY&amp;#34; Dockerfile&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;Dockerfile validation passed&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;💡 &lt;code&gt;test -f Dockerfile&lt;/code&gt; verifies the existence of the Dockerfile in the root directory, and &lt;code&gt;grep -q &amp;ldquo;$HARBOR_REGISTRY&amp;rdquo; Dockerfile&lt;/code&gt; inspects whether the base image reference line contains &lt;code&gt;harbor.devstack.co.kr:8443&lt;/code&gt;. If a statement directly specifying an external repository (e.g., &lt;code&gt;FROM nginx:latest&lt;/code&gt;) exists, the exit status becomes non-zero, immediately blocking subsequent build job execution.&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;test -f Dockerfile&lt;/code&gt; verifies the existence of the Dockerfile in the root directory, and &lt;code&gt;grep -q &amp;ldquo;$HARBOR_REGISTRY&amp;rdquo; Dockerfile&lt;/code&gt; inspects whether the base image reference line contains &lt;code&gt;registry.example.com:8443&lt;/code&gt;. If a statement directly specifying an external repository (e.g., &lt;code&gt;FROM nginx:latest&lt;/code&gt;) exists, the exit status becomes non-zero, immediately blocking subsequent build job execution.&lt;/p&gt;
 &lt;h3 id="2-build-and-registry-distribution-job-buildpush"&gt;2. Build and Registry Distribution Job (&lt;code&gt;build:push&lt;/code&gt;)
 &lt;/h3&gt;&lt;p&gt;Handles container builds, secure credentials delivery, physical suppression of external requests, and pipeline integration of dynamic metadata.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;build:push&lt;/span&gt;:
@@ -73,9 +77,9 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_BRANCH == &amp;#34;master&amp;#34;&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_TAG&amp;#39;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="technical-implementation-highlights"&gt;Technical Implementation Highlights
-&lt;/h4&gt;&lt;p&gt;🛠️ &lt;b&gt;Credential Obfuscation:&lt;/b&gt; Uses &lt;code&gt;echo &amp;ldquo;$HARBOR_PASSWORD&amp;rdquo; | docker login &amp;hellip; &amp;ndash;password-stdin&lt;/code&gt; to prevent password exposure via command-line arguments (plaintext output to process trees or Runner logs).&lt;/p&gt;
-&lt;p&gt;⚙️ &lt;b&gt;Dynamic Tag Logic:&lt;/b&gt; When a release tag is created (&lt;code&gt;$CI_COMMIT_TAG&lt;/code&gt;), that tag name is used directly. For branch commits, a unique immutable tag in the format &lt;code&gt;sha-&amp;lt;short-hash&amp;gt;&lt;/code&gt; is assigned.&lt;/p&gt;
-&lt;p&gt;⚠️ &lt;b&gt;External Communication Suppression Flag (&lt;code&gt;&amp;ndash;pull=false&lt;/code&gt;):&lt;/b&gt; Standard &lt;code&gt;docker build&lt;/code&gt; may query the remote repository for the latest layer even if a local cache exists. Explicitly specifying &lt;code&gt;&amp;ndash;pull=false&lt;/code&gt; completely blocks delays and timeout errors caused by unnecessary external probe requests in an isolated environment.&lt;/p&gt;
+&lt;/h4&gt;&lt;p&gt;&lt;b&gt;Credential Obfuscation:&lt;/b&gt; Uses &lt;code&gt;echo &amp;ldquo;$HARBOR_PASSWORD&amp;rdquo; | docker login &amp;hellip; &amp;ndash;password-stdin&lt;/code&gt; to prevent password exposure via command-line arguments (plaintext output to process trees or Runner logs).&lt;/p&gt;
+&lt;p&gt;⚙&lt;b&gt;Dynamic Tag Logic:&lt;/b&gt; When a release tag is created (&lt;code&gt;$CI_COMMIT_TAG&lt;/code&gt;), that tag name is used directly. For branch commits, a unique immutable tag in the format &lt;code&gt;sha-&amp;lt;short-hash&amp;gt;&lt;/code&gt; is assigned.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;External Communication Suppression Flag (&lt;code&gt;&amp;ndash;pull=false&lt;/code&gt;):&lt;/b&gt; Standard &lt;code&gt;docker build&lt;/code&gt; may query the remote repository for the latest layer even if a local cache exists. Explicitly specifying &lt;code&gt;&amp;ndash;pull=false&lt;/code&gt; completely blocks delays and timeout errors caused by unnecessary external probe requests in an isolated environment.&lt;/p&gt;
 &lt;p&gt;📦 &lt;b&gt;Variable Propagation to Downstream Pipelines:&lt;/b&gt; Outputs &lt;code&gt;IMAGE_TAG&lt;/code&gt; and &lt;code&gt;IMAGE_URI&lt;/code&gt; to the &lt;code&gt;build.env&lt;/code&gt; file, passing them to subsequent deployment pipelines (such as Kubespray Playbook execution jobs) via GitLab&amp;rsquo;s &lt;code&gt;artifacts:reports:dotenv&lt;/code&gt; feature.&lt;/p&gt;
 &lt;h2 id="integrated-configuration-file-gitlab-ciyml"&gt;Integrated Configuration File (&lt;code&gt;.gitlab-ci.yml&lt;/code&gt;)
 &lt;/h2&gt;&lt;p&gt;The complete pipeline configuration integrating all jobs is as follows:&lt;/p&gt;
@@ -84,7 +88,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;harbor.devstack.co.kr:8443&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;registry.example.com:8443&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_PROJECT&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;kubespray&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;IMAGE_NAME&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;nginx-app&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
@@ -137,16 +141,16 @@
 &lt;/h2&gt;&lt;p&gt;Documents common failure modes and resolution steps encountered during CI execution in isolated network environments.&lt;/p&gt;
 &lt;h3 id="1-tlsx509-certificate-verification-error-on-non-standard-port-8443"&gt;1. TLS/x509 Certificate Verification Error on Non-Standard Port (8443)
 &lt;/h3&gt;&lt;p&gt;&lt;b&gt;Failure Symptom:&lt;/b&gt; If Harbor uses port 8443 and is secured by a self-signed certificate from an internal private certificate authority (CA), executing &lt;code&gt;docker login&lt;/code&gt; fails with the following error and halts the job:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Error response from daemon: Get &amp;#34;https://harbor.devstack.co.kr:8443/v2/&amp;#34;: x509: certificate signed by unknown authority
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Error response from daemon: Get &amp;#34;https://registry.example.com:8443/v2/&amp;#34;: x509: certificate signed by unknown authority
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Resolution Steps:&lt;/b&gt; Place the internal root CA certificate on the Docker daemon of the Runner host. Docker automatically references the path &lt;code&gt;/etc/docker/certs.d/&amp;lt;registry-hostname:port&amp;gt;/ca.crt&lt;/code&gt;.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mkdir -p /etc/docker/certs.d/harbor.devstack.co.kr:8443
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo cp /path/to/internal-ca.crt /etc/docker/certs.d/harbor.devstack.co.kr:8443/ca.crt
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mkdir -p /etc/docker/certs.d/registry.example.com:8443
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo cp /path/to/internal-ca.crt /etc/docker/certs.d/registry.example.com:8443/ca.crt
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart docker
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-missing-base-layer-error-when---pullfalse-is-specified"&gt;2. Missing Base Layer Error When &lt;code&gt;--pull=false&lt;/code&gt; Is Specified
 &lt;/h3&gt;&lt;p&gt;&lt;b&gt;Failure Symptom:&lt;/b&gt; If &lt;code&gt;&amp;ndash;pull=false&lt;/code&gt; is specified while the base image referenced in the Dockerfile does not exist in the local cache of the Runner host, the build fails as follows:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ERROR: failed to solve: harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25: not found: image not present locally and --pull=false set
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ERROR: failed to solve: registry.example.com:8443/kubespray/base-nginx:1.25: not found: image not present locally and --pull=false set
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Resolution Steps:&lt;/b&gt; Add a step in &lt;code&gt;before_script&lt;/code&gt; to pre-fetch the necessary base image from Harbor into the local pool before job execution, or explicitly preload the image prior to the initial build.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker pull harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker pull registry.example.com:8443/kubespray/base-nginx:1.25
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="execution-verification-log-example"&gt;Execution Verification Log Example
 &lt;/h3&gt;&lt;p&gt;Log output recording authentication and push operations on a successfully executed pipeline node.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker version
@@ -177,136 +181,31 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Login Succeeded
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ IMAGE_TAG=&amp;#34;sha-3b8c1a9e&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ IMAGE_URI=&amp;#34;harbor.devstack.co.kr:8443/kubespray/nginx-app:sha-3b8c1a9e&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ IMAGE_URI=&amp;#34;registry.example.com:8443/kubespray/nginx-app:sha-3b8c1a9e&amp;#34;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker build --pull=false -t &amp;#34;$IMAGE_URI&amp;#34; .
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[+] Building 1.2s (6/6) FINISHED
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [internal] load build definition from Dockerfile
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; transferring dockerfile: 312B
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [internal] load metadata for harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [1/2] FROM harbor.devstack.co.kr:8443/kubespray/base-nginx:1.25
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [internal] load metadata for registry.example.com:8443/kubespray/base-nginx:1.25
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [1/2] FROM registry.example.com:8443/kubespray/base-nginx:1.25
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [2/2] COPY ./html /usr/share/nginx/html
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; exporting to image
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; exporting layers
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; writing image sha256:7f4a21e69b0dc881cb31e5f84918e9c60e42fbe5aa65825cfd9d06b12a8ff93a
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; naming to harbor.devstack.co.kr:8443/kubespray/nginx-app:sha-3b8c1a9e
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; naming to registry.example.com:8443/kubespray/nginx-app:sha-3b8c1a9e
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker push &amp;#34;$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;The push refers to repository [harbor.devstack.co.kr:8443/kubespray/nginx-app]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;The push refers to repository [registry.example.com:8443/kubespray/nginx-app]
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;3f8b091fca1e: Pushed
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;e6b8b0934c22: Layer already exists
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sha-3b8c1a9e: digest: sha256:4d7b29a28e7529841f4812a0f6b3e9491ac9480dcbe82f8a50f3b4dc36f018e6 size: 739
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;🛠️ &lt;b&gt;GitLab Runner Tag Management:&lt;/b&gt; Ensure Runners in isolated environments are always assigned the &lt;code&gt;docker&lt;/code&gt; and &lt;code&gt;offline&lt;/code&gt; tags to maintain isolation and prevent build requests from being routed to shared Runners with internet connectivity.&lt;/p&gt;
-&lt;p&gt;⚠️ &lt;b&gt;dotenv Artifact Expiration:&lt;/b&gt; Because &lt;code&gt;expire_in: 7 days&lt;/code&gt; is configured, if building pipelines that re-reference metadata from historical jobs older than 7 days, consideration must be given to storing data in an external key-value store or implementing a commit-back mechanism to Git.&lt;/p&gt;
-&lt;p&gt;💡 &lt;b&gt;Quota Management on Harbor:&lt;/b&gt; Untagged intermediate layers and old commit SHA images accumulate easily in Kubespray projects. Therefore, tag retention policies (e.g., retaining the last 20 tags or automatic cleanup after a specified period) must be configured on Harbor.&lt;/p&gt;</description></item><item><title>Procedure for Building a Local RPM Repository for Kubespray in an Air-Gapped Environment</title><link>https://klifehack.com/en/p/airgapped-kubespray-rpm-repository-setup/</link><pubDate>Sun, 09 Aug 2026 10:04:14 +0900</pubDate><guid>https://klifehack.com/en/p/airgapped-kubespray-rpm-repository-setup/</guid><description>&lt;p&gt;When performing automated Kubernetes cluster construction using Kubespray in an air-gapped environment completely isolated from external networks, it is necessary to procure the required packages for bootstrap processing and OS-level initialization in advance. Simply obtaining and bringing in single RPM packages from an internet-connected environment frequently leads to package installation errors during provisioning due to OS minor version mismatches or missing dependency trees.&lt;/p&gt;
-&lt;p&gt;This article outlines the procedure for fully collecting all required RPM packages using the dependency resolution flags of &lt;code&gt;dnf&lt;/code&gt; on an internet-connected staging host, assuming a Rocky Linux 9.7 environment, and building and verifying a local Yum repository on an internal network Web server.&lt;/p&gt;
-&lt;h2 id="1-staging-environment-preparation-and-dependency-resolution-mechanism"&gt;1. Staging Environment Preparation and Dependency Resolution Mechanism
-&lt;/h2&gt;&lt;p&gt;The internet-connected staging host is configured with the same OS distribution and architecture as the target air-gapped nodes. To traverse the package dependency tree and collect all downstream dependencies without omission, the &lt;code&gt;dnf download&lt;/code&gt; command is used after installing the &lt;code&gt;dnf-plugins-core&lt;/code&gt; plugin.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf install -y dnf-plugins-core
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Create payload storage directories&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/kubespray-rpms/os
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/kubespray-rpms/docker-ce-stable
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="key-option-specifications-for-the-dnf-download-command"&gt;Key Option Specifications for the dnf download Command
-&lt;/h3&gt;&lt;p&gt;Specify the following flags for downloading dependencies:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;--resolve&lt;/code&gt;: Automatically analyzes the entire required dependency graph for the specified packages.&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;--alldeps&lt;/code&gt;: Forces all RPM files included in the dependency tree to be targeted for download, even if the packages are already installed on the staging host.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf download --resolve --alldeps --destdir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&amp;lt;target_directory&amp;gt; &amp;lt;package_name&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2-rpm-package-acquisition-procedure"&gt;2. RPM Package Acquisition Procedure
-&lt;/h2&gt;&lt;h3 id="21-downloading-os-base-packages-and-kubernetes-network-dependencies"&gt;2.1 Downloading OS Base Packages and Kubernetes Network Dependencies
-&lt;/h3&gt;&lt;p&gt;Collect the basic tools, network control utilities, and Python bindings required for Ansible execution and Kubespray node setup.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf download --resolve --alldeps &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --destdir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/data/kubespray-rpms/os &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; python3 &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; python3-libselinux &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; conntrack-tools &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; socat &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; iproute &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; iproute-tc &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; iptables &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ipset &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ipvsadm &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ethtool &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; chrony &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rsync &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; tar &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; unzip &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; curl &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; openssl &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ca-certificates &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ebtables
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;*Note: If the &lt;code&gt;ebtables&lt;/code&gt; package is not provided or is deprecated in Enterprise Linux 9 series repositories such as Rocky Linux 9, exclude &lt;code&gt;ebtables&lt;/code&gt; from the target list before execution.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf download --resolve --alldeps &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --destdir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/data/kubespray-rpms/os &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; python3 python3-libselinux conntrack-tools socat iproute iproute-tc &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; iptables ipset ipvsadm ethtool chrony rsync tar unzip curl openssl ca-certificates
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="22-acquiring-container-runtime-dependencies-containerdio"&gt;2.2 Acquiring Container Runtime Dependencies (containerd.io)
-&lt;/h3&gt;&lt;p&gt;Because the standard OS repositories do not contain a production-level &lt;code&gt;containerd.io&lt;/code&gt; package, register the official Docker CE repository to retrieve it.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Add the Docker CE Stable repository&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Download containerd and SELinux policies&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf download --resolve --alldeps &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --destdir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/data/kubespray-rpms/docker-ce-stable &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; containerd.io &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; container-selinux
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;When adopting the &lt;code&gt;container_manager: containerd&lt;/code&gt; configuration in Kubespray, the full &lt;code&gt;docker-ce&lt;/code&gt; engine set is not required; configuration is possible with only &lt;code&gt;containerd.io&lt;/code&gt; and &lt;code&gt;container-selinux&lt;/code&gt;.&lt;/p&gt;
-&lt;h2 id="3-creating-an-archive-and-deploying-the-local-repository"&gt;3. Creating an Archive and Deploying the Local Repository
-&lt;/h2&gt;&lt;p&gt;Check the volume of the acquired packages and bundle them as a compressed archive.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd /data
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tar czf kubespray-rpms-rocky9.7.tgz kubespray-rpms
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Transfer the created archive to an internal mirror server (e.g., Nginx) and extract it under the document root.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mkdir -p /usr/share/nginx/html/ROCKY_9.7
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo tar xzf kubespray-rpms-rocky9.7.tgz -C /usr/share/nginx/html/ROCKY_9.7
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;After extraction, execute the &lt;code&gt;createrepo_c&lt;/code&gt; utility to generate repository metadata (repodata).&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo createrepo_c /usr/share/nginx/html/ROCKY_9.7/kubespray-rpms/os
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo createrepo_c /usr/share/nginx/html/ROCKY_9.7/kubespray-rpms/docker-ce-stable
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-client-node-configuration-and-verification"&gt;4. Client Node Configuration and Verification
-&lt;/h2&gt;&lt;p&gt;On the target nodes within the air-gapped environment, disable external repository configurations and create &lt;code&gt;/etc/yum.repos.d/kubespray-local.repo&lt;/code&gt; to reference the created local repository.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[kubespray-os]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;name&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;Kubespray OS RPMs&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;baseurl&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;http://harbor.devstack.co.kr/ROCKY_9.7/kubespray-rpms/os&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;enabled&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;gpgcheck&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;[kubespray-containerd]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;name&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;Kubespray Containerd RPMs&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;baseurl&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;http://harbor.devstack.co.kr/ROCKY_9.7/kubespray-rpms/docker-ce-stable&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;enabled&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;gpgcheck&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;0&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;h3 id="case-1-createrepo_c-does-not-exist-on-the-mirror-server"&gt;Case 1: &lt;code&gt;createrepo_c&lt;/code&gt; Does Not Exist on the Mirror Server
-&lt;/h3&gt;&lt;p&gt;If the &lt;code&gt;createrepo_c&lt;/code&gt; command is not installed on the repository server itself within the air-gapped environment, metadata generation cannot be performed, causing &lt;code&gt;dnf makecache&lt;/code&gt; to fail.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Remediation Procedure:&lt;/b&gt;&lt;br/&gt;On the internet-connected staging host, acquire &lt;code&gt;createrepo_c&lt;/code&gt; itself along with its dependencies in advance, and include it in the payload to bring over.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf download --resolve --alldeps &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --destdir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;/data/kubespray-rpms/os &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; createrepo_c
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="case-2-repository-index-synchronization-error-and-package-not-found-issues"&gt;Case 2: Repository Index Synchronization Error and Package Not Found Issues
-&lt;/h3&gt;&lt;p&gt;After configuring the local repository, if old cache remains when executing &lt;code&gt;dnf list&lt;/code&gt;, errors indicating missing packages will occur. Explicit execution of cache clearing and index rebuilding is required.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Verification Log Example:&lt;/b&gt;&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo dnf clean all
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 files removed
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo dnf makecache
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Kubespray OS RPMs 3.2 MB/s | 2.1 MB 00:00 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Kubespray Containerd RPMs 1.8 MB/s | 12 kB 00:00 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Metadata cache created successfully.
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ sudo dnf repolist
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;repo id repo name
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubespray-containerd Kubespray Containerd RPMs
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubespray-os Kubespray OS RPMs
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ dnf list containerd.io conntrack-tools socat
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Available Packages
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;conntrack-tools.x86_64 1.4.7-2.el9 kubespray-os 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;containerd.io.x86_64 1.7.25-3.1.el9 kubespray-containerd
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;socat.x86_64 1.7.4.1-5.el9 kubespray-os
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="lessons-learned"&gt;Lessons Learned
-&lt;/h2&gt;&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;Forced Full Dependency Acquisition&lt;/b&gt;: Without the &lt;code&gt;--alldeps&lt;/code&gt; option, packages already installed on the staging host will be skipped, posing a risk of missing dependencies on the nodes in the air-gapped environment.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Isolated Management of Container Runtime&lt;/b&gt;: Version conflicts can be avoided by individually retrieving &lt;code&gt;containerd.io&lt;/code&gt; from the Docker CE repository and indexing it separately from standard OS repositories.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Pre-generation of repodata&lt;/b&gt;: Creating metadata with &lt;code&gt;createrepo_c&lt;/code&gt; on the repository server before making it available to clients is a mandatory requirement for healthy Yum/DNF package distribution.&amp;lt;/package_name&amp;gt;&amp;lt;/target_directory&amp;gt;&lt;/li&gt;
-&lt;/ol&gt;</description></item></channel></rss>
+&lt;/h2&gt;&lt;p&gt;&lt;b&gt;GitLab Runner Tag Management:&lt;/b&gt; Ensure Runners in isolated environments are always assigned the &lt;code&gt;docker&lt;/code&gt; and &lt;code&gt;offline&lt;/code&gt; tags to maintain isolation and prevent build requests from being routed to shared Runners with internet connectivity.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;dotenv Artifact Expiration:&lt;/b&gt; Because &lt;code&gt;expire_in: 7 days&lt;/code&gt; is configured, if building pipelines that re-reference metadata from historical jobs older than 7 days, consideration must be given to storing data in an external key-value store or implementing a commit-back mechanism to Git.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Quota Management on Harbor:&lt;/b&gt; Untagged intermediate layers and old commit SHA images accumulate easily in Kubespray projects. Therefore, tag retention policies (e.g., retaining the last 20 tags or automatic cleanup after a specified period) must be configured on Harbor.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
+ &gt;docs.gitlab.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/gitlab-ci-dind-dood-architecture-conflict/" &gt;Conflicting Docker endpoints in a GitLab runner&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

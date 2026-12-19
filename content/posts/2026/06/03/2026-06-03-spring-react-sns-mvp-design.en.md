@@ -2,7 +2,7 @@
 title: "MVP Implementation Design for an Image-Sharing SNS Using Spring Boot 3.3 and React 18"
 slug: "spring-react-sns-mvp-design"
 date: 2026-06-03T18:03:04+09:00
-draft: false
+draft: true
 image: ""
 description: "Technical specifications for SNS development using Spring Boot 3.3 and React. Explains the roadmap for building an MVP, including JWT authentication, JPA data models, and feed generation logic."
 categories: ["Backend Architecture"]

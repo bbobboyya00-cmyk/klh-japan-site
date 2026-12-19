@@ -2,7 +2,7 @@
 title: "Automating Kubernetes Manifest Generation and Helm Migration with Claude Code"
 slug: "claude-code-k8s-helm-migration"
 date: 2026-06-08T18:03:25+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains practical workflows and configuration methods for automating Kubernetes manifest generation and migrating to Helm charts using Claude Code."
 categories: ["DevOps Logistics"]

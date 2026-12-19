@@ -2,7 +2,7 @@
 title: "Redis Caching Strategies and Failure Mitigation Design in High-Load Web Environments"
 slug: "redis-caching-strategies-concurrency-architecture"
 date: 2026-11-09T11:20:09+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "To resolve RDBMS I/O bottlenecks under high traffic, this document outlines the technical design and operational verification logs for Redis-based caching strategies, stampede prevention measures, and memory exhaustion countermeasures (maxmemory-policy)."

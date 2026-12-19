@@ -1,19 +1,19 @@
 ---
-title: "Designing Dynamic BGP and Transit Gateway for Stabilizing Multi-Cloud Connectivity"
 slug: "multi-cloud-bgp-transit-gateway"
 date: 2026-10-07T10:25:43+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Dynamic BGP routing design, route leak prevention measures, and failover verification methods in a multi-cloud environment combining AWS Transit Gateway, Azure ExpressRoute, and GCP Cloud Router."
 categories: ["DevOps Logistics"]
-tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking", "frrouting", "hybrid-cloud"]
 author: "K-Life Hack"
+title: "Trace a missing return path across a transit gateway"
+description: "Pick one source and destination prefix. Draw the reverse path independently and distinguish an attachment’s route table association from the tables receiving its propagated routes."
+tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-As multi-cloud environments expand, traditional methods of interconnecting AWS, Azure, GCP, and on-premises data centers using static routing or individual IPSec VPNs are reaching their operational limits. Bloated route tables due to an increasing number of nodes and VPCs/VNets, human error from manual configurations, and failover delays during outages significantly degrade system availability. In this article, we design and verify a multi-cloud network architecture that balances fault tolerance and scalability by integrating dynamic Border Gateway Protocol (BGP) routing and dedicated connections (Direct Connect, ExpressRoute) into a hub-and-spoke topology centered on AWS Transit Gateway (TGW).
+Pick one source and destination prefix. Draw the reverse path independently and distinguish an attachment’s route table association from the tables receiving its propagated routes.
 
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## 1. Challenges and Solutions in Multi-Cloud Networking
 
@@ -45,8 +45,6 @@ As multi-cloud environments expand, traditional methods of interconnecting AWS, 
 ## 3. Technical Specifications and Example Implementation
 
 The following configuration establishes dynamic BGP peering with AWS Transit Gateway and Azure ExpressRoute on an on-premises or colocation router using FRRouting (FRR).
-
-
 
 ```text
 ! FRRouting Configuration for Multi-Cloud BGP Peering
@@ -106,23 +104,21 @@ route-map AZURE-IN permit 10
 
 ### A. BGP ASN Conflicts and Overlaps
 * <b>Issue:</b> When designing private ASNs (64512–65534) in a multi-cloud environment, assigning duplicate ASNs across different cloud providers or on-premises sites causes routes to be rejected due to BGP loop prevention mechanism (AS-Path loop detection), leading to connectivity loss.
-* <b>Mitigation:</b> 💡 Create a centralized ASN management registry spanning all clouds and on-premises environments to eliminate duplicates. Clearly separate ASNs between AWS TGW (default: 64512) and on-premises (e.g., 65001).
+* <b>Mitigation:</b> Create a centralized ASN management registry spanning all clouds and on-premises environments to eliminate duplicates. Clearly separate ASNs between AWS TGW (default: 64512) and on-premises (e.g., 65001).
 
 ### B. Route Leaks and Routing Loops
 * <b>Issue:</b> Re-advertising routes learned from AWS directly to Azure without filtering causes unintended inter-cloud transit traffic, leading to line congestion and routing loops.
-* <b>Mitigation:</b> ⚠️ Strictly apply prefix lists (`prefix-list`) and route maps (`route-map`) on edge routers. Implement rigorous inbound and outbound filtering so that only local organization-owned prefixes are advertised and routes learned from other clouds are not re-advertised.
+* <b>Mitigation:</b> Strictly apply prefix lists (`prefix-list`) and route maps (`route-map`) on edge routers. Implement rigorous inbound and outbound filtering so that only local organization-owned prefixes are advertised and routes learned from other clouds are not re-advertised.
 
 ### C. Asymmetric Routing
 * <b>Issue:</b> When asymmetric routing occurs—such as outbound traffic traveling via AWS Direct Connect while return traffic travels via Azure ExpressRoute—packets are dropped by stateful firewalls.
-* <b>Mitigation:</b> 🛠️ Use BGP `AS-Path Prepending` to intentionally extend the AS path length of backup routes, explicitly controlling the primary path. Additionally, adjust `Local Preference` as necessary to pin the outbound traffic path.
+* <b>Mitigation:</b> Use BGP `AS-Path Prepending` to intentionally extend the AS path length of backup routes, explicitly controlling the primary path. Additionally, adjust `Local Preference` as necessary to pin the outbound traffic path.
 
 ---
 
 ## 5. Operational Verification Commands and Status Checks
 
 Execution of verification commands validates whether dynamic BGP routing functions correctly across the interconnected network.
-
-
 
 ### Verifying BGP Neighbor Connection Status
 
@@ -171,3 +167,7 @@ traceroute to 172.16.10.100 (172.16.10.100), 30 hops max, 60 byte packets
 
 Implementing dynamic routing in a multi-cloud environment serves not only to ensure connectivity, but also acts as the foundation for operational simplification and automated failure recovery. Optimizing BGP keepalive timers and hold times (e.g., in conjunction with Bidirectional Forwarding Detection (BFD)) enables sub-second fast failover in the event of a physical link failure. Standardizing prefix filtering and enforcing strict AS path control to maintain a predictable, resilient multi-cloud network is the key to ensuring the reliability of the entire infrastructure.
 
+## Further reading
+
+- [docs.aws.amazon.com · tgw route tables](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html)
+- [BGP is Established but the route is missing](/en/p/bgp-session-troubleshooting-fsm-analysis/)

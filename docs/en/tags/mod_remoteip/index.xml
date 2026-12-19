@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Mod_remoteip on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/mod_remoteip/</link><description>Recent content in Mod_remoteip on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/mod_remoteip/index.xml" rel="self" type="application/rss+xml"/><item><title>Implementing SSL Offloading with Nginx Reverse Proxy and Apache mod_remoteip Integration</title><link>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;As infrastructure scales, designing a system where SSL/TLS certificates are managed and renewed individually on each backend node, consuming CPU resources for cryptographic handshakes, introduces risks of operational renewal oversights and resource contention. To eliminate this cryptographic overhead and operational cost, an architecture is commonly adopted where a reverse proxy is deployed at the edge layer to centralize SSL termination (SSL Offloading) and route traffic to the backend via plain HTTP at high speeds.&lt;/p&gt;
-&lt;p&gt;However, in this configuration, because the proxy server establishes a new TCP session to the backend, an issue arises where the source IP address is masked by the proxy&amp;rsquo;s internal IP in backend web server (Apache) access logs and internal application layers. This document outlines the setup and verification procedures for a client IP restoration pipeline using &lt;code&gt;mod_remoteip&lt;/code&gt; on Apache running on CentOS 7, coupled with TLS 1.2/1.3 termination via Nginx on Rocky Linux 9.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Mod_remoteip on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/mod_remoteip/</link><description>Recent content in Mod_remoteip on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/mod_remoteip/index.xml" rel="self" type="application/rss+xml"/><item><title>When Apache logs only the NGINX address</title><link>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;Compare the connection peer and forwarded address. Limit trust to known proxy hops and never treat a client-supplied forwarding header as proof of identity.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="system-topology-and-design-specifications"&gt;System Topology and Design Specifications
 &lt;/h2&gt;&lt;p&gt;The edge proxy and backend web server communicate within the same private segment (&lt;code&gt;192.168.20.0/24&lt;/code&gt;).&lt;/p&gt;
 &lt;ul&gt;
@@ -8,12 +12,12 @@
 &lt;li&gt;Internal IP: &lt;code&gt;192.168.20.11&lt;/code&gt;&lt;/li&gt;
 &lt;li&gt;Role: Port 80/443 listener, TLS termination, HTTP/2 negotiation, header rewriting&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Backend Node&lt;/b&gt;&lt;/li&gt;
-&lt;li&gt;OS: CentOS 7&lt;/li&gt;
+&lt;li&gt;OS: CentOS 7 (legacy)&lt;/li&gt;
 &lt;li&gt;Internal IP: &lt;code&gt;192.168.20.12&lt;/code&gt;&lt;/li&gt;
 &lt;li&gt;Role: Apache (&lt;code&gt;httpd&lt;/code&gt;), PHP runtime, request processing over plain HTTP (Port 80)&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Domain Resolution&lt;/b&gt;: The target FQDN (&lt;code&gt;tech.viahost.co.kr&lt;/code&gt;) resolves to the edge proxy&amp;rsquo;s IP.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Domain Resolution&lt;/b&gt;: The target FQDN (&lt;code&gt;edge.example.com&lt;/code&gt;) resolves to the edge proxy&amp;rsquo;s IP.&lt;/li&gt;
 &lt;/ul&gt;
-&lt;h2 id="backend-web-server-baseline-configuration-centos-7"&gt;Backend Web Server Baseline Configuration (CentOS 7)
+&lt;h2 id="backend-web-server-baseline-configuration-centos-7-legacy"&gt;Backend Web Server Baseline Configuration (CentOS 7 (legacy))
 &lt;/h2&gt;&lt;p&gt;On the backend node (&lt;code&gt;192.168.20.12&lt;/code&gt;), direct external HTTPS connections are blocked, accepting only internal forwarded traffic from Nginx.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Install packages and deploy verification script&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;yum install -y httpd php
@@ -25,18 +29,18 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="edge-reverse-proxy-and-ssl-termination-configuration-rocky-linux-9"&gt;Edge Reverse Proxy and SSL Termination Configuration (Rocky Linux 9)
 &lt;/h2&gt;&lt;p&gt;Install Nginx on the Rocky Linux 9 node (&lt;code&gt;192.168.20.11&lt;/code&gt;) and configure encryption processing, TLS protocol restrictions, request size limits, and reverse proxy parameters to the backend.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf install -y nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Create the VirtualHost configuration file (&lt;code&gt;/etc/nginx/conf.d/tech.viahost.co.kr.conf&lt;/code&gt;) and define the following directives:&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Create the VirtualHost configuration file (&lt;code&gt;/etc/nginx/conf.d/edge.example.com.conf&lt;/code&gt;) and define the following directives:&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTP listener - Canonical redirect to HTTPS
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;tech.viahost.co.kr&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;return&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;301&lt;/span&gt; &lt;span style="color:#e6db74"&gt;https://&lt;/span&gt;$host$request_uri;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTPS listener - SSL termination and proxy forwarding
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;443&lt;/span&gt; &lt;span style="color:#e6db74"&gt;ssl&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http2&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;tech.viahost.co.kr&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# SSL certificate paths
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_certificate&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/etc/letsencrypt/live/example.com/fullchain.pem&lt;/span&gt;;
@@ -69,7 +73,7 @@
 &lt;h2 id="restoring-real-ip-addresses-with-mod_remoteip-apache"&gt;Restoring Real IP Addresses with mod_remoteip (Apache)
 &lt;/h2&gt;&lt;p&gt;In traffic routed through a reverse proxy, the source IP recorded in Apache access logs becomes the address of the proxy server (&lt;code&gt;192.168.20.11&lt;/code&gt;). To ensure accuracy in access analysis and audit logs, extract and apply the real IP address using Apache&amp;rsquo;s &lt;code&gt;mod_remoteip&lt;/code&gt; module.&lt;/p&gt;
 &lt;h3 id="1-verifying-module-loading"&gt;1. Verifying Module Loading
-&lt;/h3&gt;&lt;p&gt;In Apache 2.4 on CentOS 7, &lt;code&gt;mod_remoteip&lt;/code&gt; is bundled by default. Verify whether it is loaded in the configuration files.&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;In Apache 2.4 on CentOS 7 (legacy), &lt;code&gt;mod_remoteip&lt;/code&gt; is bundled by default. Verify whether it is loaded in the configuration files.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LoadModule remoteip_module modules/mod_remoteip.so
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-modifying-httpdconf-configuration"&gt;2. Modifying httpd.conf Configuration
 &lt;/h3&gt;&lt;p&gt;Add proxy trust configurations and adjust the log format in &lt;code&gt;/etc/httpd/conf/httpd.conf&lt;/code&gt;.&lt;/p&gt;
@@ -114,8 +118,8 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=6))
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=7))
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# curl -I -k https://tech.viahost.co.kr/phpinfo.php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200 
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# curl -I -k https://edge.example.com/phpinfo.php
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: nginx/1.20.1
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Sun, 11 Oct 2026 04:12:05 GMT
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/html; charset=UTF-8
@@ -136,4 +140,10 @@
 &lt;li&gt;
 &lt;p&gt;&lt;b&gt;Integrating Security Layers&lt;/b&gt;: By integrating a WAF (Web Application Firewall) into the edge proxy layer, the architecture can evolve to inspect and block malicious request parameters and injection attacks before reaching the backend.&lt;/p&gt;
 &lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html" target="_blank" rel="noopener"
+ &gt;httpd.apache.org · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/nginx-proxy-pass-host-header-preservation/" &gt;Why the upstream sees an internal Host after NGINX forwarding&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

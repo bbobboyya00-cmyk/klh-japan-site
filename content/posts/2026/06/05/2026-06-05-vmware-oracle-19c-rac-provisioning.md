@@ -2,7 +2,7 @@
 title: "VMware環境における2ノードOracle 19c RACのプロビジョニングと共有ストレージ設定"
 slug: "vmware-oracle-19c-rac-provisioning"
 date: 2026-06-05T18:12:54+09:00
-draft: false
+draft: true
 image: ""
 description: "VMware仮想化プラットフォーム上に2ノードのOracle 19c RAC環境を構築するための、OS設定、共有ディスク、ASMLib、Grid Infrastructure初期設定の技術ノート。"
 categories: ["Linux System Admin"]

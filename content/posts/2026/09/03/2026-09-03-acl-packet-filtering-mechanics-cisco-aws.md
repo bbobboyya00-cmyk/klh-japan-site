@@ -1,18 +1,17 @@
 ---
-title: "ネットワークACLとセキュリティグループのパケットフィルタリング制御"
 slug: "acl-packet-filtering-mechanics-cisco-aws"
 date: 2026-09-03T10:17:20+09:00
 draft: false
 image: ""
-description: "ネットワークACLの評価順序、暗黙のDeny、ワイルドカードマスクのビット演算から、Cisco IOSおよびAWS環境でのステートレス/ステートフル制御の実装と検証手順をまとめました。"
 categories: ["Linux System Admin"]
-tags: ["cisco-ios", "access-list", "ip-access-group", "aws-nacl", "packet-filtering"]
 author: "K-Life Hack"
+title: "AWS の通信制御と Cisco ACL で戻りの通信を追う"
+description: "HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。"
+tags: ["cisco-ios", "access-list", "ip-access-group"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-ネットワーク境界におけるトラフィック制御において、不要な通信やプロトコルを適切なレイヤで遮断することは、内部帯域の保護やリソース保護の基礎となります。ルータやLayer-3スイッチ、パブリッククラウドの仮想ネットワークでは、アクセス制御リスト（ACL）を用いたパケットフィルタリングが広く利用されています。
-
-本稿では、ACLのパケット評価メカニズム、Cisco IOSでの標準/拡張ACL実装、AWSにおけるステートレスNACLとステートフルセキュリティグループのアーキテクチャ比較、および運用上のトラブルシューティング手法を整理します。
+HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。
 
 ## ACLの処理パイプラインと評価ロジック
 
@@ -132,7 +131,7 @@ Router(config-line)# access-class 10 in
 Router(config-line)# exit
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
 ### 1. シャドーイングルール（Shadowing）による意図しない通信許可
 
@@ -199,10 +198,15 @@ Router(config)# interface gigabitEthernet 0/0
 Router(config-if)# no ip access-group 100 in
 ```
 
-## Operational Notes
+## 運用時の注意点
 
 ACLを設計・運用する際は、以下の原則を厳守する必要があります。
 
 * <b>ルールの順序性:</b> 特定のIP/ポートを評価する具体的なエントリを上位に、広範囲を対象とする一般的なエントリを下位に配置します。
 * <b>ステート性の把握:</b> クラウドNACLなどのステートレス環境では、戻りパケット用のエフェメラルポート帯域（TCP 1024-65535など）をアウトバウンド側で許可する必要があります。
 * <b>適用位置と方向:</b> パケットがルータを通過する際のインターフェース視点（`in` / `out`）を正確に定義し、標準ACLは宛先近く、拡張ACLは送信元近くに配置します。
+
+## 関連資料
+
+- [docs.aws.amazon.com · vpc network acls](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
+- [firewalld の設定が再起動後に変わる。実行時と永続設定の比較](/p/linux-firewall-management-implementation-note/)

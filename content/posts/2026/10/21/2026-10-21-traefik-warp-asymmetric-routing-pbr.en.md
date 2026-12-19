@@ -2,7 +2,7 @@
 title: "Diagnosing asymmetric replies on a Traefik host running WARP"
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:07+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Compare route lookups with and without an explicit source address to investigate a tunnel-related timeout."

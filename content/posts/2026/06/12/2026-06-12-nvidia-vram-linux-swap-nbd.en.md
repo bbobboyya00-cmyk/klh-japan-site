@@ -2,7 +2,7 @@
 title: "Architecture and Implementation of NBD-VRAM: Utilizing NVIDIA GPU VRAM as Linux Swap Space"
 slug: "nvidia-vram-linux-swap-nbd"
 date: 2026-06-12T10:07:02+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "This article explains the internal architecture, installation steps, and operational constraints of \"NBD-VRAM\", which repurposes NVIDIA GPU VRAM as a high-speed swap tier for Linux."

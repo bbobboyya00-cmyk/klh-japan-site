@@ -1,17 +1,21 @@
 ---
-title: "AnsibleによるNginxリバースプロキシ構築とLet's Encrypt自動化"
 slug: "ansible-nginx-reverse-proxy-letsencrypt"
 date: 2026-09-29T10:18:30+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Ansibleを使用してNginxリバースプロキシの構築、Let's EncryptによるSSL証明書の自動発行・更新、およびHTTPSリダイレクト設定を自動化する手順とトラブルシューティング。"
 categories: ["Linux System Admin"]
-tags: ["ansible", "nginx", "letsencrypt", "certbot", "reverse-proxy"]
 author: "K-Life Hack"
+title: "Ansible で NGINX の初回証明書取得と更新を分ける"
+description: "新しいホストでは、まだ存在しない証明書を設定から参照すると起動できません。HTTP の検証経路を先に確認し、取得後に TLS 設定へ切り替えます。"
+tags: ["ansible", "nginx", "letsencrypt"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャのスケールアウトにおいて、手動によるVirtualHostの設定やファイアウォールルールの適用、SSL/TLS証明書の更新作業は、ノード数の増加に伴いヒューマンエラーを誘発する大きな要因となります。特にマルチテナント環境や複数のマイクロサービスを運用する場合、証明書のライフサイクル管理の遅延はサービス停止に直結する致命的なリスクです。本稿では、Ansibleを用いてNginxリバースプロキシの構築から、Let's EncryptによるHTTP-01チャレンジを用いたSSL/TLS証明書の自動発行、およびcronによる自動更新処理までを一貫して自動化する宣言的アプローチについて解説します。
+新しいホストでは、まだ存在しない証明書を設定から参照すると起動できません。HTTP の検証経路を先に確認し、取得後に TLS 設定へ切り替えます。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
+
+既存の更新タイマーがある場合は cron の追加を省きます。
 
 ## アーキテクチャ設計とアプローチ
 
@@ -82,7 +86,7 @@ author: "K-Life Hack"
           server {
               listen 80;
               server_name {{ domain_name }};
-              
+
               # Let's Encrypt ACME HTTP-01 チャレンジ用パス
               location /.well-known/acme-challenge/ {
                   root /var/www/letsencrypt;
@@ -212,23 +216,23 @@ ansible-playbook reverse_proxy_ssl.yml -i inventory.ini
 
 ---
 
-## Troubleshooting
+## 問題の切り分け
 
 本構成を本番環境にデプロイする際、ネットワークや権限の不整合により発生しやすい代表的なエラーと、その解決ワークフローを以下に示します。
 
-### 🛠️ 1. HTTP-01 チャレンジの検証失敗 (Unauthorized / Connection Refused)
+### 1. HTTP-01 チャレンジの検証失敗 (Unauthorized / Connection Refused)
 
 * <b>原因</b>: Let's EncryptのACME検証サーバーが、対象ドメインのポート80番にアクセスできない場合に発生します。DNSレコード（Aレコード）の反映遅延、またはセキュリティグループやファイアウォール（ufw、iptables）でポート80番が閉じていることが主な原因です。
-* <b>対策</b>: 
+* <b>対策</b>:
 1. 外部から対象ドメインへの名前解決が正しく行われているか確認します。
 2. ファイアウォール設定を確認し、ポート80および443へのインバウンドトラフィックを許可します。
 
-### 🛠️ 2. Nginxのデフォルト設定との競合
+### 2. Nginxのデフォルト設定との競合
 
 * <b>原因</b>: Ubuntuなどのディストリビューションでは、Nginxインストール時に `/etc/nginx/sites-enabled/default` が自動的に有効化されます。これが残っていると、ポート80番へのリクエストがデフォルトのサーバーブロックに奪われ、ACMEチャレンジ用のパス（`/.well-known/acme-challenge/`）に到達しないことがあります。
 * <b>対策</b>: プレイブック内の `Remove default nginx site` タスクが正常に実行され、シンボリックリンクが削除されていることを確認してください。
 
-### 🛠️ 3. Webrootディレクトリの権限不足
+### 3. Webrootディレクトリの権限不足
 
 * <b>原因</b>: `/var/www/letsencrypt` ディレクトリに対する書き込み権限が不足していると、Certbotが検証用ファイルを配置できずエラーになります。
 * <b>対策</b>: ディレクトリの所有者が `www-data:www-data` であり、パーミッションが `0755` に設定されていることを確認します。
@@ -276,10 +280,7 @@ Connection: keep-alive
 Location: https://example.com/
 ```
 
----
+## 関連資料
 
-## Key Takeaways
-
-* 💡 <b>冪等性の担保</b>: `creates` オプションを使用することで、すでに有効な証明書が存在する場合はCertbotの実行をスキップし、不要なAPIコールとレートリミット到達を防止します。
-* 💡 <b>セキュアな通信プロトコル</b>: 脆弱性のある古いプロトコル（SSLv3、TLSv1.0、TLSv1.1）を排除し、`TLSv1.2` および `TLSv1.3` のみを有効化することで、セキュリティ基準に適合した通信経路を確立します。
-* 💡 <b>運用の自動化</b>: 毎日午前3時に実行されるcronジョブにより、有効期限が30日未満になった証明書が自動的に更新され、`--deploy-hook` によってNginxが安全にリロードされます。これにより、手動介入ゼロでの継続的な運用が可能になります。
+- [letsencrypt.org](https://letsencrypt.org/docs/challenge-types/)
+- [Ubuntu の Certbot 更新予約を二重に登録しないための確認](/p/ubuntu-letsencrypt-apache-ssl/)

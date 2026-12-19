@@ -2,7 +2,7 @@
 title: "Reverse Proxy Migration Procedure from Apache mod_proxy to Nginx Proxy Manager"
 slug: "apache-to-npm-migration-guide"
 date: 2026-06-11T14:17:27+09:00
-draft: false
+draft: true
 image: ""
 description: "Details the setup of Apache mod_proxy in a Rocky Linux environment and the migration process to Nginx Proxy Manager using Docker. Includes SELinux configurations and workarounds for port conflicts."
 categories: ["Linux System Admin"]

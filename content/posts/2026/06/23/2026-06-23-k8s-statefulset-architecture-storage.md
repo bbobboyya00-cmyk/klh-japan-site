@@ -1,18 +1,17 @@
 ---
-title: "Kubernetes StatefulSetにおける永続データ管理とネットワーク識別子の設計"
 slug: "k8s-statefulset-architecture-storage"
 date: 2026-06-23T10:11:29+09:00
 draft: false
 image: ""
-description: "Kubernetes StatefulSetの内部メカニズム、Headless Serviceによる名前解決、およびVolumeClaimTemplatesを用いた動的ストレージプロビジョニングの技術的詳細を解説します。"
 categories: ["DevOps Logistics"]
-tags: ["kubernetes", "statefulset", "headless-service", "pvc", "volumeclaimtemplates"]
 author: "K-Life Hack"
+title: "StatefulSet で Pod 名は同じなのにデータが違う場合"
+description: "再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。"
+tags: ["kubernetes", "statefulset", "headless-service"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# Kubernetes StatefulSetにおける永続的アイデンティティとストレージの管理手法
-
-分散システムやデータベース（MySQL、PostgreSQL、Kafkaなど）の運用において、ポッドの再起動後も同一のアイデンティティとデータを保持することは、システムの整合性を維持するための必須要件です。標準的なDeploymentでは、ポッドはエフェメラル（一時的）な存在として扱われ、再起動のたびにランダムなホスト名とIPアドレスが割り当てられます。このようなステートレスな設計は、データの永続性やマスター・スレーブ間の固定的な通信が必要なワークロードにおいて、重大な運用上の制約となります。本稿では、これらの課題を解決するStatefulSetの内部構造と、Headless ServiceおよびVolumeClaimTemplatesを用いた実装手法について技術的分析を行います。
+再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。
 
 ## 1. StatefulSetとDeploymentの構造的相違
 
@@ -58,7 +57,8 @@ spec:
     matchLabels:
       app.kubernetes.io/name: web-sfs01
   serviceName: sfs-service01
-  template:    metadata:
+  template:
+    metadata:
       labels:
         app.kubernetes.io/name: web-sfs01
     spec:
@@ -83,13 +83,13 @@ StatefulSetの最も強力な機能の一つは、`volumeClaimTemplates` です�
           storage: 5Mi
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
-StatefulSetの運用において最も頻繁に遭遇する問題は、スケーリング時の <b>PVCのPending状態</b> です。手動でPersistentVolume（PV）を管理している環境において、`replicas` を増やした際、対応する `storageClassName` を持つ利用可能なPVが不足していると、新しいポッドは `Pending` のまま起動しません。⚠️
+StatefulSetの運用において最も頻繁に遭遇する問題は、スケーリング時の <b>PVCのPending状態</b> です。手動でPersistentVolume（PV）を管理している環境において、`replicas` を増やした際、対応する `storageClassName` を持つ利用可能なPVが不足していると、新しいポッドは `Pending` のまま起動しません。
 
 また、StatefulSetを削除してもPVCは自動削除されないため、ディスク容量の枯渇を招く可能性があります。不要になったデータは、StatefulSetの削除後に手動で `kubectl delete pvc` を実行してクリーンアップする必要があります。
 
-## Operational Verifications
+## 動作確認の例
 
 デプロイ後のリソース状態およびネットワーク疎通の確認ログを以下に示します。
 
@@ -113,6 +113,7 @@ Server: nginx/1.25.x
 Content-Type: text/html
 ```
 
-## Lessons Learned
+## 関連資料
 
-StatefulSetの導入は、単なるポッドの管理を超え、インフラ層におけるストレージのライフサイクル管理とネットワークトポロジの固定化を意味します。特にデータベースのコンテナ化においては、`volumeClaimTemplates` によるデータの局所性確保と、Headless Serviceによる安定したエンドポイントの提供が、システムの信頼性を左右する決定的な要因となります。💡 運用設計においては、ポッドの異常終了時におけるPVCの再アタッチ時間や、スケーリング時のPV供給能力を事前に検証しておくことが推奨されます。</none>
+- [kubernetes.io](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/)
+- [Pod を作り直した後、設定とデータはどこに残るか](/p/k8s-config-persistence-strategy/)

@@ -1,196 +1,20 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Api-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/api-gateway/</link><description>Recent content in Api-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/api-gateway/index.xml" rel="self" type="application/rss+xml"/><item><title>API Gateway HTTP APIとCognito JWTオーソライザーによる境界認証アーキテクチャの検証</title><link>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</link><pubDate>Sun, 13 Dec 2026 10:10:05 +0900</pubDate><guid>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</guid><description>&lt;p&gt;マイクロサービスアーキテクチャの拡大に伴い、バックエンドコンピュート層（AWS Lambdaなど）で個別にトークン検証や権限確認を実行する設計は、実行コストの増大と実装の重複を招きます。未検証のリクエストが内部ネットワークやコンピュートリソースへ到達すると、関数呼び出し回数の急増によるコールドスタート遅延やスロットリング、データストアのスループット枯渇といった運用リスクが顕在化します。こうした課題を防ぐため、API境界であるAPI Gateway HTTP API層でAmazon Cognitoが発行するJWT（JSON Web Token）を暗号学的に検証し、認可スコープに合致しないトラフィックをエッジで遮断するアーキテクチャ設計が必要です。&lt;/p&gt;
-&lt;p&gt;本稿では、CognitoをIdP（Identity Provider）とするネイティブJWTオーソライザーの実装仕様、OAuth 2.0スコープによるルート単位の制御、HTTP 401および403ステータスコードの障害切り分け手順を実務視点で整理します。&lt;/p&gt;
-&lt;h2 id="1-jwtオーソライザーのアーキテクチャと検証境界"&gt;1. JWTオーソライザーのアーキテクチャと検証境界
-&lt;/h2&gt;&lt;p&gt;API Gateway HTTP APIのネイティブJWTオーソライザーは、Cognitoから発行されたベアラートークンをエッジレイヤーで自動検証します。ダウンストリームのLambdaやDynamoDBに到達する前に、未認証・未認可のリクエストを遮断する多層防御を構成します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ Client Application ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (1) Client Credentials Flow
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ Amazon Cognito ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (2) Returns Signed Access Token (JWT)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ API Gateway HTTP API (Edge Layer) ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ JWT Authorizer ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── 署名検証 (JWKS取得と検証)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── 有効期間検証 (nbf &amp;lt; Current Time &amp;lt; exp)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── 発行者検証 (iss claim == Issuer URL)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├── 対象者検証 (aud / client_id claim == Audience)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └── OAuth 2.0 Scope解決 (ルート定義との照合)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (3) 認証・認可成功時のみコンテキストを伝播
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ AWS Lambda ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (4) PutItem / UpdateItem / GetItem
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ Amazon DynamoDB ]
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="オーソライザー内部の評価プロセス"&gt;オーソライザー内部の評価プロセス
-&lt;/h3&gt;&lt;ol&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;暗号署名の検証&lt;/b&gt;: IdPのJWKSエンドポイント（&lt;code&gt;https://cognito-idp.&amp;lt;REGION&amp;gt;.amazonaws.com/&amp;lt;USER_POOL_ID&amp;gt;/.well-known/jwks.json&lt;/code&gt;）から公開鍵を取得し、署名の正当性を確認します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;トークンクレームの検証&lt;/b&gt;: &lt;code&gt;exp&lt;/code&gt;（有効期限）、&lt;code&gt;nbf&lt;/code&gt;（利用可能時刻）、&lt;code&gt;iss&lt;/code&gt;（Issuer URL）を評価します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Audience評価ロジック&lt;/b&gt;: 設定された&lt;code&gt;Audience&lt;/code&gt;値は、トークン内の&lt;code&gt;aud&lt;/code&gt;クレームと照合されます。ただし、CognitoのClient Credentialsフローで発行されるAccess Tokenのように&lt;code&gt;aud&lt;/code&gt;が存在しない場合、フォールバックとして&lt;code&gt;client_id&lt;/code&gt;クレームが評価対象となります。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;スコープ検証&lt;/b&gt;: ルートに定義された認可スコープ（Authorization Scopes）がトークン内の&lt;code&gt;scope&lt;/code&gt;クレームに含まれているかを評価します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="2-api-gateway設定パラメータ"&gt;2. API Gateway設定パラメータ
-&lt;/h2&gt;&lt;p&gt;コンソールまたはIaC（Terraform/CloudFormation）で指定する必須パラメータは以下の通りです。&lt;/p&gt;
-&lt;h3 id="オーソライザー設定値"&gt;オーソライザー設定値
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Authorizer Type&lt;/b&gt;: &lt;code&gt;JWT&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Identity Source&lt;/b&gt;: &lt;code&gt;$request.header.Authorization&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Issuer URL&lt;/b&gt;: &lt;code&gt;https://cognito-idp.ap-northeast-2.amazonaws.com/&amp;lt;user_pool_id&amp;gt;&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Audience&lt;/b&gt;: &lt;code&gt;&amp;lt;cognito_app_client_id&amp;gt;&lt;/code&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="ルートおよびスコープ設計"&gt;ルートおよびスコープ設計
-&lt;/h3&gt;&lt;p&gt;短縮URLサービス（Short URL Engine）を想定した場合のルート認可マッピングです。&lt;/p&gt;
-&lt;table&gt;
- &lt;thead&gt;
- &lt;tr&gt;
- &lt;th style="text-align: left"&gt;HTTP Method&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Route Path&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Authorizer&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Authorization Scopes&lt;/th&gt;
- &lt;th style="text-align: left"&gt;想定される用途&lt;/th&gt;
- &lt;/tr&gt;
- &lt;/thead&gt;
- &lt;tbody&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;POST&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/createUrl&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Cognito-JWT-Authorizer&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;surl/create&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;短縮URLの新規生成&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;PUT&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/updateUrl/{token}&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Cognito-JWT-Authorizer&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;surl/update&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;既存短縮URLの宛先更新&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;GET&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;/shorturl-sec/redirect/{token}&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;NONE&lt;/code&gt; (認証なし)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;なし&lt;/td&gt;
- &lt;td style="text-align: left"&gt;エンドユーザー向け公開リダイレクト&lt;/td&gt;
- &lt;/tr&gt;
- &lt;/tbody&gt;
-&lt;/table&gt;
-&lt;p&gt;⚠️ &lt;b&gt;注意（論理和評価仕様）&lt;/b&gt;: 単一のルートに複数のスコープを指定した場合、API Gatewayは&lt;b&gt;OR（論理和）&lt;/b&gt;として評価します。指定スコープのいずれか1つを満たすトークンであれば通過するため、権限昇格を防ぐにはメソッドごとに必要最小限の単一スコープをバインドする運用が必要です。&lt;/p&gt;
-&lt;h2 id="3-http-401-unauthorized-と-http-403-forbidden-の切り分け論理"&gt;3. HTTP 401 Unauthorized と HTTP 403 Forbidden の切り分け論理
-&lt;/h2&gt;&lt;p&gt;障害発生時、返却されたHTTPステータスコードを基に問題の所在を迅速に切り分ける必要があります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ クライアントリクエスト受信 ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ トークン署名・有効期間・クレーム合致? ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; No Yes
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼ ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ HTTP 401 ] [ 要求スコープがトークンに存在? ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Unauthorized │ │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; No Yes
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼ ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [ HTTP 403 ] [ Lambda実行へ移行 ]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Forbidden
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="http-401-unauthorized認証レイヤーの失敗"&gt;HTTP 401 Unauthorized（認証レイヤーの失敗）
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;Authorization&lt;/code&gt;ヘッダーに&lt;code&gt;Bearer &lt;/code&gt;プレフィックスが抜けている、またはヘッダー自体が送信されていない。&lt;/li&gt;
-&lt;li&gt;トークンの有効期限（&lt;code&gt;exp&lt;/code&gt;）が経過している。&lt;/li&gt;
-&lt;li&gt;オーソライザーに設定された&lt;code&gt;Issuer&lt;/code&gt;とトークンの&lt;code&gt;iss&lt;/code&gt;が不一致。&lt;/li&gt;
-&lt;li&gt;トークン内の&lt;code&gt;client_id&lt;/code&gt;（または&lt;code&gt;aud&lt;/code&gt;）がオーソライザーの&lt;code&gt;Audience&lt;/code&gt;と不一致。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="http-403-forbidden認可レイヤーの失敗"&gt;HTTP 403 Forbidden（認可レイヤーの失敗）
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;トークン自体は正常に署名・検証されているが、ルートで指定されたスコープ（例: &lt;code&gt;surl/update&lt;/code&gt;）がトークンの&lt;code&gt;scope&lt;/code&gt;クレームに含まれていない（例: &lt;code&gt;surl/create&lt;/code&gt;しか保持していないクライアントがPUTを実行した場合）。&lt;/li&gt;
-&lt;li&gt;※Lambda内部のビジネスロジックやAWS WAFによる拒否でも403が返る場合があるため、CloudWatch Access Logsの&lt;code&gt;$context.authorizer.error&lt;/code&gt;を追跡してエッジ拒否かアプリケーション層拒否かを特定します。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
-&lt;/h2&gt;&lt;p&gt;実環境における典型的なエラーケースと、その検証ログおよび復旧ワークフローです。&lt;/p&gt;
-&lt;h3 id="ケース1-トークン取得後に発生する401-unauthorized"&gt;ケース1: トークン取得後に発生する401 Unauthorized
-&lt;/h3&gt;&lt;p&gt;Cognitoのトークンエンドポイントから取得したトークンでリクエストを送信した際、即座に401が返却される場合があります。代表的な原因はClient Credentialsで取得したトークンにおける&lt;code&gt;aud&lt;/code&gt;クレーム欠落と&lt;code&gt;Audience&lt;/code&gt;設定の不整合です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# トークンクレームのデコード確認&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;lt;jwt_access_token&amp;gt;&amp;#34;&lt;/span&gt; | cut -d. -f2 | base64 -d 2&amp;gt;/dev/null | jq .
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;デコード結果に&lt;code&gt;aud&lt;/code&gt;キーが存在せず、&lt;code&gt;client_id&lt;/code&gt;キーのみが存在する場合、API Gatewayの&lt;code&gt;Audience&lt;/code&gt;フィールドに登録した値がCognitoのApp Client IDと完全に一致しているか再確認します。&lt;/p&gt;
-&lt;h3 id="ケース2-403-forbidden発生時のスコープ検証と端末ログ"&gt;ケース2: 403 Forbidden発生時のスコープ検証と端末ログ
-&lt;/h3&gt;&lt;p&gt;正しいトークンを送信しているにもかかわらず、更新エンドポイント（PUT）で403が返る場合の検証手順です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X PUT &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/updateUrl/xyz890&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer eyJraWQiOiJ4eXoiLCJhbGciOiJSUzI1NiJ9...&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/updated&amp;#34;}&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 403 Forbidden
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:12:00 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 23
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;message&amp;#34;:&amp;#34;Forbidden&amp;#34;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;API Gatewayのアクセスログにて認可拒否を確認します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws logs tail /aws/vendedlogs/http-api --since 5m --format short
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-12-13T06:12:00.104Z [AUTHORIZER] Request denied: Token scopes [surl/create] do not match required route scopes [surl/update]
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;トークン再発行時にCognito側のOAuth Scope設定（カスタムスコープ）へ&lt;code&gt;surl/update&lt;/code&gt;を追加し、トークン要求ペイロードを修正することで正常に認可を通過させます。&lt;/p&gt;
-&lt;h3 id="ケース3-正常疎通時のステータス遷移ログ"&gt;ケース3: 正常疎通時のステータス遷移ログ
-&lt;/h3&gt;&lt;p&gt;設定修正後の端末実行ログです。POSTによる作成（201）、PUTによる更新（200）、公開エンドポイントでのリダイレクト（302）が整合していることを確認します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 1. 新規作成リクエスト (POST)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X POST &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/createUrl&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer $ACCESS_TOKEN&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/target&amp;#34;}&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 201 Created
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:01 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 64
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;short_token&amp;#34;:&amp;#34;xyz890&amp;#34;,&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/target&amp;#34;}
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 2. 宛先更新リクエスト (PUT)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i -X PUT &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/updateUrl/xyz890&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Authorization: Bearer $ACCESS_TOKEN&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -H &amp;#34;Content-Type: application/json&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -d &amp;#39;{&amp;#34;origin_url&amp;#34;:&amp;#34;https://example.com/updated&amp;#34;}&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:02 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 57
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{&amp;#34;status&amp;#34;:&amp;#34;success&amp;#34;,&amp;#34;message&amp;#34;:&amp;#34;URL updated successfully&amp;#34;}
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 3. 認証なしリダイレクト (GET)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i &amp;#34;https://abc12345.execute-api.ap-northeast-2.amazonaws.com/test/shorturl-sec/redirect/xyz890&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 302 Found
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Location: https://example.com/updated
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sun, 13 Dec 2026 06:15:03 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 0
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-バックエンドデータストア整合性とlambdaコンソールテストの注意点"&gt;5. バックエンドデータストア整合性とLambdaコンソールテストの注意点
-&lt;/h2&gt;&lt;p&gt;AWS Lambdaコンソールの「Test」機能を用いてテストイベントを流し、モッククレーム（&lt;code&gt;requestContext.authorizer.jwt.claims&lt;/code&gt;）を注入した場合、関数ロジックとDynamoDB間の書き込み検証は可能です。しかし、この手法は以下の実レイヤーを一切通過しません。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;TLSハンドシェイクおよびネットワークトランスポート&lt;/li&gt;
-&lt;li&gt;API Gatewayによるヘッダー解析と署名検証&lt;/li&gt;
-&lt;li&gt;Cognito JWKSエンドポイントとの鍵照合&lt;/li&gt;
-&lt;li&gt;ルートレベルのスコープ適合性評価&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;したがって、コンソールテストでHTTP 200/201が返却されても、JWT認証基盤が正しく稼働している証明にはなりません。検証作業は必ず実際のAPI Gateway公開URLに対してHTTPクライアント経由でリクエストを実行し、DynamoDBテーブルの状態遷移（&lt;code&gt;PutItem&lt;/code&gt;、&lt;code&gt;UpdateItem&lt;/code&gt;）を合わせて追跡する必要があります。&lt;/p&gt;
-&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;💡 &lt;b&gt;変更反映の確実化&lt;/b&gt;: API Gateway HTTP APIでオーソライザー定義やルートスコープを修正した後、ステージの「自動デプロイ（Auto-deploy）」が有効化されていない場合は、明示的にデプロイを実行しなければ反映されません。&lt;/p&gt;
-&lt;p&gt;⚠️ &lt;b&gt;フェイルオープン回避&lt;/b&gt;: 認可エラー調査時にトラブルシューティング目的でオーソライザーを&lt;code&gt;NONE&lt;/code&gt;へ変更する行為は厳禁です。変更がステージにデプロイされた瞬間に内部エンドポイントが無認証でインターネットへ公開されるため、必ずステージを分離するかログベースの解析で対応してください。&lt;/p&gt;
-&lt;p&gt;🛠️ &lt;b&gt;公開リダイレクト保護&lt;/b&gt;: 認可を外した&lt;code&gt;GET /redirect/{token}&lt;/code&gt;ルートに対しては、不正な宛先への転送を防ぐOpen Redirect検証ロジックをLambda内部に実装し、レートリミットまたはAWS WAFによるリクエスト頻度制御を併用してください。&amp;lt;/jwt_access_token&amp;gt;&amp;lt;/cognito_app_client_id&amp;gt;&amp;lt;/user_pool_id&amp;gt;&lt;/p&gt;</description></item><item><title>API GatewayのCloudWatch実行ログが出力されない問題の構造的解決とIAMロール設計</title><link>https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/</link><pubDate>Fri, 25 Sep 2026 10:14:35 +0900</pubDate><guid>https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/</guid><description>&lt;p&gt;API Gatewayの運用において、ステージ設定で実行ログ（Execution Logs）を有効化したにもかかわらず、CloudWatch Logsにロググループやログストリームが生成されない事象は頻繁に発生します。これは、API Gatewayのログ出力アーキテクチャが「ステージレベルの設定」と「アカウントレベルの権限（IAMロール）」という2層のライフサイクルで管理されていることに起因します。&lt;/p&gt;
-&lt;p&gt;ステージレベルでいくら詳細なログ出力を有効化しても、API Gatewayサービス自体がAWSアカウントのCloudWatch Logsに対して書き込みを行うためのIAMロールがグローバル設定に登録されていなければ、ログは内部的にサイレントドロップされます。本稿では、この権限分離のメカニズムを解き明かし、安全かつ確実にログを収集するためのIAMロール設計とトラブルシューティング手順を解説します。&lt;/p&gt;
-&lt;hr&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>API-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/api-gateway/</link><description>Recent content in API-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/api-gateway/index.xml" rel="self" type="application/rss+xml"/><item><title>API Gateway の JWT 認証で GET だけが通る場合</title><link>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</link><pubDate>Sun, 13 Dec 2026 10:10:05 +0900</pubDate><guid>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</guid><description>&lt;p&gt;同じアクセストークンで一覧を取得できても、注文を登録できるとは限りません。HTTP API のルートごとに必要なスコープを見直します。&lt;/p&gt;
+&lt;h2 id="二つのルートを表にする"&gt;二つのルートを表にする
+&lt;/h2&gt;&lt;p&gt;以下は設計例です。実際のステージに反映済みの設定を読み取り、メソッド、パス、認証方式、必要なスコープを並べます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GET /orders orders:read
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;POST /orders orders:write
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どの判定が失敗したか"&gt;どの判定が失敗したか
+&lt;/h2&gt;&lt;p&gt;トークンに orders:read しかなければ、一覧だけが許可されるのは意図した挙動です。書き込みが必要な利用者かを先に確認し、全ルートの制約を一括で外さないでください。&lt;/p&gt;
+&lt;p&gt;両方とも拒否されたら、認証ヘッダーの有無、発行者、対象 API、有効期限を確認します。識別にはリクエスト ID を使い、トークンをログや外部の解析サイトへ送らないようにします。&lt;/p&gt;
+&lt;p&gt;一つのルートに複数の認可スコープを並べた場合、少なくとも一つの一致で条件を満たします。両方が必要なら別の認可判定が必要です。統合先で拒否された場合も切り分けます。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/" &gt;API Gateway の実行ログが CloudWatch に出ないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>API Gateway の実行ログが CloudWatch に出ないとき</title><link>https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/</link><pubDate>Fri, 25 Sep 2026 10:14:35 +0900</pubDate><guid>https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/</guid><description>&lt;p&gt;REST API のステージ、リージョン、実行ログ用ロールを一組として確認します。アクセスログだけが見える場合は、本文の記録を有効化する前に出力先を比較します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="api-gatewayにおけるログ出力の2層アーキテクチャ"&gt;API Gatewayにおけるログ出力の2層アーキテクチャ
 &lt;/h2&gt;&lt;p&gt;API GatewayからCloudWatch Logsへのログ書き込みは、以下の2つの独立した制御プレーンによって制御されています。&lt;/p&gt;
 &lt;ol&gt;
@@ -200,7 +24,7 @@ API Gatewayサービス（&lt;code&gt;apigateway.amazonaws.com&lt;/code&gt;）�
 特定のAPIステージにおいて、ログの出力有無、ログレベル（&lt;code&gt;INFO&lt;/code&gt; / &lt;code&gt;ERROR&lt;/code&gt;）、詳細なメトリクスの収集、データトレース（リクエスト/レスポンスのペイロード記録）の有効化を定義します。&lt;/li&gt;
 &lt;/ol&gt;
 &lt;p&gt;この2つの設定が揃うことで、初めてログストリームが正常に生成されます。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;[ Step 1: IAMロールの作成 ] 
+&lt;pre tabindex="0"&gt;&lt;code&gt;[ Step 1: IAMロールの作成 ]
  │ (信頼関係: apigateway.amazonaws.com)
  ▼
 [ Step 2: API Gatewayのアカウント設定にロールARNを登録 ]
@@ -256,7 +80,7 @@ API Gatewayサービス（&lt;code&gt;apigateway.amazonaws.com&lt;/code&gt;）�
 &lt;li&gt;&lt;b&gt;完全なリクエスト/レスポンスデータのログ（データトレース）&lt;/b&gt;: 有効化すると、HTTPリクエスト/レスポンスのボディやヘッダーがすべて記録されます。ただし、本番環境では認証トークンや個人情報（PII）がログに露出するリスクがあるため、一時的なデバッグ目的以外では無効化することを推奨します。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;hr&gt;
-&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
+&lt;h2 id="4-問題の切り分け"&gt;4. 問題の切り分け
 &lt;/h2&gt;&lt;p&gt;設定を完了してもログが出力されない場合や、API呼び出し時に特定のHTTPエラーが発生する場合の診断フローです。&lt;/p&gt;
 &lt;h3 id="代表的な摩擦点friction-pointsと対策"&gt;代表的な摩擦点（Friction Points）と対策
 &lt;/h3&gt;&lt;ul&gt;
@@ -324,111 +148,15 @@ API Gatewayサービス（&lt;code&gt;apigateway.amazonaws.com&lt;/code&gt;）�
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws logs describe-log-groups --log-group-name-prefix &amp;#34;API-Gateway-Execution-Logs&amp;#34; --region us-east-1 --query &amp;#39;logGroups[0].logGroupName&amp;#39;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;#34;API-Gateway-Execution-Logs_abc123xyz/prod&amp;#34;
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;h2 id="運用時の注意点"&gt;運用時の注意点
 &lt;/h2&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;データプライバシーの保護&lt;/b&gt;: 本番環境において「完全なリクエスト/レスポンスデータのログ」を有効化することは避けてください。セッショントークンやAPIキー、個人情報がCloudWatch Logsに平文で記録され、セキュリティコンプライアンス（GDPR、PCI-DSS等）に抵触する原因となります。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;ログの保持期間（Retention Period）&lt;/b&gt;: API Gatewayが自動生成するCloudWatchロググループのデフォルト保持期間は「無期限（Never Expire）」です。ストレージコストの肥大化を防ぐため、ロググループ作成後に保持期間（例: 30日〜90日）を明示的に設定する運用ルールを設けることを推奨します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;メトリクスフィルターの活用&lt;/b&gt;: ログのフルスキャンによるコスト増を避けるため、特定のステータスコード（&lt;code&gt;4XX&lt;/code&gt; / &lt;code&gt;5XX&lt;/code&gt;）の発生頻度を監視する場合は、CloudWatchのメトリクスフィルターを定義してアラートを構成するのが効率的です。&lt;/stage&gt;&lt;/api-id&gt;&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>バックエンド通信設計におけるプロトコル選定とMSAアーキテクチャの構造分析</title><link>https://klifehack.com/p/backend-communication-msa-architecture-analysis/</link><pubDate>Tue, 02 Jun 2026 15:11:09 +0900</pubDate><guid>https://klifehack.com/p/backend-communication-msa-architecture-analysis/</guid><description>&lt;h1 id="モダンバックエンドにおける通信プロトコルとmsa設計戦略の分析"&gt;モダンバックエンドにおける通信プロトコルとMSA設計戦略の分析
-&lt;/h1&gt;&lt;p&gt;モダンなバックエンドエンジニアリングにおいて、通信パターンの選択はシステムのパフォーマンス、開発生産性、およびスケーラビリティを決定付ける極めて重要な意思決定です。本稿では、主要な通信プロトコルの特性を比較し、マイクロサービスアーキテクチャ（MSA）における設計戦略と具体的な実装手法について分析します。&lt;/p&gt;
-&lt;h2 id="1-通信パターンの技術比較マトリクス"&gt;1. 通信パターンの技術比較マトリクス
-&lt;/h2&gt;&lt;p&gt;MSAやリアルタイム性が求められる環境では、単一の標準に依存するのではなく、ユースケースに応じて複数のパターンを戦略的に組み合わせる必要があります。&lt;/p&gt;
-&lt;table&gt;
- &lt;thead&gt;
- &lt;tr&gt;
- &lt;th style="text-align: left"&gt;特徴&lt;/th&gt;
- &lt;th style="text-align: left"&gt;REST&lt;/th&gt;
- &lt;th style="text-align: left"&gt;GraphQL&lt;/th&gt;
- &lt;th style="text-align: left"&gt;gRPC&lt;/th&gt;
- &lt;th style="text-align: left"&gt;WebSocket&lt;/th&gt;
- &lt;/tr&gt;
- &lt;/thead&gt;
- &lt;tbody&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;パラダイム&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;リソース指向&lt;/td&gt;
- &lt;td style="text-align: left"&gt;クエリ指向&lt;/td&gt;
- &lt;td style="text-align: left"&gt;手続き呼出 (RPC)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;イベント/ストリーム指向&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;ネットワークプロトコル&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;HTTP/1.1, HTTP/2&lt;/td&gt;
- &lt;td style="text-align: left"&gt;HTTP/1.1, HTTP/2&lt;/td&gt;
- &lt;td style="text-align: left"&gt;HTTP/2 (必須)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;WebSocket (TCP)&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;データ形式&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;JSON, XML等&lt;/td&gt;
- &lt;td style="text-align: left"&gt;JSON&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Protocol Buffers&lt;/td&gt;
- &lt;td style="text-align: left"&gt;制限なし (通常JSON)&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;通信方式&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;単方向 (Req/Res)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;単方向 (Req/Res)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;双方向ストリーミング&lt;/td&gt;
- &lt;td style="text-align: left"&gt;全二重 (双方向)&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;主な用途&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;一般的な公開API&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Web/モバイルフロント&lt;/td&gt;
- &lt;td style="text-align: left"&gt;内部MSA間通信&lt;/td&gt;
- &lt;td style="text-align: left"&gt;リアルタイムデータ転送&lt;/td&gt;
- &lt;/tr&gt;
- &lt;/tbody&gt;
-&lt;/table&gt;
-&lt;h2 id="2-各プロトコルのメカニズムと制約事項"&gt;2. 各プロトコルのメカニズムと制約事項
-&lt;/h2&gt;&lt;h3 id="rest-representational-state-transfer"&gt;REST (Representational State Transfer)
-&lt;/h3&gt;&lt;p&gt;RESTはURIによってリソースを特定し、標準的なHTTPメソッド（GET, POST, PUT, DELETE）を用いてアクションを定義します。HTTP標準の特性を活かした静的キャッシング（Cache-Control）が容易であり、学習コストが低いという利点があります。一方で、クライアントが必要としないデータまで取得する「Over-fetching」や、1つの画面構成に複数のAPIコールを要する「Under-fetching」が発生しやすいという欠点も存在します。&lt;/p&gt;
-&lt;h3 id="graphql"&gt;GraphQL
-&lt;/h3&gt;&lt;p&gt;Metaによって開発されたGraphQLは、単一のエンドポイント（/graphql）を使用し、クライアントが必要なデータ構造をクエリで指定します。1回のリクエストで必要なデータのみを過不足なく取得可能であり、フロントエンドの要件変更に対してバックエンドのスキーマ変更を最小限に抑えられます。ただし、クエリが動的であるためURLベースのHTTPキャッシュが困難であり、複雑なネストクエリによるサーバー負荷の増大に注意が必要です。&lt;/p&gt;
-&lt;h3 id="grpc-google-remote-procedure-call"&gt;gRPC (Google Remote Procedure Call)
-&lt;/h3&gt;&lt;p&gt;HTTP/2のマルチプレクシング性能とProtocol Buffers（Protobuf）によるバイナリシリアライズを組み合わせた方式です。バイナリベースのためパケットサイズが極めて小さく、高速なシリアライズ/デシリアライズが可能です。また、.protoファイルによる厳密な型定義とコード生成をサポートします。制約として、ブラウザからの直接呼び出しにはgRPC-Web等のプロキシが必要であり、バイナリ形式のためデバッグには専用のデコーダーを要します。&lt;/p&gt;
-&lt;h3 id="websocket"&gt;WebSocket
-&lt;/h3&gt;&lt;p&gt;HTTPハンドシェイクを経てTCPベースの永続的な接続を確立し、全二重通信を実現します。HTTPヘッダーのオーバーヘッドを排除し、極めて低いレイテンシでサーバープッシュが可能です。しかし、接続を維持するためバックエンドのリソース（メモリ）消費が増大するステートフルな設計となり、再接続ロジックの実装が複雑化しやすい傾向にあります。&lt;/p&gt;
-&lt;h2 id="3-マイクロサービスにおける通信設計戦略"&gt;3. マイクロサービスにおける通信設計戦略
-&lt;/h2&gt;&lt;p&gt;MSAでは、サービス間の結合度を管理するために同期および非同期パターンを使い分けます。&lt;/p&gt;
-&lt;h3 id="同期通信とレジリエンス"&gt;同期通信とレジリエンス
-&lt;/h3&gt;&lt;p&gt;gRPCやRESTを用いた同期通信では、呼び出し側がレスポンスを待機します。呼び出しチェーンにおける遅延の累積を防ぐため、内部通信にはgRPCの採用が推奨されます。また、連鎖的な障害（Cascading Failures）を防止するために、&lt;b&gt;サーキットブレーカー&lt;/b&gt;パターンの導入が不可欠です。&lt;/p&gt;
-&lt;h3 id="非同期メッセージングとイベント駆動"&gt;非同期メッセージングとイベント駆動
-&lt;/h3&gt;&lt;p&gt;Apache KafkaやRabbitMQなどのメッセージブローカーを介してイベントをパブリッシュ/サブスクライブします。サービス間の結合度が低く、特定のサービスが一時的に停止していても、他のサービスは処理を継続できるといった耐障害性を確保できます。&lt;/p&gt;
-&lt;h3 id="分散トランザクションsagaパターン"&gt;分散トランザクション：Sagaパターン
-&lt;/h3&gt;&lt;p&gt;分散データベース環境でのデータ整合性を維持するため、補償トランザクション（Compensating Transactions）を用いたSagaパターンを適用します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Choreography&lt;/b&gt;: 中央制御なしに各サービスがイベントを交換して自律的に動作する方式。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Orchestration&lt;/b&gt;: 中央の「Sagaマネージャー」が各サービスに実行すべき通信を指示する方式。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;メトリクスフィルターの活用&lt;/b&gt;: ログのフルスキャンによるコスト増を避けるため、特定のステータスコード（&lt;code&gt;4XX&lt;/code&gt; / &lt;code&gt;5XX&lt;/code&gt;）の発生頻度を監視する場合は、CloudWatchのメトリクスフィルターを定義してアラートを構成するのが効率的です。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;h2 id="4-apiゲートウェイの役割と設計要件"&gt;4. APIゲートウェイの役割と設計要件
-&lt;/h2&gt;&lt;p&gt;APIゲートウェイは、すべてのクライアントリクエストの単一のエントリポイントとして機能し、以下の責務を担います。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;ルーティング&lt;/b&gt;: URIに基づき適切なマイクロサービスへリクエストを転送。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;認証の集約&lt;/b&gt;: JWTトークンの検証などをゲートウェイ層で一括処理。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;負荷分散&lt;/b&gt;: Service Discovery（Eureka, Consul等）と連携し、動的なインスタンスへトラフィックを分散。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;レート制限&lt;/b&gt;: DDoS対策やリソース保護のため、IPごとのコール数を制限（429 Too Many Requests）。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;大量のトラフィックを処理するため、Spring Cloud GatewayやKongのようなノンブロッキングI/Oモデルを採用したソリューションの選定が一般的です。&lt;/p&gt;
-&lt;h2 id="5-spring-bootにおけるローカルhttps実装"&gt;5. Spring BootにおけるローカルHTTPS実装
-&lt;/h2&gt;&lt;p&gt;OAuth2やSameSiteクッキーポリシーの検証には、ローカル環境でのHTTPS化が必要です。mkcertを用いた実装手順を以下に示します。&lt;/p&gt;
-&lt;h3 id="証明書の生成"&gt;証明書の生成
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ローカルCAのインストール&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkcert -install
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# localhost用のPKCS12形式証明書を生成&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkcert -pkcs12 localhost
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="spring-bootの設定-applicationyml"&gt;Spring Bootの設定 (application.yml)
-&lt;/h3&gt;&lt;p&gt;生成されたkeystore.p12をsrc/main/resources/に配置し、以下の設定を適用します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;server&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;8443&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;enabled&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key-store&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;classpath:keystore.p12&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key-store-password&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;changeit&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key-store-type&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;PKCS12&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key-alias&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;localhost&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;起動ログに「Tomcat initialized with port(s): 8443 (https)」が表示されることを確認してください。⚠️ セキュリティ上の理由から、.p12ファイルは必ず.gitignoreに追加し、リポジトリへの混入を厳格に避ける必要があります。&lt;/p&gt;
-&lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;p&gt;通信プロトコルの選定は、単なる技術的好みではなく、ネットワークトポロジー、データ整合性の要件、および運用コストに基づいたトレードオフの産物です。内部通信にはgRPCによる高効率化を図り、外部向けにはRESTによる相互運用性を確保するなど、多層的なアプローチが現代のバックエンドアーキテクチャにおける標準的な構成となります。&lt;/p&gt;</description></item></channel></rss>
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · set up logging&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/" &gt;API Gateway の JWT 認証で GET だけが通る場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

@@ -2,7 +2,7 @@
 title: "Claude CodeによるKubernetesマニフェ生成とHelm移行の自動化"
 slug: "claude-code-k8s-helm-migration"
 date: 2026-06-08T18:03:25+09:00
-draft: false
+draft: true
 image: ""
 description: "Claude Codeを用いてKubernetesマニフェ生成を自動化し、Helmチャートへ移行する際の実践的なワークフローと設定手法を解説します。"
 categories: ["DevOps Logistics"]

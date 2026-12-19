@@ -1,25 +1,23 @@
 ---
-title: "Implementation Architecture of GitOps Sync Control Using Argo CD and Helm in Amazon EKS Environments"
 slug: "eks-argo-cd-helm-gitops-reconciliation"
 date: 2026-12-05T10:06:36+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Design notes on GitOps operations using Argo CD and Helm in an Amazon EKS environment. Explains mechanisms to prevent sync failures caused by mutable tags and diff detection control linked to commit hashes."
 categories: ["DevOps Logistics"]
-tags: ["argocd", "helm", "eks", "kubectl", "gitops"]
 author: "K-Life Hack"
+title: "Argo CD reports Synced but the image has not changed"
+description: "Compare the Git change, rendered Helm output and live imageID. Reusing a tag can change registry contents without changing the pod template."
+tags: ["argocd", "helm", "eks"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-As the scale of Kubernetes cluster operations expands alongside microservices adoption, manual `kubectl apply` and direct deployments from CI pipelines lead to configuration drift and loss of traceability. To prevent discrepancies between the live operational state of the cluster (Live State) and the configuration definitions (Desired State) and to eliminate misconfigurations resulting from human intervention, adopting a GitOps pipeline that declaratively synchronizes the cluster using a Git repository as the Single Source of Truth is essential. Particularly in environments combining manifest standardization via Helm charts with continuous diff detection via Argo CD, container image tag management and sync lifecycle design directly impact delivery reliability.
+Compare the Git change, rendered Helm output and live imageID. Reusing a tag can change registry contents without changing the pod template.
 
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Separation Architecture of the Deployment Lifecycle
 
 In the GitOps approach, the application repository managing business logic is strictly separated from the GitOps configuration repository managing the deployment configurations of Kubernetes resources. By preventing the CI process from holding permissions to communicate directly with the EKS cluster, the risk of direct cluster modifications is eliminated.
-
-
 
 ```
 [Developer]
@@ -52,15 +50,11 @@ In the GitOps approach, the application repository managing business logic is st
 
 In a microservices architecture, the fundamental structure of Deployment, Service, Ingress, etc., is standardized, and only per-service variations are injected as parameters.
 
-
-
 ### Common Template Definition
 
 The base Helm template (`templates/deployment.yaml`) is abstracted as follows:
 
-
-
-```yaml
+```text
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -109,8 +103,6 @@ spec:
 
 Specific tags and resource constraints are specified in `values.yaml` placed in environment-specific repositories or directories.
 
-
-
 ```yaml
 replicaCount: 3
 
@@ -142,19 +134,13 @@ resources:
 
 When mutable tags such as `latest` or fixed branch names are used for container image tags, the GitOps synchronization control loop breaks down.
 
-
 Argo CD's drift detection algorithm relies on evaluating the difference between the desired manifest string generated from the Git repository and the resource definition held by the cluster's API Server.
 
-
-
-$$\Delta = \text{Desired State (Git)} - \text{Live State (EKS)}$$
+`Git desired state ↔ live resources`
 
 Even if the content of the `latest` tag is overwritten with a new binary in the container registry, as long as `image.tag` in the GitOps repository remains `latest`, no textual diff exists. Argo CD evaluates the cluster state as `Synced` and `Healthy`, resulting in an issue where outdated container images continue running on the EKS cluster.
 
-
 To eliminate this problem, tagging with a unique Git commit SHA in the CI pipeline and directly updating the value in Git ensures that the state transition is reliably communicated to Argo CD.
-
-
 
 ```
 [Initial State]
@@ -174,13 +160,8 @@ To eliminate this problem, tagging with a unique Git commit SHA in the CI pipeli
 
 When synchronization is triggered, the Kubernetes Deployment Controller starts new Pods incrementally and safely drives the rolling update, terminating old Pods only after confirming that Readiness Probes succeed.
 
-
-
 ## Troubleshooting
-
 Common configuration discrepancies and resolution procedures in GitOps integration are outlined below.
-
-
 
 ### 1. Repository Authentication Error and Sync Halt
 
@@ -203,18 +184,15 @@ kubectl -n argocd logs deployment/argocd-repo-server -c argocd-repo-server --tai
 kubectl -n production describe pod -l app.kubernetes.io/name=profile-api
 ```
 
-## Verification Logs
-
+## Example output
 Verification protocol logs of the synchronization status and rolling update completion using the Argo CD CLI and `kubectl`.
-
-
 
 ```text
 $ argocd app get profile-api-production
 Name:               argocd/profile-api-production
 Server:             https://kubernetes.default.svc
 Namespace:          production
-URL:                https://argocd.internal.net/applications/profile-api-production
+URL:                https://argocd.example.com/applications/profile-api-production
 Repo:               https://github.com/internal-corp/gitops-manifests.git
 Target:             main
 Path:               apps/profile-api/envs/production
@@ -245,3 +223,8 @@ profile-api-service-78f9c8d57-k8w2c   1/1     Running   0          50s   10.0.11
 * <b>Separation of Configuration Repositories</b>: By physically separating the application code and Kubernetes configuration definitions into distinct repositories, the principle of least privilege can be enforced for CI permissions and cluster update permissions.
 * <b>Ensuring Tag Immutability</b>: Fully standardizing container image tags with Git commit SHAs enables Argo CD diff detection to function correctly and facilitates commit-level rollbacks in the event of an incident.
 * <b>Combining with Manual Sync</b>: In production environments, restricting the synchronization trigger after `OutOfSync` detection to manual execution or maintenance windows prevents rolling updates from initiating at unintended times.
+
+## Further reading
+
+- [argo-cd.readthedocs.io](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Docker pulled a new image but the old page remains](/en/p/docker-image-orchestration-and-persistence/)

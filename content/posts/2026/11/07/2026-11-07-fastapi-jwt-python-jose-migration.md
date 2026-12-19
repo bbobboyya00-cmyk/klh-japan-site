@@ -2,7 +2,7 @@
 title: "python-joseの脆弱性CVE-2026-120459・CVE-2026-85394とFastAPI認証層のPyJWT移行指針"
 slug: "fastapi-jwt-python-jose-migration"
 date: 2026-11-07T11:00:52+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "python-joseに判明したCVE-2026-120459およびCVE-2026-85394の構造的リスクを解剖。メンテナンス停止に伴うPyJWTへの段階的移行手順と例外設計を整理します。"

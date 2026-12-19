@@ -2,7 +2,7 @@
 title: "Analysis of LocalStorage Data Loss in PWA and IndexedDB Migration Steps via localForage"
 slug: "pwa-localstorage-indexeddb-migration"
 date: 2026-05-22T10:42:03+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Analyzes the root cause of sudden LocalStorage data loss in PWA environments and explains the migration to IndexedDB using localForage and verification steps for data persistence."

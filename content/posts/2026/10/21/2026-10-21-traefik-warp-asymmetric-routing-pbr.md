@@ -2,7 +2,7 @@
 title: "TraefikとCloudflare WARP併用時の非対称ルーティング障害とPBRによるパケット軌道修正"
 slug: "traefik-warp-asymmetric-routing-pbr"
 date: 2026-10-21T10:10:06+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "TraefikリバースプロキシとCloudflare WARP共存環境で発生した非対称ルーティングによる接続タイムアウト障害の根本原因解析と、PBRを用いたパケット軌道修正の技術記録。"

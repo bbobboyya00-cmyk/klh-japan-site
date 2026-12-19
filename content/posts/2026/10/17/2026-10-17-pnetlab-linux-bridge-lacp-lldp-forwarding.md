@@ -2,7 +2,7 @@
 title: "LinuxブリッジにおけるLACP・LLDPフレーム透過処理の自動化構成"
 slug: "pnetlab-linux-bridge-lacp-lldp-forwarding"
 date: 2026-10-17T10:09:38+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "PNETLab等の仮想ネットワーク環境でLinuxブリッジがLACPやLLDPフレームを破棄する問題を、sysfsのgroup_fwd_mask制御とsystemdデーモンにより自動解決する手法を解説します。"

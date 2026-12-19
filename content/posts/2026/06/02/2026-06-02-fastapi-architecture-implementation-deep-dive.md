@@ -1,18 +1,19 @@
 ---
-title: "FastAPIのアーキテクチャ設計と実装における技術的考察"
 slug: "fastapi-architecture-implementation-deep-dive"
 date: 2026-05-28T10:04:17+09:00
 draft: false
 image: ""
-description: "FastAPIのコアコンポーネントであるStarletteとPydanticの統合、型ヒントを活用したランタイムロジック、ASGIによる非同期実行モデルの技術的詳細を解説します。"
 categories: ["Backend Architecture"]
-tags: ["fastapi", "pydantic", "asgi", "starlette", "python-type-hints"]
 author: "K-Life Hack"
+title: "FastAPI で 422 が返るとき、どの入力を確認するか"
+description: "検証用の要求で一つだけ型を変え、エラー位置がパス、クエリ、本文のどれを指すか比べます。共有する例から入力値や個人情報は取り除きます。"
+tags: ["FastAPI", "Python"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# FastAPIの内部アーキテクチャとランタイム挙動に関する技術分析
+検証用の要求で一つだけ型を変え、エラー位置がパス、クエリ、本文のどれを指すか比べます。共有する例から入力値や個人情報は取り除きます。
 
-FastAPIは、Pythonの標準的な型ヒントを基盤とした、現代的かつ高性能なAPI構築用Webフレームワークです。本稿では、FastAPIの内部アーキテクチャ、データバリデーションのメカニズム、およびランタイムにおける非同期処理の挙動について技術的な分析を行います。
+検証用の例では size=1 と size=0 を比較します。下限を 1 とした場合は後者だけが拒否され、エラーの位置に query と size が現れます。
 
 ## 1. アーキテクチャの構成要素と設計思想
 
@@ -43,7 +44,7 @@ FastAPIは、開発環境と本番環境で異なる挙動を制御するため�
 
 ### マルチワーカー環境における注意点
 
-⚠️ `--workers` オプションを使用して複数のワーカープロセスを起動する場合、各ワーカーは独立したメモリ空間を持ちます。そのため、インメモリのグローバル変数（リストやカウンタなど）はワーカー間で共有されません。状態管理が必要な場合は、Redisやデータベースなどの外部ストアを利用する設計が必須となります。
+`--workers` オプションを使用して複数のワーカープロセスを起動する場合、各ワーカーは独立したメモリ空間を持ちます。そのため、インメモリのグローバル変数（リストやカウンタなど）はワーカー間で共有されません。状態管理が必要な場合は、Redisやデータベースなどの外部ストアを利用する設計が必須となります。
 
 ## 3. パラメータハンドリングとAnnotatedパターン
 
@@ -57,13 +58,13 @@ app = FastAPI()
 
 @app.get("/items/")
 async def read_items(
-q: Annotated[str | None, Query(max_length=50)] = None,
-size: Annotated[int, Query(ge=1)] = 10
+    q: Annotated[str | None, Query(max_length=50)] = None,
+    size: Annotated[int, Query(ge=1)] = 10
 ):
-return {"q": q, "size": size}
+    return {"q": q, "size": size}
 ```
 
-💡 `Annotated` を使用することで、標準的なPythonツールとの互換性を維持しつつ、`ge=1` (1以上) や `max_length` といったフレームワーク固有の制約を付与できます。
+`Annotated` を使用することで、標準的なPythonツールとの互換性を維持しつつ、`ge=1` (1以上) や `max_length` といったフレームワーク固有の制約を付与できます。
 
 ## 4. Pydanticによるデータモデリング
 
@@ -73,14 +74,14 @@ return {"q": q, "size": size}
 from pydantic import BaseModel, ConfigDict
 
 class ItemModel(BaseModel):
-id: int
-name: str
-description: str | None = None
+    id: int
+    name: str
+    description: str | None = None
 
 model_config = ConfigDict(from_attributes=True)
 ```
 
-🛠️ ORM（SQLAlchemyなど）との連携時には、`model_config = ConfigDict(from_attributes=True)` を設定することで、辞書形式だけでなくオブジェクトの属性からのデータ読み込みが可能になります。
+ORM（SQLAlchemyなど）との連携時には、`model_config = ConfigDict(from_attributes=True)` を設定することで、辞書形式だけでなくオブジェクトの属性からのデータ読み込みが可能になります。
 
 ## 5. 非同期処理の実行モデル: `async def` と `def` の使い分け
 
@@ -89,25 +90,26 @@ FastAPIは、関数の定義方法によって実行されるスレッドを切�
 1.  <b>`async def`:</b> イベントループ上で直接実行されます。関数内では非ブロッキングなコード（`await` を伴う処理）のみを記述する必要があります。
 2.  <b>`def`:</b> 外部のスレッドプールで実行されます。同期的なブロッキング処理（`time.sleep()` や同期的なDBドライバなど）が含まれる場合に、イベントループを停止させないための仕組みです。
 
-⚠️ <b>警告:</b> `async def` 内で `time.sleep()` のようなブロッキング関数を呼び出すと、イベントループ全体が停止し、サーバーが他のリクエストを処理できなくなります。ブロッキング処理が必要な場合は、通常の `def` を使用するか、`await asyncio.sleep()` を検討してください。
+<b>警告:</b> `async def` 内で `time.sleep()` のようなブロッキング関数を呼び出すと、イベントループ全体が停止し、サーバーが他のリクエストを処理できなくなります。ブロッキング処理が必要な場合は、通常の `def` を使用するか、`await asyncio.sleep()` を検討してください。
 
 ## 6. 依存性の注入 (Dependency Injection)
 
 FastAPIのDIシステムは、認証、データベースセッション管理、共通パラメータの処理などをモジュール化するために設計されています。
 
 ```python
+# SessionLocal must be provided by the application.
 from typing import Generator
 from fastapi import Depends
 
 def get_db_session() -> Generator:
-db = SessionLocal()
-try:
-yield db
-finally:
-db.close()
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
 ```
 
-💡 `yield` を使用した依存関係では、リクエスト処理前に `yield` までのコードが実行され、レスポンス送信後に `finally` ブロックが実行されるため、リソースのクリーンアップを確実に行うことができます。
+`yield` を使用した依存関係では、リクエスト処理前に `yield` までのコードが実行され、レスポンス送信後に `finally` ブロックが実行されるため、リソースのクリーンアップを確実に行うことができます。
 
 ## 7. ミドルウェアとCORS設定
 
@@ -120,15 +122,15 @@ from fastapi.middleware.cors import CORSMiddleware
 app = FastAPI()
 
 origins = [
-"http://localhost:3000",
+    "http://localhost:3000",
 ]
 
 app.add_middleware(
-CORSMiddleware,
-allow_origins=origins,
-allow_credentials=True,
-allow_methods=["*"],
-allow_headers=["*"],
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 ```
 
@@ -142,20 +144,21 @@ from fastapi import FastAPI, APIRouter
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-# Startup logic (e.g., connection pool initialization)
-yield
-# Shutdown logic (e.g., connection pool cleanup)
+    # Startup logic (e.g., connection pool initialization)
+    yield
+    # Shutdown logic (e.g., connection pool cleanup)
 
 app = FastAPI(lifespan=lifespan)
 router = APIRouter()
 
 @router.get("/users")
 async def get_users():
-return [{"username": "user1"}]
+    return [{"username": "user1"}]
 
 app.include_router(router)
 ```
 
-## Summary
+## 関連資料
 
-FastAPIは、Starletteによる堅牢なASGI基盤とPydanticによる厳密なデータ検証を、Pythonの型ヒントという直感的なインターフェースで統合しています。`async def` と `def` の適切な使い分け、`Annotated` によるメタデータ管理、および `lifespan` によるリソース制御を理解することで、スケーラブルで保守性の高いAPIアーキテクチャを構築することが可能となります。
+- [fastapi.tiangolo.com](https://fastapi.tiangolo.com/tutorial/handling-errors/)
+- [Python の WSGI と ASGI を接続の寿命から比べる](/p/python-web-interface-cgi-wsgi-asgi/)

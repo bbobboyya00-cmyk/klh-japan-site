@@ -1,28 +1,30 @@
 ---
-title: "Node.js Integration and Verification of WASM-Based PostgreSQL PGlite"
 slug: "pglite-wasm-nodejs-integration"
 date: 2026-06-01T08:12:26+09:00
 draft: false
 image: ""
-description: "An implementation note verifying the initialization of PGlite (a WASM-based Postgres) in a Node.js environment"
 categories: ["Backend Architecture"]
-tags: ["en_translation"]
 author: "K-Life Hack"
+title: "Does PGlite keep data after a Node.js process exits?"
+description: "Reopen the same storage location in a fresh process. Distinguish a memory database from a directory-backed instance before treating a successful query as a persistence test."
+tags: ["en_translation"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
+
+Reopen the same storage location in a fresh process. Distinguish a memory database from a directory-backed instance before treating a successful query as a persistence test.
+
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Overview and Architectural Features
 
 PGlite is a fully functional, lightweight PostgreSQL engine compiled to WebAssembly (WASM) and packaged as a client-side JavaScript library. Developed by ElectricSQL, PGlite allows developers to run a PostgreSQL database directly within a Node.js runtime, web browser, or mobile environment (via React Native/Capacitor) without requiring a separate PostgreSQL server, Docker container, or external daemon.
 
-
 This article describes the steps for initializing, operating, benchmarking, and simulating a hybrid synchronization workflow with PGlite in a Node.js environment.
-
-
 
 ### Key Architectural Features
 
-- 💡 <b>WASM-Driven PostgreSQL Engine:</b> Runs an actual PostgreSQL engine compiled to WebAssembly, maintaining SQL syntax compatibility.
-- 🛠️ <b>Environment-Aware Storage Abstraction:</b> Automatically utilizes the local file system for data persistence in Node.js environments, and falls back to IndexedDB in browser environments.
+- <b>WASM-Driven PostgreSQL Engine:</b> Runs an actual PostgreSQL engine compiled to WebAssembly, maintaining SQL syntax compatibility.
+- <b>Environment-Aware Storage Abstraction:</b> Automatically utilizes the local file system for data persistence in Node.js environments, and falls back to IndexedDB in browser environments.
 - ⚡ <b>Elimination of Network Overhead:</b> Database queries are executed in-process, eliminating the network latency associated with traditional database connections.
 
 ---
@@ -30,8 +32,6 @@ This article describes the steps for initializing, operating, benchmarking, and 
 ## Project Setup and Environment Configuration
 
 Set up a Node.js environment configured to use ES Modules and install the required PGlite dependencies.
-
-
 
 ```bash
 # 1. Create and navigate to the project directory
@@ -51,8 +51,6 @@ npm install @electric-sql/pglite
 ## Implementation Code (`index.js`)
 
 Create an `index.js` file in the project root directory and implement the logic to initialize the database, benchmark batch insertions using transactions, perform standard CRUD operations, and simulate an offline-first synchronization cycle.
-
-
 
 ```javascript
 import { PGlite } from "@electric-sql/pglite";
@@ -133,7 +131,7 @@ async function main() {
 
   if (unsyncedCount > 0) {
     console.log(`   -> Sync Target: ${unsyncedCount} items detected`);
-    
+
     // Simulate network latency (500ms) representing data transmission to a remote server
     await new Promise(r => setTimeout(r, 500));
     console.log("   -> ☁️ Backend transmission completed (Mock Server)");
@@ -162,8 +160,6 @@ main().catch((err) => {
 ## Execution Steps and Expected Output
 
 To run the script, execute the following command in your terminal.
-
-
 
 ```bash
 node index.js
@@ -206,19 +202,13 @@ node index.js
 
 This implementation demonstrates three key functional characteristics of PGlite.
 
-
-
 ### 1. Low Latency via In-Process Execution
 
 The process of sequentially inserting 100 records within a transaction block completes in tens of milliseconds (e.g., <b>approx. 42.50ms</b>, or <b>approx. 0.43ms</b> per record). In traditional client-server database configurations, similar operations can take seconds due to network round-trips, TCP handshakes, and connection pooling overhead. PGlite achieves extremely low overhead by running the database engine in-process.
 
-
-
 ### 2. Compatibility with PostgreSQL Syntax
 
 Unlike lightweight key-value stores or simple SQL-like engines, PGlite runs an actual PostgreSQL engine. Therefore, it natively supports standard PostgreSQL SQL syntax, including:
-
-
 
 - Complex DDL (`CREATE TABLE IF NOT EXISTS`)
 - Transaction control (`db.transaction`)
@@ -229,12 +219,15 @@ Unlike lightweight key-value stores or simple SQL-like engines, PGlite runs an a
 
 Running this script multiple times confirms that data is persisted within the `./pgdata` directory. The auto-incrementing primary key (`id`) does not reset to 1, but continues to increase across executions (e.g., starting from 101 on the second run). This proves that PGlite functions as a persistent, reliable database engine rather than just a temporary in-memory mock.
 
-
-
 ---
 
 ## Operational Notes
 
-- 💡 <b>Storage Selection:</b> While the file system is used in Node.js environments, IndexedDB is automatically selected when running in browser environments. Keep in mind the behavior of the storage adapter for each environment.
-- ⚠️ <b>Resource Consumption:</b> Because a full-featured PostgreSQL runs on WASM, memory consumption is higher than that of typical key-value stores. When deploying to resource-constrained edge environments or older mobile devices, real-device memory profiling is recommended.
-- ⚠️ <b>Concurrency Control:</b> PGlite is designed with a single-process orientation. Simultaneous write access to the same data directory from multiple Node.js processes can cause lock contention or data corruption, requiring appropriate access control design.
+- <b>Storage Selection:</b> While the file system is used in Node.js environments, IndexedDB is automatically selected when running in browser environments. Keep in mind the behavior of the storage adapter for each environment.
+- <b>Resource Consumption:</b> Because a full-featured PostgreSQL runs on WASM, memory consumption is higher than that of typical key-value stores. When deploying to resource-constrained edge environments or older mobile devices, real-device memory profiling is recommended.
+- <b>Concurrency Control:</b> PGlite is designed with a single-process orientation. Simultaneous write access to the same data directory from multiple Node.js processes can cause lock contention or data corruption, requiring appropriate access control design.
+
+## Further reading
+
+- [pglite.dev](https://pglite.dev/docs/)
+- [When IndexedDB records disappear after a reload](/en/p/indexeddb-local-persistence-architecture/)

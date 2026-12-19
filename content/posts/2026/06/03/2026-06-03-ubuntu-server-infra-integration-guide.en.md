@@ -2,7 +2,7 @@
 title: "Integrated Implementation of Virtualization, Authentication, and Log Management on Ubuntu Server Infrastructure"
 slug: "ubuntu-server-infra-integration-guide"
 date: 2026-06-01T17:05:16+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A record of initial setup and security hardening procedures for KVM virtualization, DHCP, NTP, NIS/NFS, rsyslog, and Kerberos-based authentication integration on Ubuntu Server."

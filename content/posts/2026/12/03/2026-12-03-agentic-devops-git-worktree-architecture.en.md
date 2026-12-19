@@ -2,7 +2,7 @@
 title: "Control Design of DevOps Pipelines Integrating Autonomous AI Agents and Development Context Isolation Using Git Worktree"
 slug: "agentic-devops-git-worktree-architecture"
 date: 2026-12-03T11:42:19+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains control plane design, security governance, and multi-agent concurrent development environment isolation techniques and troubleshooting using Git Worktree when transitioning to an autonomous AI agent-driven SDLC."

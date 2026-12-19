@@ -1,129 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Redis on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/redis/</link><description>Recent content in Redis on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/redis/index.xml" rel="self" type="application/rss+xml"/><item><title>Redis Caching Strategies and Failure Mitigation Design in High-Load Web Environments</title><link>https://klifehack.com/en/p/redis-caching-strategies-concurrency-architecture/</link><pubDate>Mon, 09 Nov 2026 11:20:09 +0900</pubDate><guid>https://klifehack.com/en/p/redis-caching-strategies-concurrency-architecture/</guid><description>&lt;p&gt;In phases where web system traffic increases, the concentration of repetitive read queries against a relational database management system (RDBMS) becomes a primary factor leading to disk I/O saturation and database connection pool exhaustion. An architecture that relies solely on scaling up the storage layer inevitably suffers from deteriorating latency and escalating costs. To eliminate bottlenecks in highly concurrent environments, it is necessary to standardize a caching architecture that offloads read traffic by placing Redis, an in-memory data store, in front of the persistence layer.&lt;/p&gt;
-&lt;p&gt;This document compiles technical verification results regarding the rationale for adopting Redis in web infrastructure, selection criteria for key caching topologies, cache stampede prevention, and memory limit management.&lt;/p&gt;
-&lt;h2 id="read-load-localization-and-redis-characteristics"&gt;Read Load Localization and Redis Characteristics
-&lt;/h2&gt;&lt;p&gt;Because Redis retains and processes all data in main memory, it maintains sub-millisecond response latency compared to standard RDBMSs that involve disk seeks. Furthermore, its native support for diverse data structures—rather than operating merely as a simple key-value store—serves as an architectural advantage in system design.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;String&lt;/b&gt;: Caching serialized object data and JSON strings&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Hash&lt;/b&gt;: Structured retention of objects with multiple fields and discrete updates of specific fields&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;List / Set&lt;/b&gt;: Implementation of queue structures and unique user membership checks&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Sorted Set (ZSet)&lt;/b&gt;: Score-based real-time aggregation and sliding-window rate limiter implementations&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;By leveraging these data structures, Redis can do more than serve as a repository for query results; it can efficiently consolidate distributed infrastructure responsibilities such as session persistence and rate limiting.&lt;/p&gt;
-&lt;h2 id="cache-pattern-design-and-trade-offs"&gt;Cache Pattern Design and Trade-offs
-&lt;/h2&gt;&lt;p&gt;A cache access pattern suited to the requirements must be defined by balancing data consistency, fault tolerance, and overall system complexity.&lt;/p&gt;
-&lt;h3 id="cache-aside-lazy-loading-pattern"&gt;Cache-Aside (Lazy Loading) Pattern
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------+ 1. Read Request +-----------------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Client | ------------------------&amp;gt; | Application |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------+ +-----------------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; | ^
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2. Check Cache | | 5. Return Data
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; v |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+ |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; | Redis | ---------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+ (Cache Hit)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Cache Miss | 3. Query DB
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; v
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; | RDBMS |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 4. Set Cache (TTL) |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; v
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; | Redis |
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; +-------+
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;In the Cache-Aside pattern, the application first queries Redis for data. If the cache exists (Cache Hit), that value is returned immediately to the client. If the cache does not exist (Cache Miss), data is fetched from the backend RDBMS, written to Redis with a TTL, and then returned in the response.&lt;/p&gt;
-&lt;p&gt;A key characteristic of this pattern is that even if a Redis node temporarily goes down, total service outage can be avoided as long as the application maintains fallback to the RDBMS. In addition, because only requested data is loaded into the cache, the memory footprint is kept to a minimum.&lt;/p&gt;
-&lt;h3 id="write-through-and-write-back-patterns"&gt;Write-Through and Write-Back Patterns
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Write-Through&lt;/b&gt;: The application writes to the cache, and the cache layer performs a synchronous write to the RDBMS within the same transaction. While data consistency is ensured, dual write overhead occurs for every update operation.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Write-Back (Write-Behind)&lt;/b&gt;: Writes are executed only to Redis, and a response is returned immediately. Persistence to the underlying storage layer is flushed asynchronously in batches by a background process. While this maximizes write throughput, it entails the risk of losing unflushed data if the Redis instance crashes abnormally.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="fault-tolerance-design-and-operational-countermeasures"&gt;Fault Tolerance Design and Operational Countermeasures
-&lt;/h2&gt;&lt;h3 id="mitigating-cache-stampede-thundering-herd"&gt;Mitigating Cache Stampede (Thundering Herd)
-&lt;/h3&gt;&lt;p&gt;The moment the TTL of an extremely high-traffic key expires, numerous concurrent worker threads detect a Cache Miss simultaneously and issue identical queries concurrently to the RDBMS. This causes a sudden spike in database CPU utilization and cascades into connection timeouts.&lt;/p&gt;
-&lt;p&gt;To prevent this issue, fixed-value TTL configurations should be avoided, and expiration times configured with randomized variation (Jitter) should be introduced.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; random
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; time
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; redis
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;client &lt;span style="color:#f92672"&gt;=&lt;/span&gt; redis&lt;span style="color:#f92672"&gt;.&lt;/span&gt;Redis(host&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;127.0.0.1&amp;#39;&lt;/span&gt;, port&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;6379&lt;/span&gt;, db&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;get_user_profile&lt;/span&gt;(user_id: str):
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cache_key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;user:&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;user_id&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;:profile&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cached_data &lt;span style="color:#f92672"&gt;=&lt;/span&gt; client&lt;span style="color:#f92672"&gt;.&lt;/span&gt;get(cache_key)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cached_data &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#f92672"&gt;not&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; cached_data&lt;span style="color:#f92672"&gt;.&lt;/span&gt;decode(&lt;span style="color:#e6db74"&gt;&amp;#39;utf-8&amp;#39;&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Database fallback simulation&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db_data &lt;span style="color:#f92672"&gt;=&lt;/span&gt; fetch_from_database(user_id)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Base TTL: 3600 seconds, Jitter: 0-300 seconds&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; base_ttl &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;3600&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; jitter &lt;span style="color:#f92672"&gt;=&lt;/span&gt; random&lt;span style="color:#f92672"&gt;.&lt;/span&gt;randint(&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;300&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; effective_ttl &lt;span style="color:#f92672"&gt;=&lt;/span&gt; base_ttl &lt;span style="color:#f92672"&gt;+&lt;/span&gt; jitter
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; client&lt;span style="color:#f92672"&gt;.&lt;/span&gt;setex(cache_key, effective_ttl, db_data)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; db_data
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;fetch_from_database&lt;/span&gt;(user_id: str) &lt;span style="color:#f92672"&gt;-&amp;gt;&lt;/span&gt; str:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;{{\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;id&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;: &lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;user_id&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;status&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;: &lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;active&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;\&amp;#34;}}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Probabilistically dispersing the TTL reduces the risk of all requests executing the fallback process simultaneously.&lt;/p&gt;
-&lt;h3 id="memory-exhaustion-oom-countermeasures-and-eviction-policies"&gt;Memory Exhaustion (OOM) Countermeasures and Eviction Policies
-&lt;/h3&gt;&lt;p&gt;Continuing operations without configuring an upper limit on cache capacity leads to excessive host memory consumption, triggering process termination by the OS OOM Killer or new write errors. The physical memory limit and eviction policy must be explicitly specified in redis.conf.&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code class="language-conf" data-lang="conf"&gt;# Maximum memory allocation limit
-maxmemory 2147483648
-
-# Eviction policy settings
-# Available: volatile-lru, allkeys-lru, volatile-lfu, allkeys-lfu, noeviction
-maxmemory-policy allkeys-lru
-
-# LRU / LFU sampling precision
-maxmemory-samples 5
-&lt;/code&gt;&lt;/pre&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;allkeys-lru&lt;/b&gt;: Evicts keys starting from the least recently used. Suitable for general web workloads adhering to the Pareto principle.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;allkeys-lfu&lt;/b&gt;: Evaluates access frequency using a logarithmic access counter and evicts low-frequency keys. Useful for preventing keys accessed in transient one-off bursts from being retained.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;noeviction&lt;/b&gt;: The default setting, where write operations return an OOM command not allowed error when the memory limit is reached. This behavior should be avoided when using Redis as a temporary caching layer.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;h3 id="1-oom-error-upon-reaching-memory-limit"&gt;1. OOM Error Upon Reaching Memory Limit
-&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Symptom:&lt;/b&gt; The following errors occur continuously on the application side during SET operations to Redis.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(error) OOM command not allowed when used memory &amp;gt; &amp;#39;maxmemory&amp;#39;.
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Root Cause Analysis:&lt;/b&gt; maxmemory-policy remained configured as noeviction, and additions of new keys or data updates were attempted while the limit had been reached.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Action Taken:&lt;/b&gt; Issued the CONFIG SET command to the running Redis instance to dynamically change the eviction policy, followed by persisting the change to the configuration file.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;redis-cli config set maxmemory-policy allkeys-lru
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;redis-cli config rewrite
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-connection-latency-due-to-tcp-connection-backlog-limitation"&gt;2. Connection Latency Due to TCP Connection Backlog Limitation
-&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Symptom:&lt;/b&gt; During traffic spikes, connection establishment latency to Redis increases, and Connection Timeouts are logged on the client side.&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Root Cause Analysis:&lt;/b&gt; Occurs when the kernel&amp;rsquo;s socket listen backlog setting (net.core.somaxconn) is low and cannot accommodate Redis&amp;rsquo;s tcp-backlog (default: 511).&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;Action Taken:&lt;/b&gt; Modify kernel parameters on the host OS to expand the socket queue length.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo sysctl -w net.core.somaxconn&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;2048&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;net.core.somaxconn = 2048&amp;#34;&lt;/span&gt; | sudo tee -a /etc/sysctl.conf
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="verification-results-and-operational-status"&gt;Verification Results and Operational Status
-&lt;/h2&gt;&lt;p&gt;To verify consistency in the infrastructure layer after applying the configurations, memory utilization, connection listeners, and eviction statistics of the Redis process were retrieved via the terminal.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ redis-cli info memory
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Memory
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory:1845493760
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_human:1.72G
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_rss:1924526080
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_rss_human:1.79G
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;maxmemory:2147483648
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;maxmemory_human:2.00G
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;maxmemory_policy:allkeys-lru
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mem_fragmentation_ratio:1.04
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ redis-cli info stats | grep evicted
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;evicted_keys:142095
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep 6379
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 2048 127.0.0.1:6379 0.0.0.0:* users:((&amp;#34;redis-server&amp;#34;,pid=10421,fd=6))
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;It was confirmed that used_memory was maintained within the configured 2.00GB limit, and that autonomous memory boundary management under the allkeys-lru policy functioned properly as evidenced by the increase in evicted_keys.&lt;/p&gt;
-&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;Deploying a Redis cache as a single instance is an approach that offers immediate efficacy in mitigating RDBMS read load. However, to prevent the caching layer itself from becoming a single point of failure (SPOF), implementing redundant failover mechanisms is mandatory in subsequent operational phases.&lt;/p&gt;
-&lt;p&gt;As future milestones, it is necessary to build a highly fault-tolerant data platform by verifying Redis cluster configurations utilizing StatefulSets in Kubernetes environments, as well as automatic master failover mechanisms using Sentinel.&lt;/p&gt;</description></item><item><title>Design and Operational Practices for Distributed Job Scheduling Using Celery</title><link>https://klifehack.com/en/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/en/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;In distributed systems, reliably executing periodic batch processing and asynchronous background tasks is a critical requirement for maintaining system reliability. Celery, which is widely adopted in the Python ecosystem, provides a powerful mechanism for executing tasks in a distributed manner via a message broker.&lt;/p&gt;
-&lt;p&gt;This article explains the architecture of job scheduling using Celery, specific configuration methods, lifecycle control in container environments, and operational considerations.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Redis on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/redis/</link><description>Recent content in Redis on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/redis/index.xml" rel="self" type="application/rss+xml"/><item><title>Diagnosing duplicate Celery Beat deliveries</title><link>https://klifehack.com/en/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/en/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;Compare task IDs and publisher identities for one scheduled time. Separate duplicate schedulers, broker redelivery and overlap with a still-running task.&lt;/p&gt;
 &lt;h2 id="1-cooperative-architecture-of-celery-beat-and-celery-worker"&gt;1. Cooperative Architecture of Celery Beat and Celery Worker
 &lt;/h2&gt;&lt;p&gt;The scheduling functionality in Celery is designed to physically and logically separate task &amp;ldquo;schedule management (triggering)&amp;rdquo; and &amp;ldquo;execution.&amp;rdquo; To achieve this, two distinct components, &lt;b&gt;Celery Beat&lt;/b&gt; and &lt;b&gt;Celery Worker&lt;/b&gt;, operate in coordination.&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------+
@@ -147,7 +22,7 @@ maxmemory-samples 5
 &lt;/code&gt;&lt;/pre&gt;&lt;h3 id="celery-beat-scheduler"&gt;Celery Beat (Scheduler)
 &lt;/h3&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Role&lt;/b&gt;: A single daemon process specialized in schedule management. When a configured time or interval is reached, it sends a message to the message broker to execute the task.&lt;/li&gt;
-&lt;li&gt;💡 &lt;b&gt;Persistence and State Management&lt;/b&gt;: By default, it uses a local database file named &lt;code&gt;celerybeat-schedule&lt;/code&gt; (typically in shelve format) to record the last execution time of each task. This allows it to accurately determine unexecuted tasks or duplicate executions even when the process restarts.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Persistence and State Management&lt;/b&gt;: By default, it uses a local database file named &lt;code&gt;celerybeat-schedule&lt;/code&gt; (typically in shelve format) to record the last execution time of each task. This allows it to accurately determine unexecuted tasks or duplicate executions even when the process restarts.&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;Dynamic Scheduling&lt;/b&gt;: In addition to static configuration files, using extension libraries such as &lt;code&gt;django-celery-beat&lt;/code&gt; or &lt;code&gt;redbeat&lt;/code&gt; allows schedules to be dynamically loaded from a database or Redis, enabling schedule changes without restarting the process.&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3 id="celery-worker-worker"&gt;Celery Worker (Worker)
@@ -187,10 +62,10 @@ maxmemory-samples 5
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Timezone settings to prevent scheduling deviations&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app&lt;span style="color:#f92672"&gt;.&lt;/span&gt;conf&lt;span style="color:#f92672"&gt;.&lt;/span&gt;timezone &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;Asia/Tokyo&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;⚠️ If the timezone setting (&lt;code&gt;timezone&lt;/code&gt;) is not explicitly specified, it will depend on Coordinated Universal Time (UTC) or the system clock of the execution environment, which can cause tasks to run at unintended times. It must always be explicitly defined.&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;If the timezone setting (&lt;code&gt;timezone&lt;/code&gt;) is not explicitly specified, it will depend on Coordinated Universal Time (UTC) or the system clock of the execution environment, which can cause tasks to run at unintended times. It must always be explicitly defined.&lt;/p&gt;
 &lt;h2 id="3-lifecycle-control-and-scaling-in-container-environments"&gt;3. Lifecycle Control and Scaling in Container Environments
 &lt;/h2&gt;&lt;p&gt;When operating Celery in container orchestration environments such as Kubernetes or ECS, task lifecycle control during rolling updates or container scale-in/out becomes extremely critical.&lt;/p&gt;
-&lt;h3 id="-singleton-constraint-of-celery-beat"&gt;⚠️ Singleton Constraint of Celery Beat
+&lt;h3 id="singleton-constraint-of-celery-beat"&gt;Singleton Constraint of Celery Beat
 &lt;/h3&gt;&lt;p&gt;Celery Beat &lt;b&gt;must always run as a single instance (singleton) to prevent sending duplicate messages for the same schedule&lt;/b&gt;. If multiple Beat processes are started for redundancy, the same scheduled task may be triggered multiple times, risking data integrity corruption.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;Mitigation&lt;/b&gt;: When deploying with Kubernetes, restrict the number of replicas in the &lt;code&gt;Deployment&lt;/code&gt; to &lt;code&gt;1&lt;/code&gt;, or use a &lt;code&gt;StatefulSet&lt;/code&gt; to strictly control that only a single Pod runs.&lt;/li&gt;
@@ -212,7 +87,7 @@ Use the &lt;code&gt;--concurrency&lt;/code&gt; option (or &lt;code&gt;-c&lt;/cod
 To prevent a large number of tasks from starting simultaneously, consider designing random delays (jitter) into the task start times.&lt;/li&gt;
 &lt;/ol&gt;
 &lt;h2 id="5-error-handling-and-retry-strategy"&gt;5. Error Handling and Retry Strategy
-&lt;/h2&gt;&lt;p&gt;💡 Define an appropriate retry policy to prepare for task failures caused by transient issues, such as temporary network interruptions or database timeouts. Introducing Exponential Backoff avoids concentrating load on downstream systems due to retries immediately after a failure.&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;Define an appropriate retry policy to prepare for task failures caused by transient issues, such as temporary network interruptions or database timeouts. Introducing Exponential Backoff avoids concentrating load on downstream systems due to retries immediately after a failure.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@app.task&lt;/span&gt;(bind&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;, max_retries&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;, default_retry_delay&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;60&lt;/span&gt;)
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;execute_database_backup&lt;/span&gt;(self):
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt;:
@@ -265,7 +140,7 @@ To prevent a large number of tasks from starting simultaneously, consider design
  &lt;/tbody&gt;
 &lt;/table&gt;
 &lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;p&gt;🛠️ To stably operate job scheduling with Celery in a production environment, please review the following checklist.&lt;/p&gt;
+&lt;/h2&gt;&lt;p&gt;To stably operate job scheduling with Celery in a production environment, please review the following checklist.&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;Process Separation&lt;/b&gt;: In production environments, are the scheduler (Beat) and worker (Worker) always started as separate processes (or containers)?&lt;/li&gt;
 &lt;/ul&gt;
@@ -278,203 +153,32 @@ To prevent a large number of tasks from starting simultaneously, consider design
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;Timezone Alignment&lt;/b&gt;: Is &lt;code&gt;app.conf.timezone&lt;/code&gt; correctly configured and consistent with the database and OS timezones?&lt;/li&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;Broker Connection Monitoring&lt;/b&gt;: Is it configured to automatically reconnect in the event of a transient connection loss to the message broker (Redis/RabbitMQ)?&lt;/li&gt;
 &lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;Dead Letter Queue Consideration&lt;/b&gt;: Is there a design in place to isolate repeatedly failing tasks and prevent them from blocking other periodic execution tasks?&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>Real-Time Aggregation Pipeline Design for High-Traffic Activity Logs</title><link>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</link><pubDate>Tue, 02 Jun 2026 09:11:09 +0900</pubDate><guid>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</guid><description>&lt;h2 id="overview"&gt;Overview
-&lt;/h2&gt;&lt;p&gt;On-demand query execution patterns against relational databases face severe performance limits under real-time, large-scale data aggregation requirements. To achieve high-performance, low-latency metrics rendering, it is necessary to move away from designs that aggregate raw log data on every request and instead build an asynchronous processing pipeline that combines &lt;b&gt;dedicated pre-aggregation tables&lt;/b&gt; and an &lt;b&gt;in-memory caching layer&lt;/b&gt;.&lt;/p&gt;
-&lt;p&gt;This article explains concrete implementation specifications and architectural designs in practice, including ensuring data consistency, selecting efficient in-memory data structures, and designing reprocessing and recovery logic during system failures.&lt;/p&gt;
-&lt;h2 id="background-and-context"&gt;Background and Context
-&lt;/h2&gt;&lt;p&gt;In the fields of data processing and analytical reporting, it is not uncommon to face system requirements that exceed the limits of traditional relational databases.&lt;/p&gt;
-&lt;p&gt;Previously, during a technical consultation with a client at an office in the Gangnam district of Seoul, the following requirement was presented:&lt;/p&gt;
-&lt;blockquote&gt;"Currently, rendering the monthly report takes about 2 minutes and 30 seconds. Please reduce this response time to less than 5 seconds by next week."&lt;/blockquote&gt;
-This requirement highlighted a common architectural bottleneck. Based on this high-throughput requirement, this article outlines a technical approach to aggregate massive volumes of user activity data generated per second and serve it with sub-second latency.
-&lt;h2 id="1-system-requirements"&gt;1. System Requirements
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Data Source&lt;/b&gt;: User activity logs across the entire service over the past 3 months.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Target Metrics&lt;/b&gt;: Real-time aggregation of Daily Active Users (DAU), average session duration, and bounce rate.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Visualization&lt;/b&gt;: Dynamic graph and table report display on a web dashboard.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Data Scale&lt;/b&gt;: Raw activity logs reaching the scale of hundreds of millions of records.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Query Flexibility&lt;/b&gt;: Results must update within a few seconds when multi-dimensional filters such as specific marketing campaigns or age groups are applied.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="2-technical-challenges-and-bottlenecks"&gt;2. Technical Challenges and Bottlenecks
-&lt;/h2&gt;&lt;p&gt;In the existing system, raw activity logs were stored in a standard relational database such as MySQL. Logs accumulated at a rate of millions of records per day, and the reporting engine executed heavy SQL queries containing &lt;code&gt;GROUP BY&lt;/code&gt; and &lt;code&gt;JOIN&lt;/code&gt; on every request.&lt;/p&gt;
-&lt;p&gt;There are three main limitations to this approach.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;-- Example of heavy on-demand aggregation query
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SELECT&lt;/span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;DATE(created_at) &lt;span style="color:#66d9ef"&gt;AS&lt;/span&gt; event_date,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;campaign_id,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;COUNT&lt;/span&gt;(&lt;span style="color:#66d9ef"&gt;DISTINCT&lt;/span&gt; user_id) &lt;span style="color:#66d9ef"&gt;AS&lt;/span&gt; dau,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;AVG&lt;/span&gt;(session_duration) &lt;span style="color:#66d9ef"&gt;AS&lt;/span&gt; avg_session_duration,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SUM&lt;/span&gt;(&lt;span style="color:#66d9ef"&gt;CASE&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;WHEN&lt;/span&gt; is_bounce &lt;span style="color:#66d9ef"&gt;THEN&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;ELSE&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;END&lt;/span&gt;) &lt;span style="color:#f92672"&gt;/&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;COUNT&lt;/span&gt;(&lt;span style="color:#f92672"&gt;*&lt;/span&gt;) &lt;span style="color:#66d9ef"&gt;AS&lt;/span&gt; bounce_rate
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;FROM&lt;/span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;user_activity_logs
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;WHERE&lt;/span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;created_at &lt;span style="color:#f92672"&gt;&amp;gt;=&lt;/span&gt; DATE_SUB(NOW(), INTERVAL &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;MONTH&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;GROUP&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;BY&lt;/span&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;DATE(created_at), campaign_id;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="a-performance-bottleneck"&gt;A. Performance Bottleneck
-&lt;/h3&gt;&lt;p&gt;Scanning and aggregating hundreds of millions of rows on the fly causes severe CPU and I/O bottlenecks. Even a simple DAU calculation query takes more than 10 seconds, and when complex multi-dimensional filters are applied, the response time degrades to tens of seconds or even minutes.&lt;/p&gt;
-&lt;h3 id="b-database-resource-exhaustion"&gt;B. Database Resource Exhaustion
-&lt;/h3&gt;&lt;p&gt;When multiple administrators request reports simultaneously, analytical queries occupy the database connection pool and CPU capacity. This degrades the performance of the main database processing transactions, threatening the stability of user-facing services.&lt;/p&gt;
-&lt;h3 id="c-lack-of-schema-flexibility"&gt;C. Lack of Schema Flexibility
-&lt;/h3&gt;&lt;p&gt;Every time a new filtering dimension or analytical metric is added, it requires rewriting complex SQL queries, redesigning indexes, and performing optimization work, which delays the feature development cycle.&lt;/p&gt;
-&lt;h2 id="3-architectural-design"&gt;3. Architectural Design
-&lt;/h2&gt;&lt;p&gt;To solve these challenges, we shift the design policy from &amp;ldquo;on-demand calculation at request time&amp;rdquo; to &amp;ldquo;&lt;b&gt;prior asynchronous calculation and cache storage&lt;/b&gt;.&amp;rdquo;&lt;/p&gt;
-&lt;p&gt;The ingestion, aggregation, and serving layers are separated as follows:&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;[Event Source] ──&amp;gt; [Message Queue] ──&amp;gt; [Consumer Service]
-│
-▼ (Async Update)
-[User Request] ──&amp;gt; [API Gateway / FastAPI] ──&amp;gt; [Redis Cache]
-│ (Cache Miss) ▲
-└───────────────────┘ (Write Back)
-│
-▼
-[MySQL (Pre-aggregation Table)]
-&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="a-asynchronous-data-collection"&gt;A. Asynchronous Data Collection
-&lt;/h3&gt;&lt;p&gt;When an event occurs, the application writes the raw log to the main DB and simultaneously publishes the event to a lightweight message queue (such as Apache Kafka or Redis Pub/Sub). This prevents the data collection process for analysis from blocking user transactions.&lt;/p&gt;
-&lt;h3 id="b-dedicated-aggregation-service"&gt;B. Dedicated Aggregation Service
-&lt;/h3&gt;&lt;p&gt;An independent consumer service subscribes to the message queue, processes logs in real time, and updates the dedicated pre-aggregation tables. This table pre-calculates and holds metrics at hourly or daily granularities for each filter dimension, such as campaign ID or age group.&lt;/p&gt;
-&lt;h3 id="c-caching-layer"&gt;C. Caching Layer
-&lt;/h3&gt;&lt;p&gt;Frequently accessed report queries for specific periods are cached in an in-memory data store (Redis). The application returns these requests directly from memory, eliminating database access.&lt;/p&gt;
-&lt;h3 id="d-api-endpoints"&gt;D. API Endpoints
-&lt;/h3&gt;&lt;p&gt;A dedicated API gateway is deployed to handle queries from the dashboard. Upon receiving a request, it first checks the Redis cache and immediately returns a response if there is a hit. In the case of a cache miss, it queries the pre-aggregation table, caches the result in Redis, and then returns it.&lt;/p&gt;
-&lt;h3 id="trade-off-analysis"&gt;Trade-off Analysis
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Pros&lt;/b&gt;:
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Reduced DB Load&lt;/b&gt;: Dramatically reduces CPU and read I/O load on the main DB.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Low Latency&lt;/b&gt;: Achieves sub-second fast responses even for hundreds of millions of records using pre-aggregated data and in-memory cache.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Scalability&lt;/b&gt;: Adding new filter dimensions can be handled simply by extending the schema of the pre-aggregation table, keeping the query logic simple.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Cons&lt;/b&gt;:
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Increased Infrastructure Cost&lt;/b&gt;: Requires operational management of additional components such as message queues, cache clusters, and consumer daemons.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Consistency Management&lt;/b&gt;: Introducing asynchronous processing requires ensuring eventual consistency. It is necessary to incorporate reprocessing and consistency verification logic to handle event out-of-order delivery and system failures.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="4-lifecycle-dynamics-and-container-deployment"&gt;4. Lifecycle Dynamics and Container Deployment
-&lt;/h2&gt;&lt;p&gt;When operating the aggregation consumer service in a production environment, traffic control and prevention of duplicate processing during container rolling updates and zero-downtime scaling are extremely critical.&lt;/p&gt;
-&lt;h3 id="a-deduplication-during-rolling-updates"&gt;A. Deduplication During Rolling Updates
-&lt;/h3&gt;&lt;p&gt;⚠️ When consumer containers are replaced, there is a temporary period where both old and new containers subscribe to the message queue (such as Kafka) simultaneously. To prevent the risk of duplicate processing of the same message during this time, the following measures are taken:&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Enforcing Idempotent UPSERTs&lt;/b&gt;: Use &lt;code&gt;ON DUPLICATE KEY UPDATE&lt;/code&gt; (described later) to ensure that the state remains consistent even if the same data is written multiple times.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Proper Consumer Group Management&lt;/b&gt;: To prevent duplicate processing during Kafka partition rebalancing, execute offset commits synchronously immediately after batch processing completes.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="b-zero-downtime-scaling"&gt;B. Zero-Downtime Scaling
-&lt;/h3&gt;&lt;p&gt;When horizontally scaling consumer containers (e.g., via HPA: Horizontal Pod Autoscaler) in response to traffic spikes, there is a risk that concurrent connections to the database will surge, exhausting the connection pool. To prevent this, set appropriate connection pooling limits on the consumer side and utilize distributed locks using Redis (such as the Redlock algorithm) to suppress concurrent write conflicts on the same key.&lt;/p&gt;
-&lt;h2 id="5-implementation-details"&gt;5. Implementation Details
-&lt;/h2&gt;&lt;p&gt;We use &lt;b&gt;Python&lt;/b&gt; and &lt;b&gt;FastAPI&lt;/b&gt; for the backend API, &lt;b&gt;Redis&lt;/b&gt; for the caching layer, and &lt;b&gt;MySQL&lt;/b&gt; to store pre-aggregated data.&lt;/p&gt;
-&lt;h3 id="51-pre-aggregation-table-schema-design"&gt;5.1. Pre-aggregation Table Schema Design
-&lt;/h3&gt;&lt;p&gt;The &lt;code&gt;aggregated_daily_metrics&lt;/code&gt; table stores pre-calculated metrics. Setting a composite unique key ensures data consistency and enables high-speed UPSERT processing.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;CREATE&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;TABLE&lt;/span&gt; aggregated_daily_metrics (
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;event_date DATE &lt;span style="color:#66d9ef"&gt;NOT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NULL&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;campaign_id VARCHAR(&lt;span style="color:#ae81ff"&gt;50&lt;/span&gt;) &lt;span style="color:#66d9ef"&gt;NOT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NULL&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;age_group VARCHAR(&lt;span style="color:#ae81ff"&gt;10&lt;/span&gt;) &lt;span style="color:#66d9ef"&gt;NOT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NULL&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dau INT UNSIGNED &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;total_session_duration INT UNSIGNED &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;total_sessions INT UNSIGNED &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;bounce_count INT UNSIGNED &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;total_events INT UNSIGNED &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;updated_at &lt;span style="color:#66d9ef"&gt;TIMESTAMP&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;CURRENT_TIMESTAMP&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;ON&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;UPDATE&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;CURRENT_TIMESTAMP&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;PRIMARY&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;KEY&lt;/span&gt; (event_date, campaign_id, age_group),
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;INDEX&lt;/span&gt; idx_campaign_age (campaign_id, age_group)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;) ENGINE&lt;span style="color:#f92672"&gt;=&lt;/span&gt;InnoDB &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; CHARSET&lt;span style="color:#f92672"&gt;=&lt;/span&gt;utf8mb4;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;UNIQUE KEY (event_date, campaign_id, age_group)&lt;/code&gt;: Guarantees the uniqueness of dimensions and enables atomic updates using &lt;code&gt;ON DUPLICATE KEY UPDATE&lt;/code&gt;.&lt;/p&gt;
-&lt;h3 id="52-implementation-of-asynchronous-aggregation-service-python"&gt;5.2. Implementation of Asynchronous Aggregation Service (Python)
-&lt;/h3&gt;&lt;p&gt;The consumer service retrieves events in batches from a message queue and updates the pre-aggregation table.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; json
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; mysql.connector
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;process_message_batch&lt;/span&gt;(messages, db_connection):
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db_connection&lt;span style="color:#f92672"&gt;.&lt;/span&gt;cursor()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; query &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;#34;&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; INSERT INTO aggregated_daily_metrics 
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; (event_date, campaign_id, age_group, dau, total_session_duration, total_sessions, bounce_count, total_events)
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; VALUES 
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; (&lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;, &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; ON DUPLICATE KEY UPDATE
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; dau = dau + VALUES(dau),
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; total_session_duration = total_session_duration + VALUES(total_session_duration),
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; total_sessions = total_sessions + VALUES(total_sessions),
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; bounce_count = bounce_count + VALUES(bounce_count),
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; total_events = total_events + VALUES(total_events);
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; &amp;#34;&amp;#34;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; data &lt;span style="color:#f92672"&gt;=&lt;/span&gt; []
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; msg &lt;span style="color:#f92672"&gt;in&lt;/span&gt; messages:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload &lt;span style="color:#f92672"&gt;=&lt;/span&gt; json&lt;span style="color:#f92672"&gt;.&lt;/span&gt;loads(msg)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; data&lt;span style="color:#f92672"&gt;.&lt;/span&gt;append((
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;event_date&amp;#39;&lt;/span&gt;],
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;campaign_id&amp;#39;&lt;/span&gt;],
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;age_group&amp;#39;&lt;/span&gt;],
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;is_new_user&amp;#39;&lt;/span&gt;],
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;session_duration&amp;#39;&lt;/span&gt;],
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; payload[&lt;span style="color:#e6db74"&gt;&amp;#39;is_bounce&amp;#39;&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor&lt;span style="color:#f92672"&gt;.&lt;/span&gt;executemany(query, data)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db_connection&lt;span style="color:#f92672"&gt;.&lt;/span&gt;commit()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;except&lt;/span&gt; mysql&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connector&lt;span style="color:#f92672"&gt;.&lt;/span&gt;Error &lt;span style="color:#66d9ef"&gt;as&lt;/span&gt; err:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db_connection&lt;span style="color:#f92672"&gt;.&lt;/span&gt;rollback()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;raise&lt;/span&gt; err
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;finally&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor&lt;span style="color:#f92672"&gt;.&lt;/span&gt;close()
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="53-implementation-of-caching-api-endpoint-fastapi"&gt;5.3. Implementation of Caching API Endpoint (FastAPI)
-&lt;/h3&gt;&lt;p&gt;We build an endpoint using FastAPI that preferentially references the Redis cache and accesses the MySQL pre-aggregation table only on a cache miss.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; fastapi &lt;span style="color:#f92672"&gt;import&lt;/span&gt; FastAPI, Depends
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; redis
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; mysql.connector
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; json
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app &lt;span style="color:#f92672"&gt;=&lt;/span&gt; FastAPI()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;redis_client &lt;span style="color:#f92672"&gt;=&lt;/span&gt; redis&lt;span style="color:#f92672"&gt;.&lt;/span&gt;Redis(host&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;localhost&amp;#39;&lt;/span&gt;, port&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;6379&lt;/span&gt;, db&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;get_db&lt;/span&gt;():
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; conn &lt;span style="color:#f92672"&gt;=&lt;/span&gt; mysql&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connector&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; host&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;localhost&amp;#34;&lt;/span&gt;, user&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;root&amp;#34;&lt;/span&gt;, password&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;password&amp;#34;&lt;/span&gt;, database&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;analytics&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; )
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;yield&lt;/span&gt; conn
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;finally&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; conn&lt;span style="color:#f92672"&gt;.&lt;/span&gt;close()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@app.get&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;/api/v1/metrics&amp;#34;&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;get_metrics&lt;/span&gt;(campaign_id: str, age_group: str, db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; Depends(get_db)):
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cache_key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;metrics:&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;campaign_id&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;:&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;age_group&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cached_data &lt;span style="color:#f92672"&gt;=&lt;/span&gt; redis_client&lt;span style="color:#f92672"&gt;.&lt;/span&gt;get(cache_key)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cached_data:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; json&lt;span style="color:#f92672"&gt;.&lt;/span&gt;loads(cached_data)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;cursor(dictionary&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; query &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;#34;&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; SELECT 
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; event_date,
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; dau,
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; (total_session_duration / total_sessions) AS avg_session_duration,
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; (bounce_count / total_events) AS bounce_rate
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; FROM aggregated_daily_metrics
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; WHERE campaign_id = &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt; AND age_group = &lt;/span&gt;&lt;span style="color:#e6db74"&gt;%s&lt;/span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; ORDER BY event_date DESC
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; LIMIT 90;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; &amp;#34;&amp;#34;&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(query, (campaign_id, age_group))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; results &lt;span style="color:#f92672"&gt;=&lt;/span&gt; cursor&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchall()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor&lt;span style="color:#f92672"&gt;.&lt;/span&gt;close()
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; redis_client&lt;span style="color:#f92672"&gt;.&lt;/span&gt;setex(cache_key, &lt;span style="color:#ae81ff"&gt;300&lt;/span&gt;, json&lt;span style="color:#f92672"&gt;.&lt;/span&gt;dumps(results, default&lt;span style="color:#f92672"&gt;=&lt;/span&gt;str))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; results
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;💡 When operating this architecture in a production environment, the following operational considerations are recommended:&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;Cache Invalidation Strategy&lt;/b&gt;: If delayed data or historical corrections flow into the data source, implement event-driven cache invalidation logic that explicitly deletes (DEL) or updates the corresponding Redis cache keys for the affected periods and dimensions in sync with the pre-aggregation table updates.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Maintaining Weighted Average Precision&lt;/b&gt;: Calculating the average session duration within &lt;code&gt;ON DUPLICATE KEY UPDATE&lt;/code&gt; may accumulate floating-point rounding errors. If higher precision is required, we recommend a design that separately maintains &lt;code&gt;session_duration_sum&lt;/code&gt; (total session duration) and &lt;code&gt;total_sessions&lt;/code&gt; (total session count) in the table, and performs division at read time.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Resource Monitoring&lt;/b&gt;: Monitor Redis memory usage and eviction policies (such as &lt;code&gt;allkeys-lru&lt;/code&gt;) and perform appropriate memory capacity planning to prevent a sudden drop in the cache hit rate.&lt;/li&gt;
-&lt;/ol&gt;</description></item><item><title>Valkey migration: why a faster median can hide slower requests</title><link>https://klifehack.com/en/p/valkey-migration-performance-tuning/</link><pubDate>Sat, 23 May 2026 09:55:55 +0900</pubDate><guid>https://klifehack.com/en/p/valkey-migration-performance-tuning/</guid><description>&lt;p&gt;A dashboard shows a lower median after migration, yet users report long pauses. Start by separating the slowest requests from the rest of the workload.&lt;/p&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html" target="_blank" rel="noopener"
+ &gt;docs.celeryq.dev · periodic tasks&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/" &gt;Prevent a replay from inflating totals before caching them in Redis&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Prevent a replay from inflating totals before caching them in Redis</title><link>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</link><pubDate>Tue, 02 Jun 2026 09:11:09 +0900</pubDate><guid>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</guid><description>&lt;p&gt;An additive counter can overstate revenue after message replay. Decide what constitutes one event before updating the cache.&lt;/p&gt;
+&lt;h2 id="three-deliveries-for-two-orders"&gt;Three deliveries for two orders
+&lt;/h2&gt;&lt;p&gt;Use Python with an in-memory SQLite database. No Redis connection is needed. A and B are order IDs. The last A is an exact replay.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sqlite3&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(&lt;span style="color:#e6db74"&gt;&amp;#34;:memory:&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE events(id TEXT PRIMARY KEY, amount INTEGER)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rows &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;B&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;4&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; row &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;INSERT INTO events VALUES(?,?) ON CONFLICT(id) DO NOTHING&amp;#34;&lt;/span&gt;, row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(sum(n &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; _, n &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT sum(amount) FROM events&amp;#34;&lt;/span&gt;)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;18
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;11
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="why-the-totals-are-18-and-11"&gt;Why the totals are 18 and 11
+&lt;/h2&gt;&lt;p&gt;The first sum counts deliveries. The second counts unique IDs. The gap of seven is the replayed A.&lt;/p&gt;
+&lt;p&gt;Change the last A to nine. A correction is now silently ignored. Handle amendments with explicit versions or compensating events.&lt;/p&gt;
+&lt;p&gt;Test a cache failure after the database commits. Reconcile the authoritative total and its version during recovery rather than blindly replaying increments.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://www.sqlite.org/lang_conflict.html" target="_blank" rel="noopener"
+ &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/" &gt;One seat, two requests and a conditional SQL update&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Valkey migration: why a faster median can hide slower requests</title><link>https://klifehack.com/en/p/valkey-migration-performance-tuning/</link><pubDate>Sat, 23 May 2026 09:55:55 +0900</pubDate><guid>https://klifehack.com/en/p/valkey-migration-performance-tuning/</guid><description>&lt;p&gt;A dashboard shows a lower median after migration, yet users report long pauses. Start by separating the slowest requests from the rest of the workload.&lt;/p&gt;
 &lt;h2 id="two-slow-requests-out-of-100"&gt;Two slow requests out of 100
 &lt;/h2&gt;&lt;p&gt;Run this example with Python 3. The inputs are invented milliseconds for a calculation exercise, not measurements of either server.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; math &lt;span style="color:#f92672"&gt;import&lt;/span&gt; ceil

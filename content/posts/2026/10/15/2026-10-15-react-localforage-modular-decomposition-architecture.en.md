@@ -2,7 +2,7 @@
 title: "Decomposing Large-Scale React Components and Redesigning localForage State Management"
 slug: "react-localforage-modular-decomposition-architecture"
 date: 2026-10-15T10:35:16+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Implementation procedures and technical verification notes for decomposing a bloated settings view exceeding 1,680 lines into a Controller-View structure and isolating localForage integration and @dnd-kit context."

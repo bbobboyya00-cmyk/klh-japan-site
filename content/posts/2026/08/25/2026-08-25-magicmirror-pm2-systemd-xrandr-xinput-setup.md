@@ -2,7 +2,7 @@
 title: "MagicMirror²における自動起動制御と画面回転・タッチ座標系のキャリブレーション"
 slug: "magicmirror-pm2-systemd-xrandr-xinput-setup"
 date: 2026-08-25T10:10:41+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "MagicMirror²環境におけるPM2・Systemdを用いたプロセス自動起動制御、xrandrおよびxinputによる画面・タッチ座標系の非同期変換、モジュールカスタマイズの構成手順を解説します。"

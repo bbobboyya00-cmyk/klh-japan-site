@@ -2,7 +2,7 @@
 title: "大規模Reactコンポーネントの分割とlocalForage状態管理の再設計"
 slug: "react-localforage-modular-decomposition-architecture"
 date: 2026-10-15T10:35:15+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "1,680行を超える肥大化した設定ビューをController-View構造へ分解し、localForage連携と@dnd-kitコンテキストを分離する実装手順と技術検証ノート。"

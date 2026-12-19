@@ -2,7 +2,7 @@
 title: "Optimizing GPU CI/CD by Migrating from GitHub Actions Self-hosted Runners to Hugging Face Jobs"
 slug: "github-actions-huggingface-jobs-migration"
 date: 2026-06-15T10:09:05+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains the technical background and implementation process of migrating from GitHub Actions Self-hosted Runners to serverless Hugging Face Jobs to resolve GPU resource management overhead and increasing costs."
 categories: ["DevOps Logistics"]

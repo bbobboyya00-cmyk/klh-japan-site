@@ -2,7 +2,7 @@
 title: "バックエンド通信設計におけるプロトコル選定とMSAアーキテクチャの構造分析"
 slug: "backend-communication-msa-architecture-analysis"
 date: 2026-06-02T15:11:09+09:00
-draft: false
+draft: true
 image: ""
 description: "REST, GraphQL, gRPC, WebSocketの比較分析、MSAにおけるSagaパターン、APIゲートウェイの設計、およびSpring BootでのHTTPS実装手順を解説します。"
 categories: ["Backend Architecture"]

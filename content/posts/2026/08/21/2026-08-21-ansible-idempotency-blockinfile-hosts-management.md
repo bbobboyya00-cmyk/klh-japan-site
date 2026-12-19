@@ -1,23 +1,25 @@
 ---
-title: "Ansible blockinfileによる冪等性の担保とシェルスクリプト運用における設定重複の回避"
 slug: "ansible-idempotency-blockinfile-hosts-management"
 date: 2026-08-21T10:06:02+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "インフラ運用の自動化においてシェルスクリプト追記による重複障害を防ぎ、Ansibleのblockinfileモジュールを用いて状態管理と冪等性を担保する手法を検証ログとともに記録します。"
 categories: ["DevOps Logistics"]
-tags: ["ansible", "blockinfile", "idempotency", "bash", "configuration-management"]
 author: "K-Life Hack"
+title: "Ansible の blockinfile で同じ行が増える理由"
+description: "同じ内容で二度実行し、二度目の変更箇所を見ます。ループ内でマーカーが重複する場合と、マーカー名が実行ごとに変わる場合では起きる問題が異なります。"
+tags: ["ansible", "blockinfile", "idempotency"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャの自動化において、シェルスクリプトによる命令型のアプローチを長期間運用し続けると、意図しない設定の二重追記や構文破壊といった構成ドリフト（Configuration Drift）が発生しやすくなります。特にノード数が増加する環境やCI/CDパイプラインによる定期実行環境では、実行回数に依存せず常に目標状態を同一に維持する「冪等性（Idempotency）」の担保が不可欠となります。本稿では、シェルコマンドによる追記処理とAnsibleの宣言的アプローチ（`ansible.builtin.blockinfile`モジュール）の挙動差を検証し、確実な設定ファイル管理を実現する設計を整理します。
+同じ内容で二度実行し、二度目の変更箇所を見ます。ループ内でマーカーが重複する場合と、マーカー名が実行ごとに変わる場合では起きる問題が異なります。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## 冪等性の数理的定義と命令型スクリプトの破綻
 
 冪等性とは、ある操作を1回適用した結果と、複数回適用した結果が常に等しくなる性質を指します。
 
-$$f(f(x)) = f(x)$$
+`f(f(x)) = f(x)`
 
 インフラ構成管理における命令型（Imperative）スクリプトでは、実行時の状態判定を行わずにリダイレクト演算子（`>>`）等でテキストを単純追加することが多く、これが非冪等な動作を引き起こします。
 
@@ -135,7 +137,7 @@ localhost                  : ok=2    changed=0    unreachable=0    failed=0    s
 
 タスクステータスは `changed` ではなく `ok` となり、`PLAY RECAP` においても `changed=0` と記録されます。Ansibleがマーカー内のコンテンツとPlaybookの定義を比較し、差分がないことを検知してディスク書き込みをスキップしたことが確認できます。
 
-## Troubleshooting
+## 問題の切り分け
 
 ### 1. マーカーの手動改変によるブロック重複
 
@@ -171,7 +173,12 @@ vagrant@Ansible-Server:~$ ls -lZ /etc/ansible/hosts
 -rw-r--r--. 1 root root system_u:object_r:etc_t:s0 /etc/ansible/hosts
 ```
 
-## Operational Notes
+## 運用時の注意点
 
 - 単一行の厳密な管理には `ansible.builtin.lineinfile` を検討し、セクション単位のまとまった設定ブロックには `ansible.builtin.blockinfile` または `ansible.builtin.template`（Jinja2テンプレート）を適材適所で使い分ける構成が推奨されます。
 - CI/CDパイプラインに組み込む際は、`--check` オプションを付与したDry-run実行を組み込み、想定外の `changed` が発生しないか定期的に検証することで、構成ドリフトを早期に検知可能です。
+
+## 関連資料
+
+- [docs.ansible.com · blockinfile_module](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
+- [Ansible template の validate はどのファイルを検査するか](/p/ansible-template-jinja2-dynamic-config/)

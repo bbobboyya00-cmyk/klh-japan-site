@@ -2,7 +2,7 @@
 title: "エアギャップ環境におけるKubespray向けローカルRPMリポジトリの構築手順"
 slug: "airgapped-kubespray-rpm-repository-setup"
 date: 2026-08-09T10:04:13+09:00
-draft: false
+draft: true
 image: ""
 description: "外部ネットワークから隔離されたエアギャップ環境でのKubesprayデプロイに向け、dnfを用いた依存RPMの一括全取得とローカルYumリポジトリの構築手順を解説します。"
 categories: ["DevOps Logistics"]

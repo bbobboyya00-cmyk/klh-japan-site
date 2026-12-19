@@ -2,7 +2,7 @@
 title: "Vulnerabilities CVE-2026-120459 and CVE-2026-85394 in python-jose and PyJWT Migration Guidelines for FastAPI Authentication Layer"
 slug: "fastapi-jwt-python-jose-migration"
 date: 2026-11-07T11:00:53+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Dissecting the structural risks of CVE-2026-120459 and CVE-2026-85394 identified in python-jose. Outlining step-by-step migration procedures and exception handling design for moving to PyJWT following maintenance discontinuation."

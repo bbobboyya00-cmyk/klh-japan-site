@@ -2,7 +2,7 @@
 title: "Applying Distributed System Patterns to Design Highly Reliable LLM Agents"
 slug: "recoverable-ai-agents-reliability-patterns"
 date: 2026-06-13T10:09:32+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "To address non-deterministic failures in LLM agents, this article explains methods for building production-ready, highly reliable orchestration by applying distributed system designs such as circuit breakers and the Saga pattern."

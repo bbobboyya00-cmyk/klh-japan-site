@@ -2,7 +2,7 @@
 title: "DockerとCaddyによるDifyセルフホスト環境の構築とセキュリティ硬化設計"
 slug: "dify-self-hosting-docker-caddy-hardening"
 date: 2026-10-03T10:14:28+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "DockerとCaddyを使用したDify Community Editionのセルフホスト手順、UFWとDockerのネットワーク競合回避、SSL自動更新、セキュリティ硬化策を解説する技術ノート。"

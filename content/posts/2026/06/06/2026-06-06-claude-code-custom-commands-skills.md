@@ -2,7 +2,7 @@
 title: "Claude CodeにおけるカスタムコマンドとSkillを用いたワークフロー自動化"
 slug: "claude-code-custom-commands-skills"
 date: 2026-06-06T14:12:52+09:00
-draft: false
+draft: true
 image: ""
 description: "Claude Codeで繰り返されるプロンプト入力を自動化するため、カスタムスラッシュコマンドおよび自律的なSkillを構築・運用する手法を解説します。"
 categories: ["DevOps Logistics"]

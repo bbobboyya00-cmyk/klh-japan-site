@@ -2,7 +2,7 @@
 title: "Accessibility Tree-Based AI Browser Automation Architecture with Playwright MCP"
 slug: "playwright-mcp-browser-automation-architecture"
 date: 2026-09-09T10:03:04+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains the architecture and setup procedure of Playwright MCP. Semantic DOM analysis using the accessibility tree enables high-precision AI browser automation without relying on brittle selectors or VLM coordinate estimation."

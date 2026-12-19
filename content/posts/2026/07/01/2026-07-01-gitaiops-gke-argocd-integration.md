@@ -2,7 +2,7 @@
 title: "AI協調型GitOpsによる宣言的インフラ管理の設計手法"
 slug: "gitaiops-gke-argocd-integration"
 date: 2026-07-01T10:38:32+09:00
-draft: false
+draft: true
 image: ""
 description: "Claude等のLLMとArgoCDを組み合わせたGitAIOpsの設計手法を解説。GKE環境におけるマニフェスト自動生成から、Gateway APIやArgo Rolloutsを用いた無停止デプロイ、トラブルシューティングまでを網羅。"
 categories: ["DevOps Logistics"]

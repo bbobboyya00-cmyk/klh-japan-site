@@ -1,4 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker-in-Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker-in-docker/</link><description>Recent content in Docker-in-Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Wed, 03 Jun 2026 23:55:46 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker-in-docker/index.xml" rel="self" type="application/rss+xml"/><item><title>GitLab CIにおけるDinDとDooDのアーキテクチャ比較と実装上の競合分析</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;GitLab CI/CDパイプラインにおいて、コンテナ化されたランナー内でdocker buildやdocker pushを実行する要件は一般的です。この「コンテナ内コンテナ」を実現する手法として、主にDocker-in-Docker (DinD) と Docker-out-of-Docker (DooD) の2つのアーキテクチャパターンが存在します。本稿では、それぞれの技術的構造、セキュリティ上のインプリケーション、および実装時に発生する致命的な競合問題について分析します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker-in-Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker-in-docker/</link><description>Recent content in Docker-in-Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker-in-docker/index.xml" rel="self" type="application/rss+xml"/><item><title>GitLab Runner で Docker の接続先が競合するとき</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;CI ジョブが使うデーモンを一つに決めます。ホストのソケットを渡すと強い権限が及ぶため、信頼できないジョブとは共有せず、分離した検証環境で比較します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Docker ソケットを読み取り専用でマウントしても、API 操作の権限までは制限できません。信頼できる隔離環境に限定してください。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="dockerのクライアントサーバーモデルの再確認"&gt;Dockerのクライアント・サーバーモデルの再確認
 &lt;/h2&gt;&lt;p&gt;DinDとDooDの差異を理解するためには、Dockerがクライアント・サーバーアーキテクチャであることを認識する必要があります。Dockerコマンドは以下の2つのコンポーネントに分離されています。&lt;/p&gt;
 &lt;ul&gt;
@@ -48,10 +53,16 @@
 &lt;li&gt;システムは &lt;mark&gt;&amp;ldquo;device or resource busy&amp;rdquo;&lt;/mark&gt; エラーを返し、DinDデーモンの起動に失敗します。&lt;/li&gt;
 &lt;/ol&gt;
 &lt;p&gt;このため、DinDを使用する場合は、config.toml から /var/run/docker.sock のマウントを明示的に除外する必要があります。ランナーは一つの手法に専念させるのが設計上の原則です。&lt;/p&gt;
-&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;h2 id="運用時の注意点"&gt;運用時の注意点
 &lt;/h2&gt;&lt;p&gt;実装戦略を選択する際の基準は以下の通りです。&lt;/p&gt;
 &lt;ul&gt;
 &lt;li&gt;&lt;b&gt;マルチテナント / 高セキュリティ要件:&lt;/b&gt; DinDを選択し、ジョブ間の隔離を確保します。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;単一ユーザー / 速度優先:&lt;/b&gt; DooDを選択し、オーバーヘッドを最小化します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;モダンなCI/CD環境:&lt;/b&gt; 🛠️ &lt;b&gt;BuildKit (rootless)&lt;/b&gt; の採用を検討してください。BuildKitは、特権モードを必要とせず、マルチアーキテクチャビルドやネイティブなシークレット管理をサポートしており、パフォーマンスとセキュリティの両立が可能です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;モダンなCI/CD環境:&lt;/b&gt; &lt;b&gt;BuildKit (rootless)&lt;/b&gt; の採用を検討してください。BuildKitは、特権モードを必要とせず、マルチアーキテクチャビルドやネイティブなシークレット管理をサポートしており、パフォーマンスとセキュリティの両立が可能です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
+ &gt;docs.gitlab.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/" &gt;閉域 GitLab CI で Harbor のイメージ取得が止まる場所&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

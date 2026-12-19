@@ -2,7 +2,7 @@
 title: "Migrating to a Self-Hosted Runner on AWS Lightsail and Building an Inbound-Private CD Pipeline"
 slug: "aws-lightsail-github-actions-selfhosted-runner-cd"
 date: 2026-11-23T11:26:45+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Records the migration procedure and verification results for closing inbound Port 22 and establishing a secure CD pipeline using a GitHub Actions Self-Hosted Runner in an AWS Lightsail environment."

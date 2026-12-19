@@ -1,33 +1,23 @@
 ---
-title: "UNIX Signal Control and Background Process Persistence Mechanisms"
 slug: "linux-nohup-sighup-process-persistence"
 date: 2026-10-01T10:14:29+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Explains the mechanism of process termination upon SSH session disconnect and SIGHUP signal propagation. Examines background execution combining nohup and &, standard I/O redirection, and parent process reparenting to PID 1."
 categories: ["Linux System Admin"]
-tags: ["nohup", "sighup", "linux-process", "background-job", "signal-handling"]
 author: "K-Life Hack"
+title: "Find the output of a job started with nohup"
+description: "Check stdout and stderr separately before disconnecting. Backgrounding with & does not provide restart supervision if the process exits."
+tags: ["nohup", "sighup", "linux-process"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In infrastructure operations, abnormal process termination following the disconnection of an SSH session to a remote server is a frequent technical issue. Long-running processes (such as Java applications or batch jobs) executed in an interactive shell are forcibly terminated by signals sent from the OS kernel when the controlling terminal (tty/pts) is detached due to terminal window closure or network disconnection.
+Check stdout and stderr separately before disconnecting. Backgrounding with & does not provide restart supervision if the process exits.
 
-
-This behavior relies on the Linux process hierarchy and signal propagation model. Child processes spawned under the session leader (Shell) created during SSH connection receive a hangup signal (SIGHUP) upon session termination and terminate immediately according to their default signal handler.
-
-
-This article outlines the kernel-level operating principles and practical configuration procedures for process persistence mechanisms achieved through the combination of the `nohup` utility, which handles SIGHUP signal masking, and the background operator `&`, which performs shell job control.
-
-
-
----
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Process Structure and SIGHUP Propagation Mechanism
 
 When logging into a Linux system via an SSH client, the OS assigns an interactive shell as the session leader. Executing a command within this shell spawns a child process through the `fork()` and `exec()` system calls, placing it in the same process group.
-
-
 
 ```
 [ SSH Terminal Session ]
@@ -65,27 +55,19 @@ Process terminated   │
 
 When the controlling terminal is disconnected, the kernel detects the termination of the session leader and broadcasts `SIGHUP` (Signal 1) to all processes belonging to the corresponding process group. Under POSIX standards, the default action for a process receiving `SIGHUP` is termination.
 
-
-
 ### 2. Signal Handler Modification via nohup
 
 The `nohup` command modifies the signal handler table (Signal Vector) at the kernel level before executing the target binary, setting the action for `SIGHUP` to `SIG_IGN` (Signal Ignore). Consequently, even if the parent shell terminates and `SIGHUP` is delivered, the signal is discarded and the process continues execution.
 
-
-
 ### 3. Parent Process Reparenting
 
 Orphaned processes resulting from the destruction of the parent shell have their parent process (PPID) automatically reparented by the Linux kernel to the initialization process, `PID 1` (`systemd` or `init`). At this stage, the process transitions into a daemon-type process completely detached from terminal dependencies.
-
-
 
 ---
 
 ## Execution Command Structure in Operational Environments
 
 To safely maintain background execution in production environments, detaching standard input/output streams and unifying error logging are essential.
-
-
 
 ```bash
 nohup java -jar my-application.jar > app.log 2>&1 &
@@ -101,17 +83,13 @@ nohup java -jar my-application.jar > app.log 2>&1 &
 | `2>&1` | Merges the output destination of standard error (`stderr` / file descriptor 2) into the standard output (1) stream. |
 | `&` | Moves the process to the background job table at the shell job control layer, releasing standard input (`stdin`). |
 
-⚠️ <b>Note (Stream Integration):</b><br/>If `2>&1` is omitted, error logs such as fatal application stack traces will not be recorded in the file, potentially causing a loss of evidence during failure analysis.
-
-
+<b>Note (Stream Integration):</b><br/>If `2>&1` is omitted, error logs such as fatal application stack traces will not be recorded in the file, potentially causing a loss of evidence during failure analysis.
 
 ---
 
 ## Verification Protocol and Terminal Output Logs
 
 This is a verification protocol to confirm whether the process has been correctly detached from the controlling terminal and reparented to PID 1.
-
-
 
 ```text
 $ nohup java -jar my-application.jar > app.log 2>&1 &
@@ -142,23 +120,16 @@ Date: Thu, 01 Oct 2026 14:02:00 GMT
 
 In checking execution results, if the `TTY` column changes from `pts/0` to `?` and the `PPID` (parent PID) changes from the Shell's PID (39102) to `1`, terminal detachment is complete.
 
-
-
 ---
 
 ## Troubleshooting
-
 ### 1. Port Conflicts and Duplicate Execution (java.net.BindException)
 
 Because background processes do not accept standard input, manual termination via `Ctrl + C` or similar means is not possible. Attempting a restart while the process remains lingering will trigger a port binding error.
 
-
 <b>Remediation Workflow:</b>
 
-
 1. Identify PID of running process:
-
-
 
    ```bash
    pgrep -f my-application.jar
@@ -166,15 +137,11 @@ Because background processes do not accept standard input, manual termination vi
 
 2. Send graceful termination signal (`SIGTERM` / Signal 15):
 
-
-
    ```bash
    kill -15 48291
    ```
 
 3. Apply forced termination signal (`SIGKILL` / Signal 9) if resource release fails to complete:
-
-
 
    ```bash
    kill -9 48291
@@ -184,17 +151,13 @@ Because background processes do not accept standard input, manual termination vi
 
 While `nohup` configures the process to ignore `SIGHUP` (Signal 1), the `SIGKILL` (Signal 9) sent by the Linux OOM Killer upon OS kernel memory exhaustion is non-catchable. If a process suddenly disappears without error logs being recorded in `nohup.out`, inspect the kernel ring buffer.
 
-
-
 ```bash
 dmesg -T | grep -i oom
 ```
 
 ### 3. Mitigating Disk Space Exhaustion
 
-Continuing to direct standard output over a long period without log rotation configured will cause disk usage to reach 100%, triggering a system failure. If log rotation is managed by a logging framework, disabling shell output (discarding to `/dev/null`) is recommended.
-
-
+Set retention and rotation limits while keeping error output available for diagnosis.
 
 ```bash
 nohup java -jar my-application.jar > /dev/null 2>&1 &
@@ -219,3 +182,7 @@ nohup java -jar my-application.jar > /dev/null 2>&1 &
 
 The execution model using `nohup` and `&` is an effective, lightweight method to rapidly detach processes from a terminal. However, in production environments where automatic recovery upon OS reboot, dependency control, and automatic restart on process failure are required, transitioning to daemon management via a `systemd` unit file (`/etc/systemd/system/*.service`) should be considered. Selecting appropriate signal handling and lifecycle management tailored to operational requirements directly impacts infrastructure stability.
 
+## Further reading
+
+- [man7.org · nohup.1](https://man7.org/linux/man-pages/man1/nohup.1.html)
+- [Nginx still serves traffic after a failed reload. Should you restart it?](/en/p/systemd-nginx-auto-restart-slack-notification/)

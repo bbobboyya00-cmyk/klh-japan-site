@@ -1,25 +1,25 @@
 ---
-title: "Nginx Reverse Proxy Construction and Let's Encrypt Automation with Ansible"
 slug: "ansible-nginx-reverse-proxy-letsencrypt"
 date: 2026-09-29T10:18:31+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Procedures and troubleshooting for automating Nginx reverse proxy setup, SSL certificate auto-issuance/renewal via Let's Encrypt, and HTTPS redirect configurations using Ansible."
 categories: ["Linux System Admin"]
-tags: ["ansible", "nginx", "letsencrypt", "certbot", "reverse-proxy"]
 author: "K-Life Hack"
+title: "Separate first issuance from NGINX renewal in Ansible"
+description: "A new host cannot load certificates that do not exist yet. Verify the HTTP challenge route first, then enable TLS after issuance. Check existing timers before adding cron."
+tags: ["ansible", "nginx", "letsencrypt"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In infrastructure scale-out, manual configuration of VirtualHosts, application of firewall rules, and renewal of SSL/TLS certificates become major factors that induce human error as the number of nodes increases. Especially when operating multi-tenant environments or multiple microservices, delays in certificate lifecycle management pose a critical risk directly leading to service downtime. This article explains a declarative approach to consistently automate everything from building an Nginx reverse proxy using Ansible to automatically issuing SSL/TLS certificates via Let's Encrypt using the HTTP-01 challenge and setting up automated renewal processing via cron.
+A new host cannot load certificates that do not exist yet. Verify the HTTP challenge route first, then enable TLS after issuance. Check existing timers before adding cron.
 
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
+Skip the cron task if an existing renewal timer already covers this certificate.
 
 ## Architecture Design and Approach
 
 In this architecture, infrastructure provisioning is executed across the following phases:
-
-
 
 1. <b>Bootstrap Phase</b>: Installation of Nginx, Certbot, and required dependency packages.
 2. <b>Securing the Route for HTTP-01 Challenge</b>: Deploy temporary Nginx configurations on port 80 and map requests to `/.well-known/acme-challenge/` to a specific webroot directory (`/var/www/letsencrypt`).
@@ -32,8 +32,6 @@ In this architecture, infrastructure provisioning is executed across the followi
 ## Ansible Playbook Implementation
 
 The following is a complete Ansible playbook that automates reverse proxy construction and SSL certificate lifecycle management.
-
-
 
 ### Playbook File: `reverse_proxy_ssl.yml
 
@@ -87,7 +85,7 @@ The following is a complete Ansible playbook that automates reverse proxy constr
           server {
               listen 80;
               server_name {{ domain_name }};
-              
+
               # Path for Let's Encrypt ACME HTTP-01 challenge
               location /.well-known/acme-challenge/ {
                   root /var/www/letsencrypt;
@@ -209,37 +207,30 @@ The following is a complete Ansible playbook that automates reverse proxy constr
 
 To execute the playbook against the target node, use the following command:
 
-
-
 ```bash
 ansible-playbook reverse_proxy_ssl.yml -i inventory.ini
 ```
 
 Running this command automatically performs tasks from updating system packages and setting up Nginx to acquiring certificates via temporary HTTP-01 challenge routing and applying the final TLS termination configuration.
 
-
-
 ---
 
 ## Troubleshooting
-
 Below are typical errors likely to occur due to network or permission inconsistencies when deploying this configuration to a production environment, along with resolution workflows.
 
-
-
-### 🛠️ 1. HTTP-01 Challenge Verification Failure (Unauthorized / Connection Refused)
+### 1. HTTP-01 Challenge Verification Failure (Unauthorized / Connection Refused)
 
 * <b>Cause</b>: Occurs when Let's Encrypt's ACME verification server cannot access port 80 of the target domain. The primary causes are delays in DNS record (A record) propagation or port 80 being closed by security groups or firewalls (ufw, iptables).
-* <b>Solution</b>: 
+* <b>Solution</b>:
 1. Confirm whether external name resolution to the target domain is operating correctly.
 2. Check firewall settings and allow inbound traffic to ports 80 and 443.
 
-### 🛠️ 2. Conflict with Nginx Default Configuration
+### 2. Conflict with Nginx Default Configuration
 
 * <b>Cause</b>: In distributions such as Ubuntu, `/etc/nginx/sites-enabled/default` is automatically enabled during Nginx installation. If left intact, requests to port 80 may be captured by the default server block and fail to reach the path for the ACME challenge (`/.well-known/acme-challenge/`).
 * <b>Solution</b>: Verify that the `Remove default nginx site` task in the playbook executed successfully and that the symbolic link has been removed.
 
-### 🛠️ 3. Insufficient Permissions on Webroot Directory
+### 3. Insufficient Permissions on Webroot Directory
 
 * <b>Cause</b>: Insufficient write permissions for the `/var/www/letsencrypt` directory prevent Certbot from placing verification files, leading to an error.
 * <b>Solution</b>: Ensure that the directory owner is `www-data:www-data` and permissions are set to `0755`.
@@ -249,8 +240,6 @@ Below are typical errors likely to occur due to network or permission inconsiste
 ## Operational Verification and Status Checks
 
 After deployment completes, SSH into the target server and verify the system state and traffic behavior using the following commands:
-
-
 
 ### Checking Nginx Service Status
 
@@ -289,10 +278,7 @@ Connection: keep-alive
 Location: https://example.com/
 ```
 
----
+## Further reading
 
-## Key Takeaways
-
-* 💡 <b>Ensuring Idempotency</b>: Using the `creates` option skips Certbot execution if a valid certificate already exists, preventing unnecessary API calls and rate-limit exhaustion.
-* 💡 <b>Secure Communication Protocols</b>: Eliminating vulnerable legacy protocols (SSLv3, TLSv1.0, TLSv1.1) and enabling only `TLSv1.2` and `TLSv1.3` establishes communication channels compliant with security standards.
-* 💡 <b>Operational Automation</b>: A cron job running daily at 3:00 AM automatically renews certificates with less than 30 days of validity remaining, and safely reloads Nginx using `--deploy-hook`. This enables continuous operation with zero manual intervention.
+- [letsencrypt.org](https://letsencrypt.org/docs/challenge-types/)
+- [Check existing Certbot schedules before adding a second one on Ubuntu](/en/p/ubuntu-letsencrypt-apache-ssl/)

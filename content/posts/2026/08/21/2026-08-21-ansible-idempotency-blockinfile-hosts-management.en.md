@@ -1,37 +1,31 @@
 ---
-title: "Ensuring Idempotency with Ansible blockinfile and Avoiding Duplicate Configurations in Shell Script Operations"
 slug: "ansible-idempotency-blockinfile-hosts-management"
 date: 2026-08-21T10:06:03+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Documents a method to prevent duplication errors caused by appending via shell scripts in infrastructure automation, and to ensure state management and idempotency using Ansible's blockinfile module, along with verification logs."
 categories: ["DevOps Logistics"]
-tags: ["ansible", "blockinfile", "idempotency", "bash", "configuration-management"]
 author: "K-Life Hack"
+title: "Why Ansible blockinfile inserts the same text twice"
+description: "Compare the second run with identical input. Reusing one marker across loop entries can overwrite a block, while changing the marker between runs can append another copy."
+tags: ["ansible", "blockinfile", "idempotency"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In infrastructure automation, operating imperative approaches using shell scripts over a long term makes configuration drift—such as unintended duplicate appends and syntax corruption—more likely to occur. Especially in environments with growing node counts or scheduled runs via CI/CD pipelines, ensuring "idempotency" (maintaining the exact same target state regardless of execution count) becomes essential. This article verifies the behavioral differences between appending via shell commands and Ansible's declarative approach (the <code>ansible.builtin.blockinfile</code> module), and summarizes an architecture for reliable configuration file management.
+Compare the second run with identical input. Reusing one marker across loop entries can overwrite a block, while changing the marker between runs can append another copy.
 
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Mathematical Definition of Idempotency and the Failure of Imperative Scripts
 
 Idempotency refers to the property where the result of applying an operation once is always equal to the result of applying it multiple times.
 
-
-
-$$f(f(x)) = f(x)$$
+`f(f(x)) = f(x)`
 
 In imperative scripts for infrastructure configuration management, text is often simply appended using redirect operators (<code>&gt;&gt;</code>) without evaluating the runtime state, which leads to non-idempotent behavior.
-
-
 
 ### Verification of Duplication via Shell Scripts
 
 As an example, execute a process that appends an inventory group <code>[tester]</code> to <code>/etc/ansible/hosts</code>.
-
-
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
@@ -42,8 +36,6 @@ vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 ```
 
 When running this command again, the identical block is written redundantly because no state verification is performed.
-
-
 
 ```bash
 vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
@@ -57,13 +49,9 @@ vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 
 The existence of multiple identical section groups causes parse errors or unexpected pattern overrides in downstream parser processing, posing an operational risk.
 
-
-
 ## Implementing Declarative Block Management with Ansible
 
 Ansible defines the desired "target state" and applies updates only when differences exist after comparing against the current state of the target node. When inserting and managing multi-line configuration blocks, use the <code>ansible.builtin.blockinfile</code> module.
-
-
 
 ### Playbook Definition (`./playbook/Ansible_vim.yml`)
 
@@ -100,8 +88,6 @@ Ansible defines the desired "target state" and applies updates only when differe
 
 Execute the Playbook when the specified block does not exist in the target file.
 
-
-
 ```text
 vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
 
@@ -119,8 +105,6 @@ localhost                  : ok=2    changed=1    unreachable=0    failed=0    s
 
 Checking the file contents confirms that the block is inserted enclosed within marker tags.
 
-
-
 ```text
 vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 # BEGIN ANSIBLE MANAGED BLOCK
@@ -134,8 +118,6 @@ vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
 ### Second Run (Demonstrating Idempotency)
 
 Re-run the exact same Playbook.
-
-
 
 ```text
 vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
@@ -154,17 +136,12 @@ localhost                  : ok=2    changed=0    unreachable=0    failed=0    s
 
 The task status becomes <code>ok</code> instead of <code>changed</code>, and <code>changed=0</code> is recorded in the <code>PLAY RECAP</code>. This confirms that Ansible compared the content inside the markers with the Playbook definition, detected no diffs, and skipped disk writes.
 
-
-
 ## Troubleshooting
-
 ### 1. Block Duplication Due to Manual Marker Modification
 
 #### Symptom
 
 If an operator manually edits or deletes <code># BEGIN ANSIBLE MANAGED BLOCK</code> or <code># END ANSIBLE MANAGED BLOCK</code> in the target file, Ansible determines that the managed block does not exist and appends a new managed block at the end, causing duplicate configuration.
-
-
 
 #### Remediation Steps
 
@@ -185,8 +162,6 @@ If an operator manually edits or deletes <code># BEGIN ANSIBLE MANAGED BLOCK</co
 
 A <code>Permission denied</code> error occurs if the Playbook execution user lacks write permissions to <code>/etc/ansible/hosts</code>, or if temporary file creation is blocked in an environment where SELinux is enabled.
 
-
-
 #### Remediation Steps
 
 - Specify `become: true` during Playbook execution to perform privilege escalation, or verify execution permissions.
@@ -201,3 +176,8 @@ vagrant@Ansible-Server:~$ ls -lZ /etc/ansible/hosts
 
 - It is recommended to use `ansible.builtin.lineinfile` for strict single-line management, and choose either `ansible.builtin.blockinfile` or `ansible.builtin.template` (Jinja2 templates) for cohesive section-level configuration blocks based on the specific use case.
 - When integrating into CI/CD pipelines, incorporating dry-run executions with the `--check` flag to periodically verify that unexpected `changed` statuses do not occur enables early detection of configuration drift.
+
+## Further reading
+
+- [docs.ansible.com · blockinfile_module](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
+- [Which file does Ansible template validate?](/en/p/ansible-template-jinja2-dynamic-config/)
