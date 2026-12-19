@@ -127,7 +127,7 @@ validate: 'visudo -cf %s'
 ```text
 # 設定ファイルのレンダリング結果確認
 $ ansible webservers -m command -a "cat /etc/nginx/conf.d/app.conf"
-web01 | CHANGED | rc=0 &gt;&gt;
+web01 | CHANGED | rc=0 >>
 # Ansible managed
 server {
     listen 8080 default_server;
@@ -137,12 +137,12 @@ server {
 
 # Nginxサービスの稼働ステータスおよび構文確認
 $ ansible webservers -m command -a "nginx -t"
-web01 | CHANGED | rc=0 &gt;&gt;
+web01 | CHANGED | rc=0 >>
 nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
 nginx: configuration file /etc/nginx/nginx.conf test is successful
 
 $ ansible webservers -m command -a "systemctl is-active nginx"
-web01 | CHANGED | rc=0 &gt;&gt;
+web01 | CHANGED | rc=0 >>
 active
 ```
 
