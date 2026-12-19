@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>JSON on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/json/</link><description>Recent content in JSON on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/json/index.xml" rel="self" type="application/rss+xml"/><item><title>MCP のツールが一つだけ見つからない。tools/list の続きを確認する</title><link>https://klifehack.com/p/mcp-agent-architecture-operational-notes/</link><pubDate>Mon, 19 Oct 2026 10:10:18 +0900</pubDate><guid>https://klifehack.com/p/mcp-agent-architecture-operational-notes/</guid><description>&lt;p&gt;同じ接続で lookup は選べるのに report が候補に出ない。まず、クライアントが受け取った一覧と、画面に表示した一覧を分けて調べます。ツールを実行する必要はありません。&lt;/p&gt;
+&lt;h2 id="応答をどこまで読んだか"&gt;応答をどこまで読んだか
+&lt;/h2&gt;&lt;p&gt;MCP 2025-06-18 の tools/list では、応答の result に nextCursor があれば、その値を次のリクエストの params.cursor に渡せます。カーソルはサーバーから返されたまま使います。次の Python 3 の例は通信を行わず、result の部分だけを再現します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pages &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;: {&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;: [{&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;lookup&amp;#34;&lt;/span&gt;}], &lt;span style="color:#e6db74"&gt;&amp;#34;nextCursor&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;p2&amp;#34;&lt;/span&gt;},
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;p2&amp;#34;&lt;/span&gt;: {&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;: [{&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;report&amp;#34;&lt;/span&gt;}]}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cursor, seen, names &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;, set(), []
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;while&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cursor &lt;span style="color:#f92672"&gt;in&lt;/span&gt; seen:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;raise&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;ValueError&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;repeated cursor&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; seen&lt;span style="color:#f92672"&gt;.&lt;/span&gt;add(cursor)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; result &lt;span style="color:#f92672"&gt;=&lt;/span&gt; pages[cursor]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; names&lt;span style="color:#f92672"&gt;.&lt;/span&gt;extend(t[&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; t &lt;span style="color:#f92672"&gt;in&lt;/span&gt; result[&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor &lt;span style="color:#f92672"&gt;=&lt;/span&gt; result&lt;span style="color:#f92672"&gt;.&lt;/span&gt;get(&lt;span style="color:#e6db74"&gt;&amp;#34;nextCursor&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cursor &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;break&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(json&lt;span style="color:#f92672"&gt;.&lt;/span&gt;dumps(names))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&amp;#34;lookup&amp;#34;, &amp;#34;report&amp;#34;]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初のページだけなら lookup しかありません。2 ページ目の辞書に &amp;ldquo;nextCursor&amp;rdquo;: &amp;ldquo;p2&amp;rdquo; を加えると、同じページを再び読む直前に例外が出ます。実装では、毎回別の値が返る場合に備え、所要時間とページ数にも上限を設けます。&lt;/p&gt;
+&lt;h2 id="調査を分ける三つの観察点"&gt;調査を分ける三つの観察点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;最初の応答に続きがあるのに送信が 1 回だけなら、一覧取得ループを確認します。&lt;/li&gt;
+&lt;li&gt;受信した一覧に report があるなら、画面側の絞り込みとキャッシュ更新を確認します。&lt;/li&gt;
+&lt;li&gt;最後まで取得しても見つからなければ、接続先と利用者の権限が想定どおりかを確認します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;調査メモにはページ番号、件数、続きの有無を残せば、この例の問題を追えます。カーソルそのものやツールの引数は記録せずに済みます。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://modelcontextprotocol.io/specification/2025-06-18/server/tools" target="_blank" rel="noopener"
+ &gt;MCP · Tools (2025-06-18)&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

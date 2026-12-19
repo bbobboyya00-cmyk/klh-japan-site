@@ -1,4 +1,27 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Certbot on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/certbot/</link><description>Recent content in Certbot on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/certbot/index.xml" rel="self" type="application/rss+xml"/><item><title>AnsibleによるNginxリバースプロキシ構築とLet's Encrypt自動化</title><link>https://klifehack.com/p/ansible-nginx-reverse-proxy-letsencrypt/</link><pubDate>Tue, 29 Sep 2026 10:18:30 +0900</pubDate><guid>https://klifehack.com/p/ansible-nginx-reverse-proxy-letsencrypt/</guid><description>&lt;p&gt;インフラストラクチャのスケールアウトにおいて、手動によるVirtualHostの設定やファイアウォールルールの適用、SSL/TLS証明書の更新作業は、ノード数の増加に伴いヒューマンエラーを誘発する大きな要因となります。特にマルチテナント環境や複数のマイクロサービスを運用する場合、証明書のライフサイクル管理の遅延はサービス停止に直結する致命的なリスクです。本稿では、Ansibleを用いてNginxリバースプロキシの構築から、Let&amp;rsquo;s EncryptによるHTTP-01チャレンジを用いたSSL/TLS証明書の自動発行、およびcronによる自動更新処理までを一貫して自動化する宣言的アプローチについて解説します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Certbot on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/certbot/</link><description>Recent content in Certbot on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/certbot/index.xml" rel="self" type="application/rss+xml"/><item><title>EC2 で Certbot が更新したのに古い証明書が表示されるとき</title><link>https://klifehack.com/p/aws-ec2-certbot-ssl-setup/</link><pubDate>Sat, 31 Oct 2026 10:59:10 +0900</pubDate><guid>https://klifehack.com/p/aws-ec2-certbot-ssl-setup/</guid><description>&lt;p&gt;更新処理の成功と、利用者が新しい証明書を受け取ったことは別々に確認できます。まず TLS を終端する場所を図に書き出します。ブラウザと EC2 の間にロードバランサーがあれば、利用者が見る証明書はそちらで管理されているかもしれません。&lt;/p&gt;
+&lt;h2 id="外から見える証明書を記録する"&gt;外から見える証明書を記録する
+&lt;/h2&gt;&lt;p&gt;Bash と OpenSSL を使います。example.com は管理しているホスト名に置き換えます。接続先にホスト名を伝えるために -servername も指定します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;host&lt;span style="color:#f92672"&gt;=&lt;/span&gt;example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -o pipefail
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;openssl s_client -connect &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;host&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;:443&amp;#34;&lt;/span&gt; -servername &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$host&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;lt;/dev/null 2&amp;gt;/dev/null |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; openssl x509 -noout -subject -issuer -dates -fingerprint -sha256
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;notAfter は有効期限です。同じドメインに対する再発行でも証明書は変わるため、比較には SHA-256 の指紋も使います。出力が空なら 2&amp;gt;/dev/null を外して接続エラーを確認します。このコマンドは証明書の観察用で、信頼性の検証を完了するものではありません。&lt;/p&gt;
+&lt;h2 id="ec2-上のファイルと比較する"&gt;EC2 上のファイルと比較する
+&lt;/h2&gt;&lt;p&gt;管理権限のある端末で certbot certificates を実行し、対象の Certificate Path を確認します。次の例ではパスを実際の出力に合わせます。秘密鍵は使いません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;openssl x509 -in /etc/letsencrypt/live/example.com/fullchain.pem -noout -dates -fingerprint -sha256
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;両方とも古い場合は、対象ドメインの更新ログを確認します。HTTP-01 を使う場合は、外部からポート 80 の検証用パスに到達できるかも調べます。&lt;/li&gt;
+&lt;li&gt;ファイルだけが新しい場合は、TLS 終端の位置、Web サーバーが参照するパス、設定の再読み込み結果の順に確認します。&lt;/li&gt;
+&lt;li&gt;接続ごとに指紋が違う場合は、複数の配信先や証明書の種類を確認します。異なる指紋だけでは配信障害と断定できません。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;変更後は同じホスト名と接続条件で再確認し、時刻、配信先、有効期限を記録します。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://letsencrypt.org/docs/challenge-types/" target="_blank" rel="noopener"
+ &gt;Let&amp;rsquo;s Encrypt · Challenge types&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://eff-certbot.readthedocs.io/en/stable/using.html" target="_blank" rel="noopener"
+ &gt;Certbot · User guide&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>AnsibleによるNginxリバースプロキシ構築とLet's Encrypt自動化</title><link>https://klifehack.com/p/ansible-nginx-reverse-proxy-letsencrypt/</link><pubDate>Tue, 29 Sep 2026 10:18:30 +0900</pubDate><guid>https://klifehack.com/p/ansible-nginx-reverse-proxy-letsencrypt/</guid><description>&lt;p&gt;インフラストラクチャのスケールアウトにおいて、手動によるVirtualHostの設定やファイアウォールルールの適用、SSL/TLS証明書の更新作業は、ノード数の増加に伴いヒューマンエラーを誘発する大きな要因となります。特にマルチテナント環境や複数のマイクロサービスを運用する場合、証明書のライフサイクル管理の遅延はサービス停止に直結する致命的なリスクです。本稿では、Ansibleを用いてNginxリバースプロキシの構築から、Let&amp;rsquo;s EncryptによるHTTP-01チャレンジを用いたSSL/TLS証明書の自動発行、およびcronによる自動更新処理までを一貫して自動化する宣言的アプローチについて解説します。&lt;/p&gt;
 &lt;h2 id="アーキテクチャ設計とアプローチ"&gt;アーキテクチャ設計とアプローチ
 &lt;/h2&gt;&lt;p&gt;本構成では、以下のフェーズに分けてインフラストラクチャのプロビジョニングを実行します。&lt;/p&gt;
 &lt;ol&gt;

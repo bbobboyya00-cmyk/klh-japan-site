@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Latency on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/latency/</link><description>Recent content in Latency on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/latency/index.xml" rel="self" type="application/rss+xml"/><item><title>Valkey 移行後に中央値は下がったのに、遅いリクエストが増えたら</title><link>https://klifehack.com/p/valkey-migration-performance-tuning/</link><pubDate>Sat, 23 May 2026 09:55:55 +0900</pubDate><guid>https://klifehack.com/p/valkey-migration-performance-tuning/</guid><description>&lt;p&gt;「移行後は半分以上のリクエストが速くなった。それでも遅いという問い合わせが来る」。こんなときは、移行前後で同じ時間帯の応答時間を並べ、遅い側の数件に何が起きたかを調べます。&lt;/p&gt;
+&lt;h2 id="100-件のうち-2-件だけが遅い場合"&gt;100 件のうち 2 件だけが遅い場合
+&lt;/h2&gt;&lt;p&gt;次の数値は説明用に作ったミリ秒単位のデータです。Python 3 だけで計算できます。Redis や Valkey の実測値ではありません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; math &lt;span style="color:#f92672"&gt;import&lt;/span&gt; ceil
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;percentile&lt;/span&gt;(values, p):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ordered &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sorted(values)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; ordered[ceil(p &lt;span style="color:#f92672"&gt;*&lt;/span&gt; len(ordered)) &lt;span style="color:#f92672"&gt;-&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;before &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;] &lt;span style="color:#f92672"&gt;*&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;100&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;after &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;] &lt;span style="color:#f92672"&gt;*&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;98&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;45&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; sample &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (before, after):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(&lt;span style="color:#e6db74"&gt;&amp;#34;p50&amp;#34;&lt;/span&gt;, percentile(sample, &lt;span style="color:#ae81ff"&gt;.50&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;p99&amp;#34;&lt;/span&gt;, percentile(sample, &lt;span style="color:#ae81ff"&gt;.99&lt;/span&gt;), &lt;span style="color:#e6db74"&gt;&amp;#34;max&amp;#34;&lt;/span&gt;, max(sample))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;p50 3 p99 3 max 3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;p50 1 p99 45 max 80
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;小さい順に並べた 99 番目が 45 ミリ秒、最後の 1 件が 80 ミリ秒です。この計算では 80 を 800 に変えても p99 は変わりません。逆に 45 を 1 に変えると p99 は 1 になります。監視画面と計算が合わないときは、補間の有無と集計区間を確認してください。&lt;/p&gt;
+&lt;h2 id="移行前後でそろえる条件"&gt;移行前後でそろえる条件
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;キー数、値のサイズ、読み書きの比率を固定し、ヒットとミスを別に集計します。ミス時の DB 待ちを含むアプリの時間も別に記録します。&lt;/li&gt;
+&lt;li&gt;同じクライアントから、接続数とパイプラインの深さをそろえて測ります。ウォームアップと本計測は分けます。&lt;/li&gt;
+&lt;li&gt;成功件数だけでなく、タイムアウトと再試行も数えます。遅い要求が途中で打ち切られると、成功分の p99 だけが改善して見えます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="どこを先に調べるか"&gt;どこを先に調べるか
+&lt;/h2&gt;&lt;p&gt;アプリ側だけが遅いなら、接続プールの待ち時間とキャッシュミス時の処理を追います。直接測った応答も同時に遅いなら、同じ時刻の負荷と永続化処理の記録を重ねます。時刻の一致だけでは因果関係は決まりません。条件を一つずつ変えて再測定します。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://valkey.io/topics/benchmark/" target="_blank" rel="noopener"
+ &gt;Valkey · Benchmarking tool&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>
