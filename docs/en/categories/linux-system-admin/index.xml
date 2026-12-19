@@ -1,4 +1,135 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux System Admin on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/categories/linux-system-admin/</link><description>Recent content in Linux System Admin on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/categories/linux-system-admin/index.xml" rel="self" type="application/rss+xml"/><item><title>Testing overlapping cron jobs with flock and exit code 75</title><link>https://klifehack.com/en/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/en/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;A five-minute schedule can overlap an eight-minute build. Skipping a run may be fine for a job that regenerates the latest state. If each run represents separate work, queue it instead.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux System Admin on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/categories/linux-system-admin/</link><description>Recent content in Linux System Admin on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 10:26:34 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/categories/linux-system-admin/index.xml" rel="self" type="application/rss+xml"/><item><title>Implementation and Verification of Dynamic Configuration Management Using the Ansible template Module and Jinja2</title><link>https://klifehack.com/en/p/ansible-template-jinja2-dynamic-config/</link><pubDate>Sat, 19 Dec 2026 10:26:34 +0900</pubDate><guid>https://klifehack.com/en/p/ansible-template-jinja2-dynamic-config/</guid><description>&lt;p&gt;In infrastructure automation, managing environmental differences across target hosts (such as interface IPs, listener ports, and cluster node membership) manually or via static scripts causes configuration drift and human error as node counts increase. To address dynamic configuration requirements that cannot be resolved through simple static file distribution alone, combining Ansible&amp;rsquo;s &lt;code&gt;ansible.builtin.template&lt;/code&gt; module with the Jinja2 template engine provides a standard approach for achieving safe and reproducible configuration convergence.&lt;/p&gt;
+&lt;p&gt;This article outlines the module selection criteria for configuration management, patterns for writing dynamic syntax with Jinja2, and the control structures for handlers and the &lt;code&gt;validate&lt;/code&gt; parameter to proactively prevent inconsistent configurations from crashing daemons.&lt;/p&gt;
+&lt;h2 id="1-file-manipulation-module-selection-matrix"&gt;1. File Manipulation Module Selection Matrix
+&lt;/h2&gt;&lt;p&gt;When designing configuration management tasks, failing to clearly distinguish the role boundaries between &lt;code&gt;copy&lt;/code&gt;, &lt;code&gt;template&lt;/code&gt;, and &lt;code&gt;lineinfile&lt;/code&gt; leads to playbook complexity and a loss of idempotence.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Module&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Primary Use Case&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Operational Characteristics&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Anti-Pattern&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.copy&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Direct transfer of static files, scripts, and binaries&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Syncs local files directly to target nodes without variable interpolation&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Use for configuration files containing environment-dependent IPs or ports&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.template&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Dynamic configuration file generation based on environment variables and inventory data&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Compiles Jinja2 syntax on the control node and transfers rendered results&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Use for large binaries or static assets where variable evaluation is unnecessary&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.lineinfile&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Adding, modifying, or removing a single directive within an existing file&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Uses regular expressions (&lt;code&gt;regexp&lt;/code&gt;) to atomically rewrite specific lines only&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Constructing entire configuration files spanning dozens of lines (causes conflicts and drift)&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="2-implementation-structure-of-jinja2-templates"&gt;2. Implementation Structure of Jinja2 Templates
+&lt;/h2&gt;&lt;p&gt;Jinja2 handles dynamic payloads primarily using three delimiters:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;{{ ... }}&lt;/code&gt;: Outputs variables, fact values (&lt;code&gt;ansible_facts&lt;/code&gt;), and filter expressions&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;{% ... %}&lt;/code&gt;: Control flow such as loops (&lt;code&gt;for ... endfor&lt;/code&gt;) and conditionals (&lt;code&gt;if ... endif&lt;/code&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;{# ... #}&lt;/code&gt;: In-template comments (stripped during compilation; not rendered in destination files)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="dynamic-generation-example-for-an-haproxy-backend-pool"&gt;Dynamic Generation Example for an HAProxy Backend Pool
+&lt;/h3&gt;&lt;p&gt;Here is an example template configuration (&lt;code&gt;templates/haproxy.cfg.j2&lt;/code&gt;) that iterates over the IP addresses and hostnames of hosts belonging to a specific inventory group (&lt;code&gt;webservers&lt;/code&gt;) to automatically generate a load balancer configuration file.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-jinja2" data-lang="jinja2"&gt;# {{ ansible_managed }}
+frontend web_front
+ bind *:{{ web_port | default(80) }}
+ mode http
+ default_backend web_back
+
+backend web_back
+ mode http
+ balance roundrobin
+{% for host in groups[&amp;#39;webservers&amp;#39;] %}
+ server {{ hostvars[host][&amp;#39;inventory_hostname&amp;#39;] }} {{ hostvars[host][&amp;#39;ansible_default_ipv4&amp;#39;][&amp;#39;address&amp;#39;] }}:8080 check
+{% endfor %}
+&lt;/code&gt;&lt;/pre&gt;&lt;h4 id="key-implementation-points-in-template-design"&gt;Key Implementation Points in Template Design
+&lt;/h4&gt;&lt;ul&gt;
+&lt;li&gt;Prepending &lt;code&gt;# {{ ansible_managed }}&lt;/code&gt; explicitly marks the file as managed by Ansible, deterring direct manual edits on target servers.&lt;/li&gt;
+&lt;li&gt;Specifying the &lt;code&gt;default&lt;/code&gt; filter (e.g., &lt;code&gt;{{ web_port | default(80) }}&lt;/code&gt;) prevents fatal playbook aborts in the event that inventory variables are missing.&lt;/li&gt;
+&lt;li&gt;Cross-node facts (&lt;code&gt;ansible_default_ipv4&lt;/code&gt;) are referenced via &lt;code&gt;hostvars[host]&lt;/code&gt; to dynamically synchronize the pool configuration.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="3-atomic-validation-validate-and-handler-integration"&gt;3. Atomic Validation (validate) and Handler Integration
+&lt;/h2&gt;&lt;p&gt;The most severe failure risk when deploying configuration files is placing a file containing syntax errors, which causes the service daemon to crash upon restart. Using Ansible&amp;rsquo;s &lt;code&gt;validate&lt;/code&gt; directive deploys the rendered file to a temporary location on the target node and executes a validation command against it. Only when the validation command returns an exit code of &lt;code&gt;0&lt;/code&gt; is the file atomically moved to overwrite the production path.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deploy dynamic web server configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;hosts&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;webservers&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;become&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tasks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Render and validate nginx virtualhost configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ansible.builtin.template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;src&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;templates/app.conf.j2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dest&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/etc/nginx/conf.d/app.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;owner&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;root&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;root&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mode&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;0644&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;backup&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;nginx -t -c %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;notify&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Reload nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;handlers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Reload nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ansible.builtin.service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;state&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;reloaded&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="implementation-considerations"&gt;Implementation Considerations
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Permission specification (&lt;code&gt;mode&lt;/code&gt;)&lt;/b&gt;: Always wrap the value in single quotes as a string, such as &lt;code&gt;'0644'&lt;/code&gt;. Specifying a raw unquoted number risks incorrect octal-to-decimal conversion depending on how the YAML parser interprets it.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Behavior of the &lt;code&gt;%s&lt;/code&gt; token&lt;/b&gt;: Ansible automatically replaces &lt;code&gt;%s&lt;/code&gt; within the &lt;code&gt;validate&lt;/code&gt; parameter with the absolute path of the temporary file. Do not hardcode custom scripts or paths in place of this token.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Handler coupling&lt;/b&gt;: &lt;code&gt;notify&lt;/code&gt; is triggered only when a configuration value change occurs (&lt;code&gt;changed: true&lt;/code&gt;) within the task, suppressing unnecessary daemon reloads and maintaining idempotence.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;h3 id="1-file-dependency-resolution-error-during-validate-task-execution"&gt;1. File Dependency Resolution Error During &lt;code&gt;validate&lt;/code&gt; Task Execution
+&lt;/h3&gt;&lt;p&gt;When running a syntax check for services like Nginx (&lt;code&gt;nginx -t -c %s&lt;/code&gt;), specifying the standalone temporary file (&lt;code&gt;%s&lt;/code&gt;) may cause the task to fail with an error indicating that &lt;code&gt;events&lt;/code&gt; or &lt;code&gt;http&lt;/code&gt; blocks are missing (&lt;code&gt;nginx: [emerg] &amp;quot;server&amp;quot; directive is not allowed here&lt;/code&gt;).&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Cause&lt;/b&gt;: When &lt;code&gt;%s&lt;/code&gt; is passed directly as the main configuration file (&lt;code&gt;-c&lt;/code&gt;), Nginx evaluates it at the root context level; thus, syntax validation for an include configuration (&lt;code&gt;/etc/nginx/conf.d/*.conf&lt;/code&gt;) cannot succeed in isolation.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Workaround&lt;/b&gt;: When validating an included configuration file, specify a wrapper script that performs the test via the main &lt;code&gt;nginx.conf&lt;/code&gt;, or use a testing approach that temporarily preserves the full context syntax as shown below:&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;/usr/sbin/nginx -t -q&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;*Note: Either validate the main configuration as a whole, or use this with standalone tools like &lt;code&gt;visudo&lt;/code&gt; or &lt;code&gt;sshd&lt;/code&gt; as shown below.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# For SSH configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;sshd -t -f %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# For sudoers configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;visudo -cf %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-undefined-variable-error-due-to-missing-facts-keyerror"&gt;2. Undefined Variable Error Due to Missing Facts (KeyError)
+&lt;/h3&gt;&lt;p&gt;When referencing &lt;code&gt;hostvars[host]['ansible_default_ipv4']&lt;/code&gt;, the playbook aborts with an error if facts have not been gathered for the target host.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Cause&lt;/b&gt;: The target host is configured with &lt;code&gt;gather_facts: false&lt;/code&gt;, or the target hosts are not part of the same execution batch, leaving the fact cache empty.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Workaround&lt;/b&gt;: Explicitly gather facts for all target hosts at the start of the playbook, or implement a fallback using nested &lt;code&gt;default&lt;/code&gt; filters.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="post-deployment-state-verification-procedures"&gt;Post-Deployment State Verification Procedures
+&lt;/h2&gt;&lt;p&gt;After applying configuration changes, audit whether the file was deployed correctly on the target node and verify that the service is running without syntax errors.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Check configuration file rendering results
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;cat /etc/nginx/conf.d/app.conf&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Ansible managed
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; listen 8080 default_server;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; server_name web01;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; root /var/www/html;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Verify Nginx service operational status and syntax
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;nginx -t&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;systemctl is-active nginx&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;active
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;p&gt;Safely maintaining dynamic configurations requires strict attention to detail at the task level. Designing systems to minimize configuration incidents caused by automation requires combining quoted permission strings (&lt;code&gt;'0644'&lt;/code&gt;), undefined variable guards via Jinja2&amp;rsquo;s &lt;code&gt;default&lt;/code&gt; filter, and automated pre-deployment syntax checks using &lt;code&gt;validate&lt;/code&gt;.&lt;/p&gt;</description></item><item><title>Testing overlapping cron jobs with flock and exit code 75</title><link>https://klifehack.com/en/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/en/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;A five-minute schedule can overlap an eight-minute build. Skipping a run may be fine for a job that regenerates the latest state. If each run represents separate work, queue it instead.&lt;/p&gt;
 &lt;h2 id="force-a-conflict-without-a-race"&gt;Force a conflict without a race
 &lt;/h2&gt;&lt;p&gt;Save this as lock.sh and run &lt;code&gt;sh lock.sh&lt;/code&gt;. In a Debian 13 test with util-linux 2.41.5, the first call ran while a subshell held a lock through file descriptor 9. The second call ran after that subshell exited.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu

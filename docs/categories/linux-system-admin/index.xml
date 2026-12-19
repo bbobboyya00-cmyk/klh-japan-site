@@ -1,4 +1,135 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux System Admin on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/categories/linux-system-admin/</link><description>Recent content in Linux System Admin on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/categories/linux-system-admin/index.xml" rel="self" type="application/rss+xml"/><item><title>cron が二重に動いたら？ flock の終了コード 75 を使って見分ける</title><link>https://klifehack.com/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;5分ごとのビルドに8分かかると、前の処理が終わる前に次の処理が始まります。最新の状態を作り直すだけなら、重なった回を1回見送る方法があります。各回の処理が必要なら、キューに保存する方が適しています。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Linux System Admin on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/categories/linux-system-admin/</link><description>Recent content in Linux System Admin on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 10:26:33 +0900</lastBuildDate><atom:link href="https://klifehack.com/categories/linux-system-admin/index.xml" rel="self" type="application/rss+xml"/><item><title>Ansible templateモジュールとJinja2による動的設定管理の実装検証</title><link>https://klifehack.com/p/ansible-template-jinja2-dynamic-config/</link><pubDate>Sat, 19 Dec 2026 10:26:33 +0900</pubDate><guid>https://klifehack.com/p/ansible-template-jinja2-dynamic-config/</guid><description>&lt;p&gt;インフラストラクチャの自動化において、対象ホストの環境差異（インターフェースIP、リスナーポート、所属クラスタノード一覧など）を手動または静的スクリプトで管理することは、ノード数の増加に伴い設定の不整合やヒューマンエラーを誘発します。静的ファイルの単純配布だけでは解決できない動的設定の要件に対し、Ansibleの&lt;code&gt;ansible.builtin.template&lt;/code&gt;モジュールとJinja2テンプレートエンジンの組み合わせは、安全かつ再現性のある構成収束を実現するための標準アプローチです。&lt;/p&gt;
+&lt;p&gt;本稿では、設定管理におけるモジュール選定の基準、Jinja2による動的構文の記述パターン、そして不整合な設定がデーモンをクラッシュさせるのを未然に防ぐ&lt;code&gt;validate&lt;/code&gt;パラメータとハンドラーの制御構造について整理します。&lt;/p&gt;
+&lt;h2 id="1-ファイル操作モジュールの選定マトリクス"&gt;1. ファイル操作モジュールの選定マトリクス
+&lt;/h2&gt;&lt;p&gt;構成管理タスクを設計する際、&lt;code&gt;copy&lt;/code&gt;、&lt;code&gt;template&lt;/code&gt;、&lt;code&gt;lineinfile&lt;/code&gt;の役割境界を明確に区別しない場合、プレイブックの複雑化や冪等性の喪失を招きます。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;モジュール&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;主な用途&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;動作特性&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;適用アンチパターン&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.copy&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的ファイル、スクリプト、バイナリのそのままの転送&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;変数展開を行わず、ローカルのファイルをそのまま対象ノードへ同期&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;環境依存のIPやポートが含まれる設定ファイルへの利用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.template&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;環境変数やインベントリ情報に基づく動的な設定ファイル生成&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;コントロールノード側でJinja2構文をコンパイルし、レンダリング結果を転送&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;変数評価が不要な大容量バイナリや静的アセットへの利用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;ansible.builtin.lineinfile&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;既存ファイル内の単一ディレクティブの追加・変更・削除&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;正規表現（&lt;code&gt;regexp&lt;/code&gt;）を用いて特定行のみをアトミックに書き換え&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;数十行に及ぶ設定ファイル全体の構築（競合やドリフトの原因）&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="2-jinja2テンプレートの実装構造"&gt;2. Jinja2テンプレートの実装構造
+&lt;/h2&gt;&lt;p&gt;Jinja2は主に3つのデリミタを使用して動的ペイロードを処理します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;{{ ... }}&lt;/code&gt;: 変数、ファクト値（&lt;code&gt;ansible_facts&lt;/code&gt;）、フィルタ処理の結果を出力&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;{% ... %}&lt;/code&gt;: ループ（&lt;code&gt;for ... endfor&lt;/code&gt;）や条件分岐（&lt;code&gt;if ... endif&lt;/code&gt;）などの制御フロー&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;{# ... #}&lt;/code&gt;: テンプレート内部のコメント（コンパイル時に除去され、展開先ファイルには出力されない）&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="haproxyバックエンドプールの動的生成例"&gt;HAProxyバックエンドプールの動的生成例
+&lt;/h3&gt;&lt;p&gt;インベントリ内の特定グループ（&lt;code&gt;webservers&lt;/code&gt;）に属する各ホストのIPアドレスとホスト名を走査し、ロードバランサの設定ファイルを自動生成するテンプレート（&lt;code&gt;templates/haproxy.cfg.j2&lt;/code&gt;）の構成例です。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-jinja2" data-lang="jinja2"&gt;# {{ ansible_managed }}
+frontend web_front
+ bind *:{{ web_port | default(80) }}
+ mode http
+ default_backend web_back
+
+backend web_back
+ mode http
+ balance roundrobin
+{% for host in groups[&amp;#39;webservers&amp;#39;] %}
+ server {{ hostvars[host][&amp;#39;inventory_hostname&amp;#39;] }} {{ hostvars[host][&amp;#39;ansible_default_ipv4&amp;#39;][&amp;#39;address&amp;#39;] }}:8080 check
+{% endfor %}
+&lt;/code&gt;&lt;/pre&gt;&lt;h4 id="テンプレート設計における実装ポイント"&gt;テンプレート設計における実装ポイント
+&lt;/h4&gt;&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;# {{ ansible_managed }}&lt;/code&gt;を先頭に付与することで、Ansible管理下にあるファイルであることを明示し、対象サーバー上での直接編集を抑止します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;default&lt;/code&gt;フィルタ（例: &lt;code&gt;{{ web_port | default(80) }}&lt;/code&gt;）を指定することで、インベントリ変数に変数の定義漏れがあった場合でもプレイブックの致命的な中断を回避します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;hostvars[host]&lt;/code&gt;を経由して他ノードのファクト情報（&lt;code&gt;ansible_default_ipv4&lt;/code&gt;）をクロスノードで参照し、プール構成を動的に同期します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="3-アトミック検証validateとハンドラー連携"&gt;3. アトミック検証（validate）とハンドラー連携
+&lt;/h2&gt;&lt;p&gt;設定ファイルのデプロイにおいて最も重大な障害リスクは、構文エラーを含んだ設定ファイルがそのまま配置され、サービスデーモンの再起動時にプロセスが落ちることです。Ansibleの&lt;code&gt;validate&lt;/code&gt;ディレクティブを利用すると、対象ノードの一時領域にレンダリング済みファイルを配置し、検証コマンドを実行させることができます。検証コマンドの終了コードが&lt;code&gt;0&lt;/code&gt;の場合にのみ本番パスへアトミックに上書き移動が行われます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deploy dynamic web server configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;hosts&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;webservers&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;become&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tasks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Render and validate nginx virtualhost configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ansible.builtin.template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;src&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;templates/app.conf.j2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dest&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/etc/nginx/conf.d/app.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;owner&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;root&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;root&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mode&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;0644&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;backup&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;nginx -t -c %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;notify&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Reload nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;handlers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Reload nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ansible.builtin.service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;state&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;reloaded&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="実装上の注意点"&gt;実装上の注意点
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;パーミッション指定（&lt;code&gt;mode&lt;/code&gt;）&lt;/b&gt;: 必ず&lt;code&gt;'0644'&lt;/code&gt;のようにシングルクォートで文字列として囲みます。クォートを省略した生数値を記述すると、YAMLパーサーの解釈によって8進数から10進数への誤変換が発生するリスクがあります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;%s&lt;/code&gt;トークンの仕様&lt;/b&gt;: &lt;code&gt;validate&lt;/code&gt;構文内の&lt;code&gt;%s&lt;/code&gt;はAnsibleが自動的に一時ファイルの絶対パスへ置換します。独自スクリプトやパスをハードコードしてはいけません。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ハンドラーの結合&lt;/b&gt;: &lt;code&gt;notify&lt;/code&gt;はタスク内で設定値に変更が発生した（&lt;code&gt;changed: true&lt;/code&gt;）場合のみトリガーされるため、不要なデーモンのリロード処理を抑止し冪等性を維持します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="-troubleshooting"&gt;## Troubleshooting
+&lt;/h2&gt;&lt;h3 id="1-validateタスク実行時のファイル依存解決エラー"&gt;1. &lt;code&gt;validate&lt;/code&gt;タスク実行時のファイル依存解決エラー
+&lt;/h3&gt;&lt;p&gt;Nginxなどの構文チェック（&lt;code&gt;nginx -t -c %s&lt;/code&gt;）を実行する際、指定した一時ファイル（&lt;code&gt;%s&lt;/code&gt;）単体では、&lt;code&gt;events&lt;/code&gt;ブロックや&lt;code&gt;http&lt;/code&gt;ブロックが欠落しているというエラー（&lt;code&gt;nginx: [emerg] &amp;quot;server&amp;quot; directive is not allowed here&lt;/code&gt;）を返してタスクが失敗する場合があります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;原因&lt;/b&gt;: &lt;code&gt;%s&lt;/code&gt;を直接メイン設定ファイル（&lt;code&gt;-c&lt;/code&gt;）として指定した場合、Nginxはコンテキストのトップレベルとして評価するため、インクルード用コンフィグ（&lt;code&gt;/etc/nginx/conf.d/*.conf&lt;/code&gt;）単体での文法チェックが成立しません。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;回避策&lt;/b&gt;: インクルード用設定ファイルを検証する場合は、メインの&lt;code&gt;nginx.conf&lt;/code&gt;経由でテストを行うラッパースクリプトを指定するか、以下のように一時的にフルコンテキストの構文を保つテスト手法を採用します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;/usr/sbin/nginx -t -q&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;※メインのコンフィグ全体を検証するか、あるいは以下のように&lt;code&gt;visudo&lt;/code&gt;や&lt;code&gt;sshd&lt;/code&gt;といったスタンドアロンで検証可能なツールと組み合わせて使用します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SSH設定の場合&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;sshd -t -f %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Sudoers設定の場合&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;visudo -cf %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-ファクト未収集による変数未定義エラーkeyerror"&gt;2. ファクト未収集による変数未定義エラー（KeyError）
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;hostvars[host]['ansible_default_ipv4']&lt;/code&gt;を参照する際、対象ホストのファクトが収集されていないとプレイブックが異常終了します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;原因&lt;/b&gt;: ターゲットホストが&lt;code&gt;gather_facts: false&lt;/code&gt;に設定されているか、対象ホスト群が同一の実行バッチに含まれておらずファクトキャッシュが存在しない。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;回避策&lt;/b&gt;: プレイブックの先頭で明示的に全対象ホストのファクトを収集するか、&lt;code&gt;default&lt;/code&gt;フィルタを多段で設定してフォールバックを実装します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="デプロイ後の状態検証手順"&gt;デプロイ後の状態検証手順
+&lt;/h2&gt;&lt;p&gt;設定変更の適用後、ターゲットノード上でファイルが正しく配置され、構文エラーなくサービスが稼働しているかを監査します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 設定ファイルのレンダリング結果確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;cat /etc/nginx/conf.d/app.conf&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Ansible managed
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; listen 8080 default_server;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; server_name web01;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; root /var/www/html;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Nginxサービスの稼働ステータスおよび構文確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;nginx -t&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ansible webservers -m command -a &amp;#34;systemctl is-active nginx&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;web01 | CHANGED | rc=0 &amp;amp;gt;&amp;amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;active
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="-operational-notes"&gt;## Operational Notes
+&lt;/h2&gt;&lt;p&gt;動的設定の管理を安全に維持するためには、タスク単位での細かい配慮が不可欠です。パーミッションの文字列クォート（&lt;code&gt;'0644'&lt;/code&gt;）徹底、Jinja2の&lt;code&gt;default&lt;/code&gt;フィルタによる未定義変数の保護、そして&lt;code&gt;validate&lt;/code&gt;による本番反映前の自動構文チェックを組み合わせることで、自動化に伴う設定事故を最小限に抑える設計が求められます。&lt;/p&gt;</description></item><item><title>cron が二重に動いたら？ flock の終了コード 75 を使って見分ける</title><link>https://klifehack.com/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;5分ごとのビルドに8分かかると、前の処理が終わる前に次の処理が始まります。最新の状態を作り直すだけなら、重なった回を1回見送る方法があります。各回の処理が必要なら、キューに保存する方が適しています。&lt;/p&gt;
 &lt;h2 id="競合を確実に作る"&gt;競合を確実に作る
 &lt;/h2&gt;&lt;p&gt;Debian 13、util-linux 2.41.5 で次のコードをファイルに保存し、&lt;code&gt;sh lock.sh&lt;/code&gt; で実行しました。サブシェルがファイル記述子9でロックを持っている間と、サブシェルを抜けた後に同じ関数を呼びます。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
