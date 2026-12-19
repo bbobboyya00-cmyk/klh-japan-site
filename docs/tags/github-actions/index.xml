@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Github-Actions on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/github-actions/</link><description>Recent content in Github-Actions on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/github-actions/index.xml" rel="self" type="application/rss+xml"/><item><title>GitHub ActionsによるSpring Boot CIパイプライン構築とマージ競合・障害解析</title><link>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</link><pubDate>Sun, 25 Oct 2026 10:35:55 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</guid><description>&lt;p&gt;ソフトウェア開発プロセスにおいて、ローカル環境でのテスト実行のみに依存した変更の適用は、ターゲットブランチへの不安定なコードの混入を引き起こす原因となります。特に複数メンバーでの並行開発下では、Gitブランチ構成の複雑化やコンフリクト解決時の設定誤りによって、CI/CDパイプラインが正常に発火しなくなるリスクが常に存在します。&lt;/p&gt;
-&lt;p&gt;本記事では、GitHub Actionsを活用したSpring Bootプロジェクトの自動ビルド・テスト検証パイプラインの構築手法と、マージ競合の解消過程で発生したワークフローファイルのパス逸脱問題、およびテスト失敗時の診断アーティファクト収集メカニズムについて記述します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>GitHub-Actions on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/github-actions/</link><description>Recent content in GitHub-Actions on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/github-actions/index.xml" rel="self" type="application/rss+xml"/><item><title>マージ後に GitHub Actions のテストが消えたら</title><link>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</link><pubDate>Sun, 25 Oct 2026 10:35:55 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</guid><description>&lt;p&gt;チェックが失敗した場合と実行履歴そのものがない場合では、見る場所が違います。後者ではマージ先のファイル位置とイベント条件から確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="github-actionsの基本構造と宣言的パイプライン設計"&gt;GitHub Actionsの基本構造と宣言的パイプライン設計
 &lt;/h2&gt;&lt;p&gt;GitHub Actionsで実行される自動化処理（Workflow）は、リポジトリ内の特定ディレクトリに配置されたYAML宣言ファイルによって定義されます。実行エンジンはエフェメラル（使い捨て）な仮想マシンコンテナ上で稼働するため、依存環境のセットアップや実行ステップを漏れなく明示する必要があります。&lt;/p&gt;
 &lt;h3 id="ディレクトリ構成の厳格な規約"&gt;ディレクトリ構成の厳格な規約
@@ -69,17 +73,17 @@
 &lt;/li&gt;
 &lt;/ol&gt;
 &lt;p&gt;ブランチ保護ルール（Branch Protection Rules）が設定されていない場合、テストが失敗している状態であってもGitHubのUI上では Merge ボタンが押し下げ可能な状態となります。品質ゲートとしてのCIを機能させるには、ステータスチェックの成功をマージの必須条件として構成することが要求されます。&lt;/p&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
 &lt;/h2&gt;&lt;h3 id="1-ワークフローが実行されずno-workflow-runs-foundと表示される"&gt;1. ワークフローが実行されず「No workflow runs found」と表示される
-&lt;/h3&gt;&lt;p&gt;⚠️ &lt;b&gt;原因&lt;/b&gt;: ワークフローファイルの配置パスが &lt;code&gt;.github/workflows/&lt;/code&gt; から外れている、またはYAMLファイルのインデント構文エラーが存在します。&lt;/p&gt;
-&lt;p&gt;🛠️ &lt;b&gt;対策&lt;/b&gt;: ファイルパスが &lt;code&gt;.github/workflows/*.yml&lt;/code&gt; にあるかを確認します。また、&lt;code&gt;jobs&lt;/code&gt; や &lt;code&gt;steps&lt;/code&gt; のインデント階層（スペース2文字基準）が正しいかを検証します。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: ワークフローファイルの配置パスが &lt;code&gt;.github/workflows/&lt;/code&gt; から外れている、またはYAMLファイルのインデント構文エラーが存在します。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;対策&lt;/b&gt;: ファイルパスが &lt;code&gt;.github/workflows/*.yml&lt;/code&gt; にあるかを確認します。また、&lt;code&gt;jobs&lt;/code&gt; や &lt;code&gt;steps&lt;/code&gt; のインデント階層（スペース2文字基準）が正しいかを検証します。&lt;/p&gt;
 &lt;h3 id="2-gradleテスト失敗時にコンソールログから詳細原因が特定できない"&gt;2. Gradleテスト失敗時にコンソールログから詳細原因が特定できない
-&lt;/h3&gt;&lt;p&gt;⚠️ &lt;b&gt;原因&lt;/b&gt;: Gradleの標準出力ログだけでは、断片的なアサーション失敗や設定ファイルの読み込みエラーの詳細が出力しきれない場合があります。&lt;/p&gt;
-&lt;p&gt;🛠️ &lt;b&gt;対策&lt;/b&gt;: &lt;code&gt;actions/upload-artifact@v4&lt;/code&gt; に &lt;code&gt;if: failure()&lt;/code&gt; 条件を付与して設定し、&lt;code&gt;build/reports/tests/test/&lt;/code&gt; 内のHTMLテストレポートをアーティファクトとして保存します。これにより、パイプライン失敗時にブラウザで詳細なスタックトレースを確認できます。&lt;/p&gt;
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: Gradleの標準出力ログだけでは、断片的なアサーション失敗や設定ファイルの読み込みエラーの詳細が出力しきれない場合があります。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;対策&lt;/b&gt;: &lt;code&gt;actions/upload-artifact@v4&lt;/code&gt; に &lt;code&gt;if: failure()&lt;/code&gt; 条件を付与して設定し、&lt;code&gt;build/reports/tests/test/&lt;/code&gt; 内のHTMLテストレポートをアーティファクトとして保存します。これにより、パイプライン失敗時にブラウザで詳細なスタックトレースを確認できます。&lt;/p&gt;
 &lt;h3 id="3-リモートへpushした際にシークレットリークの警告で処理が拒否される"&gt;3. リモートへPushした際にシークレットリークの警告で処理が拒否される
-&lt;/h3&gt;&lt;p&gt;⚠️ &lt;b&gt;原因&lt;/b&gt;: &lt;code&gt;.env&lt;/code&gt; ファイルやハードコードされたAPIキー、プライベートキーがGitコミット履歴に含まれています。&lt;/p&gt;
-&lt;p&gt;🛠️ &lt;b&gt;対策&lt;/b&gt;: 該当の秘密情報をコードベースから削除し、&lt;code&gt;.gitignore&lt;/code&gt; に対象ファイルパターンを追加します。過去のコミット履歴に含まれてしまった場合は、認証情報自体を即座に失効・再発行し、&lt;code&gt;GitHub Actions Secrets&lt;/code&gt; などの安全なストアに移行します。&lt;/p&gt;
-&lt;h2 id="検証用ターミナルログ"&gt;検証用ターミナルログ
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: &lt;code&gt;.env&lt;/code&gt; ファイルやハードコードされたAPIキー、プライベートキーがGitコミット履歴に含まれています。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;対策&lt;/b&gt;: 該当の秘密情報をコードベースから削除し、&lt;code&gt;.gitignore&lt;/code&gt; に対象ファイルパターンを追加します。過去のコミット履歴に含まれてしまった場合は、認証情報自体を即座に失効・再発行し、&lt;code&gt;GitHub Actions Secrets&lt;/code&gt; などの安全なストアに移行します。&lt;/p&gt;
+&lt;h2 id="端末での確認例"&gt;端末での確認例
 &lt;/h2&gt;&lt;p&gt;パイプライン配置の正常化およびローカル環境でのビルド動作検証時のターミナル出力例です。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ git status
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;On branch lab/ci
@@ -96,146 +100,49 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ./gradlew test
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BUILD SUCCESSFUL in 8s
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;4 actionable tasks: 4 executed
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="lessons-learned"&gt;Lessons Learned
-&lt;/h2&gt;&lt;p&gt;💡 &lt;b&gt;1. Gitマージ成功とアプリケーション健全性の非等価性&lt;/b&gt;: テキストコンフリクトが発生せずにマージできた場合であっても、ビルドやテストが正常に通過することを意味しません。CIパイプラインによる自動検証が不可欠です。&lt;/p&gt;
-&lt;p&gt;💡 &lt;b&gt;2. 設定ファイルの配置規約の遵守&lt;/b&gt;: GitHub Actions等の自動化ツールでは、特定のディレクトリ構造（&lt;code&gt;.github/workflows/&lt;/code&gt;）が実行条件となっているため、ブランチ操作時のファイル移動に注意が必要です。&lt;/p&gt;
-&lt;p&gt;💡 &lt;b&gt;3. 失敗診断アーティファクトの保持&lt;/b&gt;: パイプライン失敗時の原因調査コストを削減するため、単にエラー終了させるのではなく、テストレポート等の診断用ファイルを適切に保存する構成が有効です。&lt;/p&gt;</description></item><item><title>GitHub ActionsとSSHを用いた継続的デプロイメントの自動化実装</title><link>https://klifehack.com/p/github-actions-ssh-cd-automation/</link><pubDate>Tue, 21 Jul 2026 10:17:22 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ssh-cd-automation/</guid><description>&lt;h1 id="github-actionsを利用したsshベースの自動デプロイメントパイプラインの構築"&gt;GitHub Actionsを利用したSSHベースの自動デプロイメントパイプラインの構築
-&lt;/h1&gt;&lt;p&gt;インフラストラクチャのスケールに伴い、手動によるSSH接続とコマンド実行は、ヒューマンエラーを誘発する重大なボトルネックとなります。特に、ノード数が増加しデプロイ頻度が高まる環境では、ディレクトリの指定ミスや環境変数の適用漏れ、サービスの再起動忘れといったオペレーションミスが、予期せぬダウンタイムに直結します。本稿では、GitHub Actionsを活用し、専用のCI/CDサーバーを運用するオーバーヘッドを回避しつつ、安全かつ軽量なSSHベースの自動デプロイメントパイプラインを構築する手法について詳述します。&lt;/p&gt;
-&lt;h2 id="1-デプロイメントアーキテクチャの設計"&gt;1. デプロイメントアーキテクチャの設計
-&lt;/h2&gt;&lt;p&gt;リモートサーバーへのデプロイにおいて、最も汎用的かつ軽量な手法はSSH（Secure Shell）経由のコマンド実行です。本構成では、GitHub Actionsのランナーがターゲットサーバーに対してセキュアなトンネルを確立し、事前に定義されたデプロイスクリプトをキックする構造を採用します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[Developer Push to &amp;#39;test&amp;#39; Branch]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [GitHub Actions Runner]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; (SSH Connection)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [Target Remote Server]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; (Executes deploy.sh)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [Deployment Completed]
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2-サーバーサイドの事前準備"&gt;2. サーバーサイドの事前準備
-&lt;/h2&gt;&lt;p&gt;自動化パイプラインを稼働させる前に、ターゲットサーバー側でセキュアな接続を受け入れるための設定が必要です。&lt;/p&gt;
-&lt;h3 id="ssh認証の設定"&gt;SSH認証の設定
-&lt;/h3&gt;&lt;p&gt;GitHub Actionsランナーからのアクセスを許可するため、Ed25519アルゴリズムを用いた鍵ペアを生成し、公開鍵をサーバーの &lt;code&gt;~/.ssh/authorized_keys&lt;/code&gt; に登録します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 鍵ペアの生成&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ssh-keygen -t ed25519 -C &lt;span style="color:#e6db74"&gt;&amp;#34;github-actions-deploy&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 公開鍵の登録（サーバー側）&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat id_ed25519.pub &amp;gt;&amp;gt; ~/.ssh/authorized_keys
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod &lt;span style="color:#ae81ff"&gt;600&lt;/span&gt; ~/.ssh/authorized_keys
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="デプロイスクリプト-deploysh-の実装"&gt;デプロイスクリプト (&lt;code&gt;deploy.sh&lt;/code&gt;) の実装
-&lt;/h3&gt;&lt;p&gt;GitHub ActionsのYAMLファイル内に複雑なロジックを記述するのではなく、サーバー側に実行スクリプトを配置することで、保守性を高めます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;#!/bin/bash
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -e &lt;span style="color:#75715e"&gt;# エラー発生時に即時終了&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;PROJECT_DIR&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;/var/www/my-app&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd $PROJECT_DIR
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;Fetching latest changes from origin...&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git fetch origin test
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git reset --hard origin/test
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;Installing dependencies...&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;npm install --production
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;Building application...&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;npm run build
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;Restarting application service...&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pm2 reload my-app &lt;span style="color:#f92672"&gt;||&lt;/span&gt; pm2 start dist/index.js --name &lt;span style="color:#e6db74"&gt;&amp;#34;my-app&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;Deployment successfully completed!&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="3-github-secretsによる機密情報の管理"&gt;3. GitHub Secretsによる機密情報の管理
-&lt;/h2&gt;&lt;p&gt;セキュリティを担保するため、サーバーのIPアドレスやSSH秘密鍵をコードベースに含めてはなりません。GitHubリポジトリの &lt;code&gt;Settings &amp;gt; Secrets and variables &amp;gt; Actions&lt;/code&gt; に以下の変数を登録します。&lt;/p&gt;
-&lt;table&gt;
- &lt;thead&gt;
- &lt;tr&gt;
- &lt;th style="text-align: left"&gt;Secret Name&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Description&lt;/th&gt;
- &lt;/tr&gt;
- &lt;/thead&gt;
- &lt;tbody&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;SSH_HOST&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ターゲットサーバーのパブリックIPまたはドメイン&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;SSH_USERNAME&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;デプロイ専用のユーザー名&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;SSH_KEY&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;生成したSSH秘密鍵の全文&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;SSH_PORT&lt;/code&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;SSH接続ポート（デフォルトは22）&lt;/td&gt;
- &lt;/tr&gt;
- &lt;/tbody&gt;
-&lt;/table&gt;
-&lt;h2 id="4-ワークフロー定義-yaml"&gt;4. ワークフロー定義 (YAML)
-&lt;/h2&gt;&lt;p&gt;&lt;code&gt;.github/workflows/deploy.yml&lt;/code&gt; を作成し、特定のブランチへのプッシュをトリガーとしてデプロイを実行するパイプラインを定義します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Continuous Deployment to Test Environment&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" target="_blank" rel="noopener"
+ &gt;docs.github.com · workflow syntax&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-conditional-job-skip/" &gt;GitHub Actions の必須チェックが Pending のままになる条件&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>セルフホストランナーを切り替える前に、どこまで確認できるか</title><link>https://klifehack.com/p/github-actions-self-hosted-runner-migration/</link><pubDate>Thu, 17 Sep 2026 10:13:18 +0900</pubDate><guid>https://klifehack.com/p/github-actions-self-hosted-runner-migration/</guid><description>&lt;p&gt;古いランナーを停止する前に、新しいマシンだけを選ぶ手動ジョブを準備します。ビルドの失敗と割り当ての失敗を分けるためです。&lt;/p&gt;
+&lt;h2 id="検証専用ラベルで絞る"&gt;検証専用ラベルで絞る
+&lt;/h2&gt;&lt;p&gt;信頼できる非公開の検証リポジトリを想定します。pilot を新しい Linux ランナーだけに割り当てます。コード取得や本番の秘密情報は不要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Runner identity&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;workflow_dispatch&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;: {}
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;deploy&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Execute Remote SSH Deployment&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;self-hosted, linux, pilot]&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Checkout Repository Code&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Execute Remote Commands via SSH&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;appleboy/ssh-action@v1.0.3&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;with&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;host&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.SSH_HOST }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;username&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.SSH_USERNAME }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.SSH_KEY }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.SSH_PORT }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script_stop&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;Successfully connected to remote host.&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; cd /var/www/my-app
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; chmod +x deploy.sh
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; ./deploy.sh&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-troubleshooting--verification"&gt;5. Troubleshooting &amp;amp; Verification
-&lt;/h2&gt;&lt;p&gt;デプロイ完了後、システムが正常に稼働しているかを確認するための検証コマンドを実行します。特に、SSH接続のタイムアウトや権限エラーが発生した場合は、以下のログプロトコルを確認してください。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# サービス稼働状態の確認
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ pm2 status
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# ポートリスニング状態の確認
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep :3000
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# アプリケーションのレスポンス確認
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I http://localhost:3000
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Powered-By: Express
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html; charset=utf-8
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="代表的な失敗事例と対策"&gt;代表的な失敗事例と対策
-&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Permission Denied&lt;/b&gt;: デプロイユーザーが &lt;code&gt;PROJECT_DIR&lt;/code&gt; に対して書き込み権限を持っていない場合に発生します。&lt;code&gt;chown&lt;/code&gt; コマンドで適切な所有権を設定してください。
-&lt;b&gt;SSH Timeout&lt;/b&gt;: サーバー側のファイアウォール（UFW/iptables）で、GitHub ActionsのIPレンジまたは特定のポートが許可されていない可能性があります。
-&lt;b&gt;Sudo Password Requirement&lt;/b&gt;: サービス再起動に &lt;code&gt;sudo&lt;/code&gt; が必要な場合、パスワード入力でパイプラインが停止します。&lt;code&gt;/etc/sudoers&lt;/code&gt; に &lt;code&gt;NOPASSWD&lt;/code&gt; 設定を追加して回避します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/sudoers への設定例&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;deploy-user ALL&lt;span style="color:#f92672"&gt;=(&lt;/span&gt;ALL&lt;span style="color:#f92672"&gt;)&lt;/span&gt; NOPASSWD: /usr/bin/systemctl restart my-app-service
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="6-operational-notes"&gt;6. Operational Notes
-&lt;/h2&gt;&lt;p&gt;自動化を導入する際の設計指針として、以下の3点を推奨します。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;💡 &lt;b&gt;最小権限の原則 (PoLP)&lt;/b&gt;: デプロイには &lt;code&gt;root&lt;/code&gt; ユーザーを使用せず、権限を限定した専用ユーザーを作成してください。&lt;/li&gt;
-&lt;li&gt;🛠️ &lt;b&gt;スクリプトの疎結合化&lt;/b&gt;: デプロイロジックをYAMLに直接記述せず、サーバー上のシェルスクリプトにカプセル化することで、CIツールに依存しない運用が可能になります。&lt;/li&gt;
-&lt;li&gt;⚠️ &lt;b&gt;秘密鍵のローテーション&lt;/b&gt;: GitHub Secretsに登録した秘密鍵は、定期的に更新し、万が一の漏洩リスクを最小限に抑える運用フローを構築してください。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;GitHub ActionsによるSSHデプロイの導入は、インフラ管理のオーバーヘッドを最小化しつつ、リリースの確実性を向上させる極めて有効なアプローチです。&lt;/p&gt;</description></item><item><title>Terraform S3 Backendの初期化制約とGitHub Actionsパスフィルタリングの最適化</title><link>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</link><pubDate>Mon, 13 Jul 2026 10:13:55 +0900</pubDate><guid>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</guid><description>&lt;h1 id="terraformにおけるs3バックエンド構成の制約とgithub-actionsの最適化"&gt;TerraformにおけるS3バックエンド構成の制約とGitHub Actionsの最適化
-&lt;/h1&gt;&lt;p&gt;Infrastructure as Code (IaC) において、ステート管理（State Management）はシステムの整合性を維持するための核心的な要素です。特に複数人での開発やCI/CDパイプラインを運用する場合、ローカルの terraform.tfstate 管理は競合やデータ損失のリスクを伴うため、Amazon S3などのリモートバックエンドへの移行が不可欠となります。本稿では、TerraformのS3バックエンド構成時に直面した変数の制約、S3キーの命名規則、およびGitHub Actionsによる環境別デプロイの最適化プロセスについて記録します。&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -s
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -m
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; git --version&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="待機中と実行失敗を分ける"&gt;待機中と実行失敗を分ける
+&lt;/h2&gt;&lt;p&gt;待機したままなら、全ラベルが同じランナーに付いているか、グループがリポジトリを許可しているか、端末がオンラインかを確認します。&lt;/p&gt;
+&lt;p&gt;git が見つからない場合は、サービス実行ユーザーの PATH と対話シェルを比較します。環境変数の一覧を丸ごとログに出す必要はありません。&lt;/p&gt;
+&lt;p&gt;成功しても成果物の一致までは未確認です。同じコミットを両方でビルドし、テスト結果を比べてから対象ジョブを段階的に移します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/github-actions-k8s-self-hosted-runner/" &gt;GitHub Actions だけが Kubernetes に接続できないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>GitHub Actions から SSH で配布した後、変更が見えないとき</title><link>https://klifehack.com/p/github-actions-ssh-cd-automation/</link><pubDate>Tue, 21 Jul 2026 10:17:22 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ssh-cd-automation/</guid><description>&lt;p&gt;SSH の終了コードが 0 でも、利用者に届く版が変わったかは分かりません。ジョブ、配置先、起動済みアプリの三つを照合します。&lt;/p&gt;
+&lt;h2 id="配置先のコミットを確認する"&gt;配置先のコミットを確認する
+&lt;/h2&gt;&lt;p&gt;Git で配置する構成を想定します。権限のある検証先のアプリディレクトリで、ファイルを変更せずに確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git rev-parse HEAD
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git status --short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git log -1 --format&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;%h %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どこで版が変わったか"&gt;どこで版が変わったか
+&lt;/h2&gt;&lt;p&gt;ビルドが対象とした完全な SHA と HEAD を比較します。配布時にブランチ先端を取り直すと、別のコミットを取得する場合があります。&lt;/p&gt;
+&lt;p&gt;一致しても作業ツリーに変更があれば内容は異なります。不明な変更を強制的に消さず、差分の所有者を確認します。&lt;/p&gt;
+&lt;p&gt;作業ツリーも一致するなら、実行中の版を示すビルド ID と配信先を照合します。再配布前には承認条件と既知の正常な成果物を確認し、秘密鍵をログに出さないようにします。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/github-actions-self-hosted-runner-migration/" &gt;セルフホストランナーを切り替える前に、どこまで確認できるか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Terraform init で S3 バックエンドに変数を使えないとき</title><link>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</link><pubDate>Mon, 13 Jul 2026 10:13:55 +0900</pubDate><guid>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</guid><description>&lt;p&gt;初期化が止まったら、変数の値を変える前に backend ブロックを見ます。環境ごとにバケットと状態ファイルのキーを記録し、別環境の状態を参照しないようにします。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="terraform-backendにおける変数の制約と解決"&gt;Terraform Backendにおける変数の制約と解決
 &lt;/h2&gt;&lt;p&gt;環境（dev/prod）ごとにバックエンド構成を柔軟に変更するため、variables.tf で定義した変数を使用して backend &amp;ldquo;s3&amp;rdquo; ブロックを記述する構成を試行しました。当初、S3バケット名やリージョンを変数化して定義しました。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# variables.tf
@@ -273,7 +180,7 @@
 &lt;/h2&gt;&lt;p&gt;バックエンド構成を修正する際、S3内のパスを指定する key パラメータの記述においてもエラーが発生しました。以下は無効なキー指定の例です。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;terraform&lt;/span&gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;backend&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;s3&amp;#34;&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;lee-static-web-sre-state-storage&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;example-static-web-sre-state-storage&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;dev/&amp;#34;&lt;/span&gt;&lt;span style="color:#75715e"&gt; # エラーの原因
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; region &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;ap-northeast-2&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
@@ -289,7 +196,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;S3バックエンドの key はディレクトリではなく、特定のステートファイルを指すオブジェクトキーである必要があります。末尾の / を削除し、明示的なファイル名を指定することで解決しました。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;terraform&lt;/span&gt; {
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;backend&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;s3&amp;#34;&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;lee-static-web-sre-state-storage&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;example-static-web-sre-state-storage&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;dev/state.tfstate&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; region &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;ap-northeast-2&amp;#34;&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
@@ -313,7 +220,7 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;env&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;AWS_REGION&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ap-northeast-2&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;DEV_ROLE&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;arn:aws:iam::345003923266:role/github_action-dev_branch&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;DEV_ROLE&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;arn:aws:iam::123456789012:role/github_action-dev_branch&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;id-token&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;write&lt;/span&gt;
@@ -335,14 +242,14 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Show IAM Role&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; aws sts get-caller-identity&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-verifications"&gt;Operational Verifications
-&lt;/h2&gt;&lt;p&gt;設定完了後、バックエンドの初期化およびAWSリソースへのアクセス権限を以下のコマンドで確認しました。これにより、リモートバックエンドが正しく認識され、権限に問題がないことが実証されました。&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="動作確認の例"&gt;動作確認の例
+&lt;/h2&gt;&lt;p&gt;初期化と接続先を確認するための出力例です。アカウントの識別だけでは、状態ファイルの読み書きが許可されていることまでは確認できません。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ terraform init
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Initializing the backend...
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Successfully configured the backend &amp;#34;s3&amp;#34;!
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws s3api list-objects --bucket lee-static-web-sre-state-storage --query &amp;#39;Contents[].Key&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws s3api list-objects --bucket example-static-web-sre-state-storage --query &amp;#39;Contents[].Key&amp;#39;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;dev/state.tfstate&amp;#34;,
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;prod/&amp;#34;
@@ -351,543 +258,179 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws sts get-caller-identity
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;UserId&amp;#34;: &amp;#34;AROAXXXXXXXXXXXXXXXXX:github-actions-session&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Account&amp;#34;: &amp;#34;345003923266&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Arn&amp;#34;: &amp;#34;arn:aws:sts::345003923266:assumed-role/github_action-dev_branch/github-actions-session&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Account&amp;#34;: &amp;#34;123456789012&amp;#34;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Arn&amp;#34;: &amp;#34;arn:aws:sts::123456789012:assumed-role/github_action-dev_branch/github-actions-session&amp;#34;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="lessons-learned"&gt;Lessons Learned
-&lt;/h2&gt;&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;Terraformの初期化順序&lt;/b&gt;: backend ブロックは最優先で評価されるため、変数の動的注入には -backend-config を使用するか、静的な定義を維持する必要がある。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;S3キーの厳密性&lt;/b&gt;: バックエンドの key はプレフィックスではなくオブジェクトのフルパスを要求するため、末尾の / は許容されない。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;CI/CDのトリガー精度&lt;/b&gt;: GitHub Actionsの paths フィルタリングにおいて、ディレクトリ配下の全変更を捕捉するには ** による再帰的指定が必須である。&lt;/li&gt;
-&lt;/ol&gt;</description></item><item><title>Supabase Free Planのプロジェクト停止を防止するGitHub Actionsの自動化実装</title><link>https://klifehack.com/p/supabase-keepalive-automation-github-actions/</link><pubDate>Sun, 05 Jul 2026 10:12:16 +0900</pubDate><guid>https://klifehack.com/p/supabase-keepalive-automation-github-actions/</guid><description>&lt;p&gt;Supabase Free Planの自動停止を回避するGitHub Actionsによる死活監視構成&lt;/p&gt;
-&lt;p&gt;SupabaseのFree Planにおいて、7日間連続でアクティビティが検出されない場合にプロジェクトが自動的に一時停止（Pause）される仕様は、開発環境やプロトタイプ運用の継続性を阻害する要因となります。一度停止されたデータベースはダッシュボードから手動で再開（Resume）する必要があり、APIリクエストのダウンタイムを招きます。本稿では、GitHub Actionsのスケジュール実行機能を利用し、5日周期でREST APIへ「Ping」を送信することで、この非アクティブタイマーを自動的にリセットするインフラ構成について詳述します。&lt;/p&gt;
-&lt;h2 id="構成アーキテクチャとセキュリティ要件"&gt;構成アーキテクチャとセキュリティ要件
-&lt;/h2&gt;&lt;p&gt;この自動化スタックは、機密情報であるAPIキーを保護するため、プライベートリポジトリ内での運用を前提とします。GitHub ActionsのFree Tierでは、プライベートリポジトリに対して月間2,000分の実行時間が提供されており、本タスクのような軽量なcurl実行には十分なリソースです。&lt;/p&gt;
-&lt;h3 id="1-github-secretsによる認証情報の管理"&gt;1. GitHub Secretsによる認証情報の管理
-&lt;/h3&gt;&lt;p&gt;ハードコーディングによる漏洩を防止するため、リポジトリの &lt;b&gt;Settings &amp;gt; Secrets and variables &amp;gt; Actions&lt;/b&gt; に以下の環境変数を登録します。値に引用符を含めず、生の文字列のみを入力することが重要です。&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;SUPABASE_URL_1&lt;/b&gt;: プロジェクトのRESTエンドポイント (例: https://[PROJECT_ID].supabase.co)
-&lt;b&gt;SUPABASE_KEY_1&lt;/b&gt;: anon (anonymous) 公開APIキー&lt;/p&gt;
-&lt;p&gt;⚠️ &lt;b&gt;セキュリティ上の注意点:&lt;/b&gt; 認証には必ず &lt;b&gt;anon&lt;/b&gt; キーを使用してください。&lt;b&gt;service_role&lt;/b&gt; キーはRow Level Security (RLS) をバイパスする権限を持つため、死活監視目的での使用は過剰な権限付与となり、セキュリティリスクを増大させます。&lt;/p&gt;
-&lt;h2 id="ワークフローの実装"&gt;ワークフローの実装
-&lt;/h2&gt;&lt;p&gt;&lt;b&gt;.github/workflows/keepalive.yml&lt;/b&gt; として以下の定義を作成します。&lt;b&gt;workflow_dispatch&lt;/b&gt; を含めることで、スケジュール待機なしで手動テストが可能になります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Supabase Keep Alive&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend" target="_blank" rel="noopener"
+ &gt;developer.hashicorp.com · backend&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;マージ後に GitHub Actions のテストが消えたら&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>GitHub Actions の必須チェックが Pending のままになる条件</title><link>https://klifehack.com/p/github-actions-conditional-job-skip/</link><pubDate>Mon, 08 Jun 2026 14:15:57 +0900</pubDate><guid>https://klifehack.com/p/github-actions-conditional-job-skip/</guid><description>&lt;p&gt;ワークフロー自体が起動しなかった場合と、開始後に特定ジョブをスキップした場合を分けます。変更パスを一つずつ変えて、必須チェック名が実際に生成されるか確認します。&lt;/p&gt;
+&lt;h2 id="1-ワークフロー全体のスキップが引き起こす問題点"&gt;1. ワークフロー全体のスキップが引き起こす問題点
+&lt;/h2&gt;&lt;p&gt;CIの実行コストを下げるためのアプローチとして、最初に検討されがちなのがパスフィルタリング（&lt;code&gt;paths-ignore&lt;/code&gt;）やコミットメッセージによるワークフロー全体の起動抑止です。&lt;/p&gt;
+&lt;h3 id="パスフィルタリングによる設定例"&gt;パスフィルタリングによる設定例
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_request&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;main&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;paths-ignore&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;**.md&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;docs/**&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="発生する不具合"&gt;発生する不具合
+&lt;/h3&gt;&lt;p&gt;GitHubのブランチ保護ルールで「必須ステータスチェック」が有効化されている場合、上記のようにワークフロー自体が起動しない設定にすると、GitHubは該当ステータスチェックの初期化を検知できません。その結果、PR画面上でステータスチェックが永久に「&lt;b&gt;Pending（保留中）&lt;/b&gt;」状態となり、マージボタンがロックされます。&lt;/p&gt;
+&lt;h3 id="解決策"&gt;解決策
+&lt;/h3&gt;&lt;p&gt;この問題を回避するためには、&lt;b&gt;ワークフロー自体は常に起動&lt;/b&gt;させ、GitHubにステータスチェックを認識させる必要があります。その上で、ワークフロー内部の条件分岐（&lt;code&gt;if&lt;/code&gt;）を用いて重いテストジョブを動的にスキップします。GitHub Actionsでは、ジョブが「&lt;code&gt;skipped&lt;/code&gt;」状態で終了した場合でも、必須ステータスチェックの「パス（Success）」条件を満たす仕様になっているため、安全にマージを進めることが可能になります。&lt;/p&gt;
+&lt;h2 id="2-条件付きジョブスキップの実装パターン"&gt;2. 条件付きジョブスキップの実装パターン
+&lt;/h2&gt;&lt;h3 id="パターン1prタイトルによる簡易判定"&gt;パターン1：PRタイトルによる簡易判定
+&lt;/h3&gt;&lt;p&gt;最もシンプルな実装は、PRのタイトルに特定のキーワード（例: &lt;code&gt;ci skip&lt;/code&gt;）が含まれているかを判定する方法です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;GitHub Actionsの &lt;code&gt;contains&lt;/code&gt; 関数は、大文字と小文字を区別しません。そのため、&lt;code&gt;[ci skip]&lt;/code&gt; や &lt;code&gt;[CI SKIP]&lt;/code&gt;、&lt;code&gt;Ci Skip&lt;/code&gt; といった表記揺れに対しても追加の正規化処理なしで動作します。&lt;/p&gt;
+&lt;hr&gt;
+&lt;h3 id="パターン2判定ロジックと実行ジョブの分離"&gt;パターン2：判定ロジックと実行ジョブの分離
+&lt;/h3&gt;&lt;p&gt;パターン1は簡潔ですが、ジョブ全体がスキップされた際に「なぜスキップされたのか」のログが残りにくいという欠点があります。これを解消するために、判定ジョブと実行ジョブを分離します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;check-skip&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;outputs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;should-skip&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ steps.skip-eval.outputs.should-skip }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;id&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;skip-eval&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [[ &amp;#34;${{ github.event.pull_request.title }}&amp;#34; =~ &amp;#34;\[ci skip\]&amp;#34; ]]; then
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=true&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=false&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;schedule&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;cron&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;0 0 */5 * *&amp;#39;&lt;/span&gt; &lt;span style="color:#75715e"&gt;# 5日ごとの午前0時に実行&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;workflow_dispatch&lt;/span&gt;: &lt;span style="color:#75715e"&gt;# 手動実行を許可&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;keepalive&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;check-skip&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ needs.check-skip.outputs.should-skip != &amp;#39;true&amp;#39; }}&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Ping Supabase Project&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h3 id="パターン3ステータスチェック専用ジョブci-resultを設ける堅牢な構成"&gt;パターン3：ステータスチェック専用ジョブ（ci-result）を設ける堅牢な構成
+&lt;/h3&gt;&lt;p&gt;本番運用において、テストジョブの名前変更や分割を行うたびにGitHubのブランチ保護ルール（必須ステータスチェックの対象名）を書き換えるのは運用負荷が高く、設定ミスを誘発します。&lt;/p&gt;
+&lt;p&gt;これを防ぐため、最終的な合否判定のみを行う軽量な静的ジョブ &lt;code&gt;ci-result&lt;/code&gt; を定義し、ブランチ保護ルールにはこの &lt;code&gt;ci-result&lt;/code&gt; のみを登録する構成を推奨します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pr-test&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ci-result&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;pr-test&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always()&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Check test result&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; curl -s &amp;#34;${{ secrets.SUPABASE_URL_1 }}/rest/v1/&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -H &amp;#34;apikey: ${{ secrets.SUPABASE_KEY_1 }}&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -H &amp;#34;Authorization: Bearer ${{ secrets.SUPABASE_KEY_1 }}&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="cron構文の解析と実行間隔の最適化"&gt;Cron構文の解析と実行間隔の最適化
-&lt;/h2&gt;&lt;p&gt;Supabaseの停止閾値は7日間であるため、実行間隔は余裕を持って5日 (&lt;b&gt;*/5&lt;/b&gt;) に設定します。POSIX標準のcron構文に基づき、以下のパラメータで制御されます。&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;0 0 */5 * *&lt;/b&gt;: 5日おきの00:00に実行。GitHub Actionsの共有ランナーの負荷状況により、実際の実行開始時間は数分から数十分遅延する可能性がありますが、死活監視の目的においては許容範囲内です。&lt;/p&gt;
-&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;p&gt;実装時に直面する可能性のある主要なエラーとその対策を以下に示します。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;401 Unauthorized&lt;/b&gt;: &lt;b&gt;SUPABASE_KEY_1&lt;/b&gt; が正しく設定されていない、または &lt;b&gt;apikey&lt;/b&gt; ヘッダーが欠落している場合に発生します。Secretの値に不要なスペースや改行が含まれていないか確認してください。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;404 Not Found&lt;/b&gt;: &lt;b&gt;SUPABASE_URL_1&lt;/b&gt; の末尾に &lt;b&gt;/rest/v1/&lt;/b&gt; が正しく付与されているか確認してください。エンドポイントが不正確な場合、アクティビティとしてカウントされないリスクがあります。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Workflow not triggering&lt;/b&gt;: GitHub Actionsのスケジュール実行は、リポジトリに一定期間コミットがない場合に無効化されることがあります。その場合は、手動でワークフローを再有効化するか、ダミーのコミットを定期的にプッシュする構成を検討してください。&lt;/li&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; RESULT=&amp;#34;${{ needs.pr-test.result }}&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [ &amp;#34;$RESULT&amp;#34; = &amp;#34;success&amp;#34; ] || [ &amp;#34;$RESULT&amp;#34; = &amp;#34;skipped&amp;#34; ]; then
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI passed or skipped successfully.&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 0
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI failed.&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 1
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="この構成のメリット"&gt;この構成のメリット
+&lt;/h4&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;不変のステータスチェック名&lt;/b&gt;: ブランチ保護ルールは &lt;code&gt;ci-result&lt;/code&gt; のみを監視すればよいため、内部のテストジョブ（&lt;code&gt;pr-test&lt;/code&gt;）を分割・リネームしても保護ルールを変更する必要がありません。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;決定論的なエラーハンドリング&lt;/b&gt;: テストが失敗した場合は &lt;code&gt;exit 1&lt;/code&gt; で確実にブロックし、スキップされた場合は &lt;code&gt;exit 0&lt;/code&gt; で安全にマージを許可します。&lt;/p&gt;
+&lt;/li&gt;
 &lt;/ol&gt;
-&lt;h2 id="運用検証ログ"&gt;運用検証ログ
-&lt;/h2&gt;&lt;p&gt;GitHub Actionsのコンソール上で正常にリクエストが完了した場合、以下のプロトコルログが出力されます。HTTPステータスコードが200 OK（またはスキーマ情報を含むJSONレスポンス）であれば、Supabase側でアクティビティとして受理されています。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Run curl -s &amp;#34;***&amp;#34; -H &amp;#34;apikey: ***&amp;#34; -H &amp;#34;Authorization: Bearer ***&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;swagger&amp;#34;: &amp;#34;2.0&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;info&amp;#34;: {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;title&amp;#34;: &amp;#34;PostgREST API&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;description&amp;#34;: &amp;#34;Standard REST interface for any PostgreSQL database&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;host&amp;#34;: &amp;#34;your-project.supabase.co&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;basePath&amp;#34;: &amp;#34;/&amp;#34;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;schemes&amp;#34;: [&amp;#34;https&amp;#34;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Process completed with exit code 0
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;本手法はあくまでFree Planの制限内での運用を補助するものであり、本番環境やミッションクリティカルなサービスにおいては、Pro Planへのアップグレードによる自動停止の無効化を推奨します。また、GitHub Actionsの実行ログを定期的に監視し、APIキーの有効期限やエンドポイントの変更に追従できる体制を維持してください。&lt;/p&gt;</description></item><item><title>GitHub Actions Self-hosted RunnerからHugging Face Jobsへの移行によるGPU CI/CDの最適化</title><link>https://klifehack.com/p/github-actions-huggingface-jobs-migration/</link><pubDate>Mon, 15 Jun 2026 10:09:04 +0900</pubDate><guid>https://klifehack.com/p/github-actions-huggingface-jobs-migration/</guid><description>&lt;p&gt;インフラストラクチャのスケーリングにおいて、GPUリソースを伴うCI/CDパイプラインの運用は、常にコストと管理のトレードオフに直面します。多くのAI開発チームは、既存のワークフローとの親和性からGitHub ActionsのSelf-hosted Runnerを選択しますが、ノード数が増加するにつれて、OSのパッチ適用、NVIDIAドライバとCUDA Toolkitのバージョン同期、そしてアイドル時の計算リソースに対する課金といった運用上のボトルネックが顕在化します。本稿では、これらの管理オーバーヘッドを削減し、スケーラビリティを確保するために、サーバーレスGPU実行環境であるHugging Face Jobsへの移行プロセスを技術的な観点から分析します。&lt;/p&gt;
-&lt;h2 id="self-hosted-runnerにおける構造的課題"&gt;Self-hosted Runnerにおける構造的課題
-&lt;/h2&gt;&lt;p&gt;AIモデルのトレーニングや大規模な推論テストをCI/CDに組み込む際、Self-hosted Runnerには以下の技術的負債が蓄積しやすい傾向にあります。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;依存関係の不一致&lt;/b&gt;: 複数のプロジェクトが同一のRunnerを共有する場合、特定のモデルが必要とするCUDAバージョンとホストOSのドライバが競合し、環境の分離（Isolation）が困難になります。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;リソースの非効率性&lt;/b&gt;: GPUインスタンスは「常時起動」が基本となるため、ジョブが実行されていない夜間や週末もコストが発生し続けます。オートスケーリングの実装には、クラウドプロバイダーのAPIとGitHub APIを連携させる複雑なロジックの構築が必要です。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;セキュリティリスク&lt;/b&gt;: 永続的な実行環境では、前回のジョブのデータ残存や、シークレット情報のメモリ内露出といったリスクが伴います。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="hugging-face-jobsによるサーバーレスアーキテクチャへの転換"&gt;Hugging Face Jobsによるサーバーレス・アーキテクチャへの転換
-&lt;/h2&gt;&lt;p&gt;Hugging Face Jobsは、タスクの開始時にのみGPUリソースをプロビジョニングし、完了と同時に即座に解放するサーバーレスモデルを採用しています。これにより、インフラ管理者はドライバのメンテナンスから解放され、開発者はモデルのロジックに集中することが可能になります。&lt;/p&gt;
-&lt;h3 id="実装構成-github-actionsをトリガーとしたジョブ実行"&gt;実装構成: GitHub Actionsをトリガーとしたジョブ実行
-&lt;/h3&gt;&lt;p&gt;移行の核心は、GitHub Actionsを「オーケストレーター（制御層）」として残し、重い計算処理をHugging Face Jobs（実行層）へオフロードすることにあります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;GPU Training Pipeline&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;: [ &lt;span style="color:#ae81ff"&gt;main ]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dispatch-gpu-job&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Checkout Repository&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Install Hugging Face CLI&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;pip install huggingface_hub&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Submit Job to Hugging Face&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;env&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HF_TOKEN&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.HF_TOKEN }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; huggingface-cli jobs create \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; --name &amp;#34;finetune-opt-125m&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; --compute &amp;#34;gpu-a10g-small&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; --image &amp;#34;huggingface/transformers-pytorch-gpu:latest&amp;#34; \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; --command &amp;#34;python train.py --epochs 5 --batch_size 32&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="troubleshooting-移行時に直面する典型的な摩擦点"&gt;Troubleshooting: 移行時に直面する典型的な摩擦点
-&lt;/h2&gt;&lt;p&gt;サーバーレス環境への移行には、ステートレスな実行モデルに起因するいくつかの課題が存在します。&lt;/p&gt;
-&lt;h3 id="1-データの永続化とチェックポイントの消失"&gt;1. データの永続化とチェックポイントの消失
-&lt;/h3&gt;&lt;p&gt;Self-hosted Runnerではローカルディスクに保存されていた学習済みモデルやログは、Hugging Face Jobsの終了とともに破棄されます。解決策として、学習スクリプト内で &lt;code&gt;huggingface_hub&lt;/code&gt; ライブラリを使用し、各エポック終了時またはジョブ完了時に &lt;code&gt;upload_file&lt;/code&gt; や &lt;code&gt;Repository.push_to_hub&lt;/code&gt; を呼び出し、成果物を直接Hugging Face Hubまたは外部S3ストレージへ同期させる必要があります。&lt;/p&gt;
-&lt;h3 id="2-コンテナイメージのビルドオーバーヘッド"&gt;2. コンテナイメージのビルドオーバーヘッド
-&lt;/h3&gt;&lt;p&gt;ジョブ実行のたびに依存関係を &lt;code&gt;pip install&lt;/code&gt; すると、起動時間が長大化します。解決策として、必要なライブラリをプリインストールしたカスタムDockerイメージを事前にビルドし、Hugging Faceのコンテナレジストリに登録しておくことで、ジョブのコールドスタート時間を最小限に抑えます。&lt;/p&gt;
-&lt;h2 id="運用整合性の検証"&gt;運用整合性の検証
-&lt;/h2&gt;&lt;p&gt;デプロイ後、ジョブが正しくプロビジョニングされ、リソースが解放されているかをターミナルから確認します。以下のログは、CLIを通じてジョブのステータスを監視した際の出力例です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ huggingface-cli jobs list
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;JOB ID NAME STATUS COMPUTE CREATED
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;---------------------------------------------------------------------------------------
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;job-9a2b3c4d finetune-opt-125m RUNNING gpu-a10g-s 2024-06-05 10:15
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ huggingface-cli jobs logs job-9a2b3c4d
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;SYSTEM&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Provisioning compute: gpu-a10g-small...
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;SYSTEM&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Pulling image: huggingface/transformers-pytorch-gpu:latest...
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;USER&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Starting training script...
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;USER&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Epoch 1/5 - loss: 0.8421 - accuracy: 0.72
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;USER&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Epoch 2/5 - loss: 0.6104 - accuracy: 0.81
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;[&lt;/span&gt;SYSTEM&lt;span style="color:#f92672"&gt;]&lt;/span&gt; Job completed successfully. Tearing down resources.
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
-&lt;/h2&gt;&lt;p&gt;GitHub Actions Self-hosted RunnerからHugging Face Jobsへの移行は、単なるツールの変更ではなく、インフラ管理の抽象化を意味します。サーバーレスGPUを採用することで、チームは「インスタンスの稼働率」という低レイヤーの監視から解放され、モデルの精度向上やデータパイプラインの改善といった本来の価値創造にリソースを再分配することが可能になります。特に、不定期に大規模な計算リソースを必要とする研究開発環境において、このアーキテクチャ転換はコスト効率と開発速度の両面で極めて有効な戦略となります。&lt;/p&gt;</description></item><item><title>AWSインフラのプロビジョニングとDockerベースCI/CDパイプラインの実装</title><link>https://klifehack.com/p/aws-ec2-docker-cicd-pipeline/</link><pubDate>Sat, 06 Jun 2026 10:13:37 +0900</pubDate><guid>https://klifehack.com/p/aws-ec2-docker-cicd-pipeline/</guid><description>&lt;p&gt;本稿では、コマース決済アプリケーションのデプロイメントにおける、手動のAWSインフラ構築からDockerおよびGitHub Actionsを用いた完全自動化CI/CDパイプラインへの移行プロセスについて記述します。ネットワーク環境の構成、HTTPS実装の変遷、Spring Bootエコシステム内での依存関係の競合解決、およびコンテナ化によるクラウドデプロイメントの実装詳細を網羅します。&lt;/p&gt;
-&lt;h2 id="1-awsインフラストラクチャの構成"&gt;1. AWSインフラストラクチャの構成
-&lt;/h2&gt;&lt;h3 id="11-ネットワークアーキテクチャ"&gt;1.1 ネットワークアーキテクチャ
-&lt;/h3&gt;&lt;p&gt;カスタムVPC（Virtual Private Cloud）内に基礎となるインフラを構築しました。リソースの分離を目的として、パブリックおよびプライベートサブネットを実装し、インターネットゲートウェイ（IGW）とルートテーブルを構成してトラフィックフローを制御しています。&lt;/p&gt;
-&lt;h3 id="12-コンピュートレイヤー-ec2"&gt;1.2 コンピュートレイヤー (EC2)
-&lt;/h3&gt;&lt;p&gt;アプリケーションは、コスト効率とパフォーマンスを考慮し、ARMアーキテクチャを採用したAmazon EC2 &lt;b&gt;t4g.small&lt;/b&gt; インスタンス上で稼働しています。ランタイムには Amazon Corretto 17 (OpenJDK 17.0.19) を採用しました。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf install java-17-amazon-corretto -y
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;java -version
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Output: openjdk version &amp;#34;17.0.19&amp;#34; 2026-04-21 LTS&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="13-データベースレイヤー-rds"&gt;1.3 データベースレイヤー (RDS)
-&lt;/h3&gt;&lt;p&gt;永続データ管理のために、マネージドMySQLインスタンスをプロビジョニングしました。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Engine:&lt;/b&gt; MySQL 8.0.43&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Instance Class:&lt;/b&gt; db.t4g.micro&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Provisioning Script:&lt;/b&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws rds create-db-instance &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --db-instance-identifier commerce-db &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --db-instance-class db.t4g.micro &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --engine mysql &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --engine-version 8.0.43 &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --master-username admin &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --master-user-password &lt;span style="color:#f92672"&gt;[&lt;/span&gt;PASSWORD_REDACTED&lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --allocated-storage &lt;span style="color:#ae81ff"&gt;20&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --db-subnet-group-name commerce-subnet-group &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --publicly-accessible &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --region ap-northeast-2
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2-https構成とドメイン管理"&gt;2. HTTPS構成とドメイン管理
-&lt;/h2&gt;&lt;h3 id="21-初期実装-caddy--nipio"&gt;2.1 初期実装: Caddy &amp;amp; nip.io
-&lt;/h3&gt;&lt;p&gt;プロトタイプ段階では、自動TLS機能を備えたCaddyとnip.ioワイルドカードDNSサービスを組み合わせてHTTPSを実装しました。ARM64環境への対応のため、バイナリを直接取得する手法をとっています。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -L &lt;span style="color:#e6db74"&gt;&amp;#34;https://github.com/caddyserver/caddy/releases/download/v2.8.4/caddy_2.8.4_linux_arm64.tar.gz&amp;#34;&lt;/span&gt; -o caddy.tar.gz
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tar -xzf caddy.tar.gz
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mv caddy /usr/local/bin/
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="22-本番環境実装-acm--alb"&gt;2.2 本番環境実装: ACM &amp;amp; ALB
-&lt;/h3&gt;&lt;p&gt;本番環境への移行に伴い、AWS Certificate Manager (ACM) と Application Load Balancer (ALB) を用いた構成にアップグレードしました。Route 53でドメイン管理を行い、ALBでHTTPSトラフィックを終端してEC2ターゲットグループへ転送する構造です。&lt;/p&gt;
-&lt;h2 id="3-spring-cloud-awsの互換性問題と解決"&gt;3. Spring Cloud AWSの互換性問題と解決
-&lt;/h2&gt;&lt;h3 id="31-技術的競合の分析"&gt;3.1 技術的競合の分析
-&lt;/h3&gt;&lt;p&gt;AWS Parameter Storeによる環境変数管理を目的として spring-cloud-aws 依存関係を導入した際、Spring Boot 4.xとの間で深刻な互換性問題が発生しました。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Error Log:&lt;/b&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;java.lang.NoSuchMethodError: &amp;#39;org.springframework.boot.ConfigurableBootstrapContext 
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;org.springframework.boot.context.config.ConfigDataLocationResolverContext.getBootstrapContext()&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-回避策の実装"&gt;3.2 回避策の実装
-&lt;/h3&gt;&lt;p&gt;依存関係のバージョンを 3.1.1 から 3.3.0 へ更新しても NoSuchMethodError が解消されなかったため、当該依存関係を削除し、JAR実行時に環境変数を直接注入する戦略に切り替えました。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nohup java -jar commerce-payment-application-0.0.1-SNAPSHOT.jar &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --spring.profiles.active&lt;span style="color:#f92672"&gt;=&lt;/span&gt;prod &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --PROD_DB_URL&lt;span style="color:#f92672"&gt;=&lt;/span&gt;jdbc:mysql://&lt;span style="color:#f92672"&gt;[&lt;/span&gt;RDS_ENDPOINT&lt;span style="color:#f92672"&gt;]&lt;/span&gt;:3306/commerce_db &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --PROD_DB_USERNAME&lt;span style="color:#f92672"&gt;=&lt;/span&gt;admin &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --PROD_DB_PASSWORD&lt;span style="color:#f92672"&gt;=[&lt;/span&gt;PASSWORD_REDACTED&lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --PROD_JWT_SECRET&lt;span style="color:#f92672"&gt;=[&lt;/span&gt;SECRET_KEY_REDACTED&lt;span style="color:#f92672"&gt;]&lt;/span&gt; &amp;gt; ~/app.log 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &amp;amp;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-docker-cicd-パイプラインの構築"&gt;4. Docker CI/CD パイプラインの構築
-&lt;/h2&gt;&lt;h3 id="41-コンテナ化-dockerfile"&gt;4.1 コンテナ化 (Dockerfile)
-&lt;/h3&gt;&lt;p&gt;Amazon Corretto 17をベースイメージとし、AWS環境に最適化したコンテナイメージを作成しました。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-dockerfile" data-lang="dockerfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;FROM&lt;/span&gt; &lt;span style="color:#e6db74"&gt;amazoncorretto:17&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;WORKDIR&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/app&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;COPY&lt;/span&gt; commerce-payment-application-0.0.1-SNAPSHOT.jar app.jar&lt;span style="color:#960050;background-color:#1e0010"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;ENTRYPOINT&lt;/span&gt; [&lt;span style="color:#e6db74"&gt;&amp;#34;java&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;-jar&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;app.jar&amp;#34;&lt;/span&gt;]&lt;span style="color:#960050;background-color:#1e0010"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-github-actionsによる自動ワークフロー"&gt;4.2 GitHub Actionsによる自動ワークフロー
-&lt;/h3&gt;&lt;p&gt;dev ブランチへのプッシュをトリガーに、ビルド、Docker Hubへのプッシュ、EC2へのデプロイを自動化するパイプラインを構築しました。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deploy to EC2&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;: [ &lt;span style="color:#ae81ff"&gt;dev ]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;deploy&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Checkout&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v3&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Set up JDK 17&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/setup-java@v3&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;with&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;java-version&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;17&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;distribution&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;corretto&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Build with Gradle&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;./gradlew build -x test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Docker Build &amp;amp; Push&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker build -t ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest .
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker push ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deploy on EC2&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;appleboy/ssh-action@master&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;with&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;host&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.EC2_HOST }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;username&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ec2-user&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.EC2_KEY }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker pull ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker stop commerce-app || true
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker rm commerce-app || true
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker run -d --name commerce-app --restart=always -p 8080:8080 \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -e SPRING_PROFILES_ACTIVE=prod \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -e PROD_DB_URL=${{ secrets.PROD_DB_URL }} \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -e PROD_DB_USERNAME=${{ secrets.PROD_DB_USERNAME }} \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -e PROD_DB_PASSWORD=${{ secrets.PROD_DB_PASSWORD }} \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; -e PROD_JWT_SECRET=${{ secrets.PROD_JWT_SECRET }} \
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; ${{ secrets.DOCKER_USERNAME }}/commerce-payment:latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-トラブルシューティングログ"&gt;5. トラブルシューティング・ログ
-&lt;/h2&gt;&lt;table&gt;
+&lt;h2 id="3-スキップトリガーの選定基準"&gt;3. スキップトリガーの選定基準
+&lt;/h2&gt;&lt;p&gt;条件付きスキップを導入する際、どのトリガーを採用すべきかは組織の運用ポリシーに依存します。&lt;/p&gt;
+&lt;table&gt;
  &lt;thead&gt;
  &lt;tr&gt;
- &lt;th style="text-align: left"&gt;事象&lt;/th&gt;
- &lt;th style="text-align: left"&gt;原因&lt;/th&gt;
- &lt;th style="text-align: left"&gt;解決策&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;スキップ戦略&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;実装メカニズム&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;メリット&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;デメリット&lt;/th&gt;
  &lt;/tr&gt;
  &lt;/thead&gt;
  &lt;tbody&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;Spring Cloud AWS 競合&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Spring Boot 4.xとの互換性欠如&lt;/td&gt;
- &lt;td style="text-align: left"&gt;依存関係を削除し、環境変数の直接注入を採用&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;パスベース (&lt;code&gt;paths-ignore&lt;/code&gt;)&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;特定の拡張子やディレクトリの変更時にスキップ&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・完全自動化が可能&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;RDS 接続失敗&lt;/td&gt;
- &lt;td style="text-align: left"&gt;エンドポイントのタイポ&lt;/td&gt;
- &lt;td style="text-align: left"&gt;DNSエンドポイント文字列の修正&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・開発者の手動操作が不要&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・必須ステータスチェックとの競合が発生する&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;Hibernate テーブルエラー&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ddl-auto: validate の失敗&lt;/td&gt;
- &lt;td style="text-align: left"&gt;初回起動時に ddl-auto: create を適用&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・コード内のコメントのみの修正に対応できない&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;Caddy インストール失敗&lt;/td&gt;
- &lt;td style="text-align: left"&gt;ARMアーキテクチャの不一致&lt;/td&gt;
- &lt;td style="text-align: left"&gt;arm64用バイナリを明示的にダウンロード&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;PRタイトルベース&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;PRタイトルに &lt;code&gt;[ci skip]&lt;/code&gt; などの文言を含める&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・PR一覧からスキップ意図が明確にわかる&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;Docker 権限エラー&lt;/td&gt;
- &lt;td style="text-align: left"&gt;デーモンへのアクセス権限不足&lt;/td&gt;
- &lt;td style="text-align: left"&gt;sudo実行またはユーザーグループの調整&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・設定が容易&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・開発者の誤操作によるスキップリスクがある&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ラベルベース&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;PRに &lt;code&gt;ci-skip&lt;/code&gt; ラベルを付与&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・権限管理が可能（レビュー担当者のみラベル付与を許可など）&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;・ラベル付与の手間が発生する&lt;/td&gt;
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;h2 id="lessons-learned"&gt;Lessons Learned
-&lt;/h2&gt;&lt;p&gt;本プロジェクトを通じて、環境設定の分離とセキュリティの重要性が再確認されました。application-local.yaml を .gitignore で除外し、機密情報を GitHub Secrets で管理することで、ソースコードへの露出を防止しています。また、インフラ構築においては RDS を EC2 より先にプロビジョニングし、同一 VPC 内でのセキュリティグループ制御を厳格に行うことが、安定したクラウドアーキテクチャ構築の要諦です。&lt;/p&gt;</description></item><item><title>GitHub ActionsとSelf-Hosted RunnerによるKubernetesデプロイ自動化の実装</title><link>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</link><pubDate>Thu, 04 Jun 2026 18:02:34 +0900</pubDate><guid>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</guid><description>&lt;h2 id="1-概要と目的"&gt;1. 概要と目的
-&lt;/h2&gt;&lt;p&gt;GitHub ActionsとローカルのKubernetes環境を統合し、ソースコードのプッシュからデプロイまでを完全に自動化するCI/CDパイプラインを構築します。手動介入を排除し、ローリングアップデートを自動的に実行するワークフローの確立を目的とします。&lt;/p&gt;
-&lt;p&gt;&lt;b&gt;ターゲットワークフロー:&lt;/b&gt;&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;Git Push:&lt;/b&gt; 開発者が &lt;code&gt;master&lt;/code&gt; ブランチへコードをプッシュ。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Docker Build:&lt;/b&gt; GitHub Actionsがコンテナイメージのビルドをトリガー。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Docker Push:&lt;/b&gt; ビルドされたイメージをDockerHub等のレジストリへプッシュ。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Kubernetes Update:&lt;/b&gt; クラスターが新しいイメージをプルし、ローリングアップデートを実行。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="2-kubernetes接続の確立と認証設定"&gt;2. Kubernetes接続の確立と認証設定
-&lt;/h2&gt;&lt;p&gt;GitHub Actionsが外部からクラスターを操作するためには、適切な認証情報（kubeconfig）の定義が不可欠です。&lt;/p&gt;
-&lt;h3 id="21-kubeconfigの抽出"&gt;2.1 Kubeconfigの抽出
-&lt;/h3&gt;&lt;p&gt;まず、ローカル環境で現在の接続情報を確認し、必要なデータを抽出します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config view
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;このコマンドから出力されるYAML構造には、クラスターのサーバーURL、証明書データ、およびユーザーコンテキストが含まれます。これをGitHub Secretsに登録しますが、単純なコピー＆ペーストでは改行コードやインデントの崩れにより、PEMブロックのパースエラーが発生するリスクがあります。&lt;/p&gt;
-&lt;h3 id="22-base64エンコーディングによるデータ保護"&gt;2.2 Base64エンコーディングによるデータ保護
-&lt;/h3&gt;&lt;p&gt;証明書データの整合性を保つため、kubeconfigファイルをBase64でエンコードしてからGitHub Secretsに登録する手法を採用します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Windows PowerShell環境での実行例&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&lt;span style="color:#66d9ef"&gt;Convert&lt;/span&gt;]::ToBase64String([&lt;span style="color:#66d9ef"&gt;IO.File&lt;/span&gt;]::ReadAllBytes(&lt;span style="color:#e6db74"&gt;&amp;#34;C:\Users\Administrator\.kube\config&amp;#34;&lt;/span&gt;))
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;取得した文字列をGitHubリポジトリの &lt;code&gt;Settings &amp;gt; Secrets and variables &amp;gt; Actions&lt;/code&gt; に &lt;code&gt;KUBE_CONFIG&lt;/code&gt; という名前で保存します。💡 &lt;b&gt;Base64エンコード&lt;/b&gt;は、CI環境におけるバイナリデータの破損を防ぐための標準的なプラクティスです。&lt;/p&gt;
-&lt;h2 id="3-ワークフローの定義とトラブルシューティング"&gt;3. ワークフローの定義とトラブルシューティング
-&lt;/h2&gt;&lt;h3 id="31-初期ワークフロー構成-githubworkflowsdocker-buildyml"&gt;3.1 初期ワークフロー構成 (&lt;code&gt;.github/workflows/docker-build.yml&lt;/code&gt;)
-&lt;/h3&gt;&lt;p&gt;イメージのビルド、プッシュ、およびデプロイを一貫して実行する初期の定義を構成します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Build and Deploy&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;master&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;build-and-deploy&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Checkout&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Docker Login&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;docker/login-action@v3&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;with&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;username&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.DOCKER_USERNAME }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;password&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ secrets.DOCKER_PASSWORD }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Build Docker Image&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker build -t ${{ secrets.DOCKER_USERNAME }}/my-tomcat:latest .&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Push Docker Image&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker push ${{ secrets.DOCKER_USERNAME }}/my-tomcat:latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Set kube config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; mkdir -p ~/.kube
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;${{ secrets.KUBE_CONFIG }}&amp;#34; | base64 -d &amp;gt; ~/.kube/config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deploy to Kubernetes&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; kubectl rollout restart deployment tomcat-deployment&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-pemパースエラーの解決"&gt;3.2 PEMパースエラーの解決
-&lt;/h3&gt;&lt;p&gt;GitHub Actionsのログに &lt;code&gt;error: unable to load root certificates: unable to parse bytes as PEM block&lt;/code&gt; が出力される場合、Secretsからデコードされたファイル形式が不正である可能性が高いです。⚠️ 前述のBase64エンコード手法を適用し、ワークフロー内で &lt;code&gt;base64 -d&lt;/code&gt; を用いて復元することで、この問題を確実に回避できます。&lt;/p&gt;
-&lt;h2 id="4-self-hosted-runnerの導入"&gt;4. Self-Hosted Runnerの導入
-&lt;/h2&gt;&lt;h3 id="41-ネットワーク境界の課題"&gt;4.1 ネットワーク境界の課題
-&lt;/h3&gt;&lt;p&gt;GitHubが提供するホスト型ランナー（ubuntu-latest等）を使用する場合、ローカル環境のDocker Desktop（&lt;code&gt;kubernetes.docker.internal&lt;/code&gt;）への名前解決ができず、接続エラーが発生します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Unable to connect to the server: dial tcp: lookup kubernetes.docker.internal: no such host
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;この課題を解決するため、ローカルネットワーク内で動作する &lt;b&gt;Self-Hosted Runner&lt;/b&gt; を導入し、内部リソースへの直接アクセスを可能にします。&lt;/p&gt;
-&lt;h3 id="42-windows環境へのインストール手順"&gt;4.2 Windows環境へのインストール手順
-&lt;/h3&gt;&lt;p&gt;GitHubリポジトリの &lt;code&gt;Settings &amp;gt; Actions &amp;gt; Runners&lt;/code&gt; から「New self-hosted runner」を選択します。OSに「Windows」を指定し、提供されるPowerShellスクリプトを実行してランナーを構成します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ランナーの配置と設定&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir actions-runner; cd actions-runner
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# (GitHubから提供されるトークンを使用して設定を実行)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.\config.cmd --url https&lt;span style="color:#960050;background-color:#1e0010"&gt;:&lt;/span&gt;//github.com/[&lt;span style="color:#66d9ef"&gt;USER&lt;/span&gt;]/[&lt;span style="color:#66d9ef"&gt;REPO&lt;/span&gt;] --token [&lt;span style="color:#66d9ef"&gt;TOKEN&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.\run.cmd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="43-ワークフローの修正"&gt;4.3 ワークフローの修正
-&lt;/h3&gt;&lt;p&gt;ランナーの指定を &lt;code&gt;self-hosted&lt;/code&gt; に変更し、ローカル環境でのジョブ実行を有効化します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;self-hosted&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-クロスプラットフォームにおけるコマンドの互換性"&gt;5. クロスプラットフォームにおけるコマンドの互換性
-&lt;/h2&gt;&lt;p&gt;Windows上のランナーでシェルを実行する場合、Linux標準の &lt;code&gt;mkdir -p&lt;/code&gt; 等のコマンドが失敗することがあります。🛠️ PowerShellの構文に合わせてステップを調整し、環境依存のエラーを排除する必要があります。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Set kube config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;shell&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;powershell&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if (!(Test-Path &amp;#34;$HOME\.kube&amp;#34;)) {
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; New-Item -ItemType Directory -Path &amp;#34;$HOME\.kube&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; }
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String(&amp;#34;${{ secrets.KUBE_CONFIG }}&amp;#34;)) | Out-File &amp;#34;$HOME\.kube\config&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="6-errimagepullの解析とマニフェストの調整"&gt;6. ErrImagePullの解析とマニフェストの調整
-&lt;/h2&gt;&lt;p&gt;デプロイ後にPodが &lt;code&gt;ErrImagePull&lt;/code&gt; 状態になる場合、以下の要因を検証する必要があります。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;レジストリへのプッシュ失敗:&lt;/b&gt; イメージがDockerHubに正しく存在するか確認。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Pull Policyの不一致:&lt;/b&gt; &lt;code&gt;imagePullPolicy: Always&lt;/code&gt; が設定されている場合、ローカルにイメージが存在しても常に外部レジストリからの取得を試みます。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;開発環境においてローカルキャッシュのイメージを優先的に使用する場合は、&lt;code&gt;Deployment.yaml&lt;/code&gt; を以下のように修正します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;apiVersion&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;apps/v1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;kind&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Deployment&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;tomcat2-deployment&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;template&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;tomcat&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;abungard/my-tomcat:latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;imagePullPolicy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;IfNotPresent&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="7-結論と今後の展望"&gt;7. 結論と今後の展望
-&lt;/h2&gt;&lt;p&gt;今回の実装を通じて、GitHub Actionsを用いたCI/CDパイプライン構築における重要な知見が得られました。特に、証明書データのBase64による保護は、CI環境での認証エラーを防ぐための極めて有効な手段です。また、ローカル環境へのデプロイにおいては、ネットワークの到達性を確保するためにSelf-Hosted Runnerが不可欠であることを再確認しました。今後は、&lt;code&gt;latest&lt;/code&gt; タグの運用からGit SHAを用いたバージョン管理への移行、およびArgoCD等のGitOpsツールの導入を検討し、より堅牢なデプロイフローの構築を目指します。&lt;/p&gt;</description></item><item><title>npmエコシステムにおけるサプライチェーン攻撃「Mini Shai-Hulud」の技術解析</title><link>https://klifehack.com/p/npm-typosquatting-mini-shai-hulud-analysis/</link><pubDate>Sat, 30 May 2026 12:33:07 +0900</pubDate><guid>https://klifehack.com/p/npm-typosquatting-mini-shai-hulud-analysis/</guid><description>&lt;h1 id="npmサプライチェーン攻撃mini-shai-huludの解析レポートbunランタイムを悪用した高度な認証情報窃取手法"&gt;npmサプライチェーン攻撃「Mini Shai-Hulud」の解析レポート：Bunランタイムを悪用した高度な認証情報窃取手法
-&lt;/h1&gt;&lt;p&gt;2026年5月28日、npmエコシステムにおいて「Mini Shai-Hulud」と命名された高度なサプライチェーン攻撃キャンペーンが確認されました。この攻撃は、わずか4時間の間に14個の悪意のあるパッケージを配布し、クラウド環境およびCI/CDパイプラインから高価値な認証情報を即座に抽出することを目的としています。本稿では、この攻撃の技術的な実行フロー、ステルス性を高めるための進化、およびインフラエンジニアが講じるべき防御策について解析します。&lt;/p&gt;
-&lt;h2 id="1-攻撃の起点タイポスクワッティングとメタデータ偽装"&gt;1. 攻撃の起点：タイポスクワッティングとメタデータ偽装
-&lt;/h2&gt;&lt;p&gt;攻撃者は、企業環境で広く利用されているOpenSearchやElasticSearchに関連するエコシステムを標的にしました。&lt;b&gt;vpmdhaj&lt;/b&gt;という識別子の新規メンテナアカウントにより、以下の巧妙な手法が用いられました。&lt;/p&gt;
+&lt;h2 id="4-運用ガバナンスと本番cdへの影響"&gt;4. 運用ガバナンスと本番CDへの影響
+&lt;/h2&gt;&lt;p&gt;CIスキップは強力な機能ですが、乱用されると未検証のコードがメインブランチに混入するリスクを高めます。以下のガイドラインを策定することを推奨します。&lt;/p&gt;
 &lt;ul&gt;
-&lt;li&gt;&lt;b&gt;タイポスクワッティング&lt;/b&gt;: &lt;code&gt;opensearch-setup&lt;/code&gt;や&lt;code&gt;env-config-manager&lt;/code&gt;といった、公式のユーティリティパッケージと誤認しやすい名称を採用。開発者の入力ミスや、公式ツールであるという先入観を悪用します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;メタデータの操作&lt;/b&gt;: パッケージの&lt;code&gt;package.json&lt;/code&gt;内のリポジトリURLを、実際のOpenSearch公式GitHubリポジトリに書き換えることで、自動監査ツールや開発者の目視確認を欺く工作がなされていました。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;スキップ禁止対象の定義&lt;/b&gt;: 以下のファイルを変更するPRでは、タイトルに関わらずCIスキップを禁止します。&lt;/li&gt;
+&lt;li&gt;認証・認可ロジック&lt;/li&gt;
+&lt;li&gt;データベースマイグレーションスクリプト（DDL/DML）&lt;/li&gt;
+&lt;li&gt;インフラ定義ファイル（Terraform, CloudFormationなど）&lt;/li&gt;
+&lt;li&gt;Dockerfileおよびコンテナオーケストレーション設定&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;.github/workflows/&lt;/code&gt; 以下のCI/CD定義自体&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;本番CDパイプラインとの分離&lt;/b&gt;: PRフェーズでのCIスキップは許容しても、メインブランチマージ後のデプロイ（CD）パイプラインでは&lt;b&gt;スキップを許可しない&lt;/b&gt;設計にします。マージ後の成果物作成およびステージング環境へのデプロイ時には、常にフルテストとビルドを実行することで、最終的な安全性を担保します。&lt;/li&gt;
 &lt;/ul&gt;
-&lt;h2 id="2-実行メカニズムnpmライフサイクルホックの悪用"&gt;2. 実行メカニズム：npmライフサイクルホックの悪用
-&lt;/h2&gt;&lt;p&gt;この攻撃の極めて危険な点は、開発者がパッケージを&lt;code&gt;require()&lt;/code&gt;や&lt;code&gt;import&lt;/code&gt;で明示的に呼び出す必要がないことです。攻撃コードは、npmの標準機能である&lt;code&gt;preinstall&lt;/code&gt;ホックを利用して実行されます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-json" data-lang="json"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;opensearch-setup&amp;#34;&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;version&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;1.0.0&amp;#34;&lt;/span&gt;,
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;scripts&amp;#34;&lt;/span&gt;: {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;preinstall&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;node ./scripts/setup.js&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;開発者がターミナルで&lt;code&gt;npm install &amp;lt;package-name&amp;gt;&lt;/code&gt;を実行した瞬間、npmクライアントは自動的に&lt;code&gt;preinstall&lt;/code&gt;スクリプトをトリガーします。これにより、静的解析やコードレビューが行われる前に、悪意のあるペイロードがローカル環境やビルドサーバー上で即座に実行されます。&lt;/p&gt;
-&lt;h2 id="3-ステルス性の進化第2世代gen-2ステージャーの分析"&gt;3. ステルス性の進化：第2世代（Gen-2）ステージャーの分析
-&lt;/h2&gt;&lt;p&gt;「Mini Shai-Hulud」キャンペーンでは、短期間のうちに検知回避技術が進化しました。特に第2世代における「Living off the Land (LotL)」への移行は注目すべき点です。&lt;/p&gt;
-&lt;h4 id="第1世代-gen-1"&gt;第1世代 (Gen-1)
-&lt;/h4&gt;&lt;p&gt;初期のペイロードは、攻撃者のC2（Command and Control）サーバーに直接接続し、二次的なバイナリをダウンロードする形式でした。これはネットワークの外部接続監視（Egress Monitoring）によって比較的容易に検知可能です。&lt;/p&gt;
-&lt;h4 id="第2世代-gen-2-living-off-the-land-lotl"&gt;第2世代 (Gen-2): Living off the Land (LotL)
-&lt;/h4&gt;&lt;p&gt;検知を回避するため、攻撃者は正規のバイナリを悪用する手法へと移行しました。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;正規ランタイムの取得&lt;/b&gt;: スクリプトは、公式のGitHubリリースページ（&lt;code&gt;github.com/oven-sh/bun/releases/download&lt;/code&gt;）から、署名済みの正規&lt;b&gt;Bunランタイム (v1.3.13)&lt;/b&gt;を直接ダウンロードします。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ペイロードの実行&lt;/b&gt;: パッケージ内に隠蔽された約195KBの悪意のあるスクリプトを、ダウンロードした正規のBunランタイムを使用して実行します。これにより、EDR（Endpoint Detection and Response）システム上では、信頼されたバイナリによる標準的なプロセスとして処理され、異常検知をすり抜けます。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="4-標的資産とポストエクスプロイトの影響"&gt;4. 標的資産とポストエクスプロイトの影響
-&lt;/h2&gt;&lt;p&gt;実行されたペイロードは、クラウドネイティブ環境の「心臓部」を標的にスキャンを開始します。特にAWS環境とCI/CDパイプラインが主要なターゲットとなります。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;AWSインフラの認証情報窃取&lt;/b&gt;:&lt;/li&gt;
-&lt;li&gt;EC2インスタンスメタデータサービス (IMDSv2) およびECSタスクメタデータへのアクセスを試行し、一時的なIAMロール情報を取得します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;16以上のAWSリージョン&lt;/b&gt;にわたり、AWS Secrets Managerを自動スキャンし、APIキー、データベース認証情報、暗号化キーを抽出します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;CI/CDパイプラインの乗っ取り&lt;/b&gt;:&lt;/li&gt;
-&lt;li&gt;実行環境がGitHub Actionsであるかを識別し、環境変数に格納された&lt;code&gt;GITHUB_TOKEN&lt;/code&gt;やその他のシークレットを標的にします。これにより、リポジトリの操作や、正規のビルド成果物へのバックドア注入が可能になります。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;サプライチェーンの連鎖的侵害&lt;/b&gt;:&lt;/li&gt;
-&lt;li&gt;盗み出したnpmデプロイトークンを使用して、被害者が管理する他の正規オープンソースパッケージに不正なアップデートを公開し、被害を拡大させます。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="5-推奨される防御策と緩和策"&gt;5. 推奨される防御策と緩和策
-&lt;/h2&gt;&lt;p&gt;このような高流動的なサプライチェーン攻撃から環境を保護するために、以下の技術的統制を推奨します。&lt;/p&gt;
-&lt;h4 id="i-スクリプトの自動実行無効化"&gt;I. スクリプトの自動実行無効化
-&lt;/h4&gt;&lt;p&gt;ライフサイクルホックの悪用を防ぐ最も効果的な手段は、インストール時のスクリプト実行を明示的に禁止することです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; npm install --ignore-scripts
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; npm config set ignore-scripts true
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="ii-認証情報の即時ローテーション"&gt;II. 認証情報の即時ローテーション
-&lt;/h4&gt;&lt;p&gt;2026年5月28日以降にアクティブだったビルド環境や、不審なパッケージをインストールした形跡がある場合は、以下の情報を直ちに更新してください。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;AWS IAMユーザーおよびSTS一時認証情報&lt;/li&gt;
-&lt;li&gt;HashiCorp Vaultアクセストークン&lt;/li&gt;
-&lt;li&gt;GitHub ActionsのPersonal Access Tokens (PAT) およびリポジトリシークレット&lt;/li&gt;
-&lt;li&gt;npmレジストリのパブリッシングトークン&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h4 id="iii-ネットワークおよびプロセスの監視強化"&gt;III. ネットワークおよびプロセスの監視強化
-&lt;/h4&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;外部接続フィルタリング&lt;/b&gt;: Node.jsやpnpmプロセスから、&lt;code&gt;github.com&lt;/code&gt;のリリースセクションへの予期しないバイナリダウンロードが発生していないか監視してください。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;プロセス監査&lt;/b&gt;: 環境変数 &lt;code&gt;__DAEMONIZED=1&lt;/code&gt; を伴って初期化されたプロセスの有無を確認してください。これは「Mini Shai-Hulud」がバックグラウンドで永続化を試みる際のシグネチャの一つです。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="6-結論"&gt;6. 結論
-&lt;/h2&gt;&lt;p&gt;「Mini Shai-Hulud」は、正規のランタイムを悪用してセキュリティ製品を回避する、現代的なサプライチェーン攻撃の典型例です。サードパーティの依存関係を「デフォルトで信頼しない」ゼロトラストの原則に基づき、依存関係のロック（&lt;code&gt;package-lock.json&lt;/code&gt;等の厳格な運用）とスクリプト実行の制限を徹底することが不可欠です。&lt;/p&gt;
-&lt;h2 id="summary"&gt;Summary
+&lt;h2 id="関連資料"&gt;関連資料
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;攻撃手法&lt;/b&gt;: タイポスクワッティング、&lt;code&gt;preinstall&lt;/code&gt;ホックによる即時実行、Bunランタイムを用いたLotL攻撃。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;主な標的&lt;/b&gt;: AWS Secrets Manager、GitHub Actionsトークン、npmデプロイトークン。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;対策&lt;/b&gt;: &lt;code&gt;--ignore-scripts&lt;/code&gt;の徹底、不審なバイナリダウンロードの監視、および侵害が疑われる場合の迅速なトークンローテーション。&lt;/package-name&gt;&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>GitHub ActionsとWindows Self-Hosted RunnerによるKubernetesデプロイ自動化時のエラー解決</title><link>https://klifehack.com/p/github-actions-windows-runner-kubernetes/</link><pubDate>Fri, 22 May 2026 13:53:12 +0900</pubDate><guid>https://klifehack.com/p/github-actions-windows-runner-kubernetes/</guid><description>&lt;h2 id="-kubeconfigのpemブロック解析エラーunable-to-parse-bytes-as-pem-blockの解決"&gt;🛠️ KubeconfigのPEMブロック解析エラー（unable to parse bytes as PEM block）の解決
-&lt;/h2&gt;&lt;p&gt;GitHub Actionsのワークフロー実行時に、Kubernetesクラスターへの認証処理で以下のエラーが発生しました。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;error: unable to load root certificates: unable to parse bytes as PEM block
-Error: Process completed with exit code 1.
-&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="発生原因"&gt;発生原因
-&lt;/h3&gt;&lt;p&gt;GitHub Secretsにローカルの &lt;b&gt;&lt;mark&gt;kubeconfig&lt;/mark&gt;&lt;/b&gt; ファイルのYAMLテキストを直接コピー＆ペーストして保存した際、改行コード（\n と \r\n）の不整合やインデントの崩れ、Base64エンコードされた証明書データの末尾欠損が発生し、証明書データ（PEM形式）のパースに失敗しました。&lt;/p&gt;
-&lt;h3 id="修正手順"&gt;修正手順
-&lt;/h3&gt;&lt;p&gt;データの破損を防ぐため、Windows環境の kubeconfig ファイルをBase64文字列にエンコードしてからGitHub Secretsに登録します。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;WindowsのPowerShellを開き、以下のコマンドを実行して kubeconfig をBase64エンコードします。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&lt;span style="color:#66d9ef"&gt;Convert&lt;/span&gt;]::ToBase64String([&lt;span style="color:#66d9ef"&gt;IO.File&lt;/span&gt;]::ReadAllBytes(\&lt;span style="color:#e6db74"&gt;&amp;#34;C:\\Users\\Administrator\\.kube\\config\&amp;#34;&lt;/span&gt;))
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;出力された1行の長いBase64文字列をコピーします。&lt;/p&gt;
-&lt;ol start="2"&gt;
-&lt;li&gt;
-&lt;p&gt;GitHubリポジトリの「Settings」→「Secrets and variables」→「Actions」から、既存の &lt;code&gt;KUBE_CONFIG&lt;/code&gt; を削除し、コピーしたBase64文字列を新しい値として再登録します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;ワークフローファイル（&lt;code&gt;.github/workflows/docker-build.yml&lt;/code&gt;）のデコード処理を以下のように修正します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Set kube config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; mkdir -p ~/.kube
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo \&amp;#34;${{ secrets.KUBE_CONFIG }}\&amp;#34; | base64 -d &amp;gt; ~/.kube/config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="-クラウドラナーからのdns解決失敗kubernetesdockerinternal6443-no-such-hostの解決"&gt;🛠️ クラウドラナーからのDNS解決失敗（kubernetes.docker.internal:6443: no such host）の解決
-&lt;/h2&gt;&lt;p&gt;証明書エラーの解決後、デプロイステップで以下のネットワークタイムアウトおよびDNS解決エラーが発生しました。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;E0528 01:43:09.437587 2260 memcache.go:265] \&amp;#34;Unhandled Error\&amp;#34; err=\&amp;#34;couldn&amp;#39;t get current server API group list: Get \\\&amp;#34;https://kubernetes.docker.internal:6443/api?timeout=32s\\\&amp;#34;: dial tcp: lookup kubernetes.docker.internal on 127.0.0.53:53: no such host\&amp;#34;
-Unable to connect to the server: dial tcp: lookup kubernetes.docker.internal on 127.0.0.53:53: no such host
-&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="発生原因-1"&gt;発生原因
-&lt;/h3&gt;&lt;p&gt;GitHub Actionsの標準ホストランナー（&lt;code&gt;runs-on: ubuntu-latest&lt;/code&gt;）は、GitHubが提供するクラウド上の仮想マシンで実行されます。そのため、ローカル開発環境（Docker Desktop）のプライベートDNSである &lt;code&gt;kubernetes.docker.internal&lt;/code&gt; を解決できず、ローカルのKubernetes APIサーバーにルーティングできません。&lt;/p&gt;
-&lt;h3 id="修正手順-1"&gt;修正手順
-&lt;/h3&gt;&lt;p&gt;ローカルネットワーク内のリソースに直接アクセスするため、ローカルマシン上に &lt;b&gt;&lt;mark&gt;Self-Hosted Runner&lt;/mark&gt;&lt;/b&gt; を構築します。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;
-&lt;p&gt;GitHubリポジトリの「Settings」→「Actions」→「Runners」から「New self-hosted runner」を選択し、OSに「Windows」を指定します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;ローカルのPowerShellで以下のコマンドを実行し、ランナーパッケージをダウンロードして展開します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir actions-runner
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd actions-runner
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Invoke-WebRequest -Uri https&lt;span style="color:#960050;background-color:#1e0010"&gt;:&lt;/span&gt;//github.com/actions/runner/releases/download/v2.334.&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;/actions-runner-win-x64-&lt;span style="color:#ae81ff"&gt;2.334&lt;/span&gt;.0.zip -OutFile actions-runner-win-x64-&lt;span style="color:#ae81ff"&gt;2.334&lt;/span&gt;.0.zip
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Add-Type -AssemblyName System.IO.Compression.FileSystem
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&lt;span style="color:#66d9ef"&gt;System.IO.Compression.ZipFile&lt;/span&gt;]::ExtractToDirectory(\&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$PWD&lt;span style="color:#e6db74"&gt;/actions-runner-win-x64-2.334.0.zip\&amp;#34;&lt;/span&gt;, \&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$PWD&lt;span style="color:#e6db74"&gt;\&amp;#34;&lt;/span&gt;)
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol start="3"&gt;
-&lt;li&gt;画面に表示されたトークンを使用してランナーを登録します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.\\config.cmd --url https&lt;span style="color:#960050;background-color:#1e0010"&gt;:&lt;/span&gt;//github.com/giturl-id/tomcat-k8s --token &amp;lt;your_token&amp;gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol start="4"&gt;
-&lt;li&gt;ランナーを起動します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-powershell" data-lang="powershell"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.\\run.cmd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol start="5"&gt;
-&lt;li&gt;ワークフローファイルの実行環境ターゲットを修正します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 変更前&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 変更後&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;self-hosted&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="-windows環境でのmkdir--pコマンド実行エラーの解決"&gt;🛠️ Windows環境でのmkdir -pコマンド実行エラーの解決
-&lt;/h2&gt;&lt;p&gt;実行環境をWindowsのSelf-Hosted Runnerに切り替えた際、ディレクトリ作成ステップで以下のエラーが発生しました。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;mkdir : An item with the specified name C:\\Users\\Administrator\\.kube already exists.
-At C:\\study\\tomcat\\actions-runner\\_work\\_temp\\836d0b14-98fc-4377-a457-faf5123b7885.ps1:2 char:1
-+ mkdir -p ~/.kube
-+ ~~~~~~~~~~~~~~~
- + CategoryInfo : ResourceExists: (C:\\Users\\Administrator\\.kube:String) [New-Item], IOException
- + FullyQualifiedErrorId : DirectoryExist,Microsoft.PowerShell.Commands.NewItemCommand
-&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="発生原因-2"&gt;発生原因
-&lt;/h3&gt;&lt;p&gt;WindowsのSelf-Hosted Runnerでは、GitHub ActionsのステップがデフォルトでPowerShell上で実行されます。PowerShellにおいて &lt;code&gt;mkdir&lt;/code&gt; は &lt;code&gt;New-Item -ItemType Directory&lt;/code&gt; のエイリアスであり、&lt;code&gt;-p&lt;/code&gt; オプションが存在しません。また、作成対象のディレクトリが既に存在する場合、PowerShellは &lt;code&gt;IOException&lt;/code&gt; をスローして終了コード &lt;code&gt;1&lt;/code&gt; で異常終了します。&lt;/p&gt;
-&lt;h3 id="修正手順-2"&gt;修正手順
-&lt;/h3&gt;&lt;p&gt;PowerShellのネイティブ構文を使用し、ディレクトリの存在確認を行ってから作成するロジックに変更します。また、Base64のデコード処理も.NETのランタイム機能を使用してPowerShell内で完結させます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Set kube config&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;shell&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;powershell&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if (!(Test-Path \&amp;#34;$HOME\\.kube\&amp;#34;)) {
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; New-Item -ItemType Directory -Path \&amp;#34;$HOME\\.kube\&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; }
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; 
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; [System.Text.Encoding]::UTF8.GetString(
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; [System.Convert]::FromBase64String(\&amp;#34;${{ secrets.KUBE_CONFIG }}\&amp;#34;)
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; ) | Out-File \&amp;#34;$HOME\\.kube\\config\&amp;#34; -Encoding utf8&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="-kubernetesポッドのイメージプルエラーerrimagepullの解決"&gt;🛠️ Kubernetesポッドのイメージプルエラー（ErrImagePull）の解決
-&lt;/h2&gt;&lt;p&gt;デプロイ実行後、ポッドのステータスが &lt;code&gt;ErrImagePull&lt;/code&gt; となり、コンテナが起動しない現象が発生しました。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl get pods
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 出力結果:&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# NAME READY STATUS RESTARTS AGE&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# tomcat2-deployment-59d4ff8df8-cwwb2 0/1 ErrImagePull 0 9s&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="発生原因-3"&gt;発生原因
-&lt;/h3&gt;&lt;p&gt;マニフェストファイル（&lt;code&gt;Deployment.yaml&lt;/code&gt;）内の &lt;code&gt;imagePullPolicy&lt;/code&gt; が &lt;code&gt;Always&lt;/code&gt; に設定されているため、ローカルのDockerキャッシュにイメージが存在する場合でも、Kubernetesは外部レジストリ（DockerHubなど）へ最新イメージの問い合わせを強制します。イメージがリモートレジストリにプッシュされていない、または認証情報が不足している場合、このプル処理が失敗します。&lt;/p&gt;
-&lt;h3 id="修正手順-3"&gt;修正手順
-&lt;/h3&gt;&lt;p&gt;開発環境においてローカルビルドしたイメージを直接使用する場合、&lt;code&gt;imagePullPolicy&lt;/code&gt; を &lt;code&gt;IfNotPresent&lt;/code&gt; に変更して外部レジストリへの問い合わせをスキップさせます。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;code&gt;Deployment.yaml&lt;/code&gt; のコンテナ定義を以下のように修正します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;tomcat&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;abungard/my-tomcat:latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;imagePullPolicy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;IfNotPresent&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol start="2"&gt;
-&lt;li&gt;既存のデプロイを削除し、再適用します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl delete deployment tomcat2-deployment
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl apply -f Deployment.yaml
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol start="3"&gt;
-&lt;li&gt;ポッドの起動状態を確認します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl get pods
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ステータスが &lt;code&gt;Running&lt;/code&gt; に遷移していることを確認します。&lt;/p&gt;
-&lt;pre tabindex="0"&gt;&lt;code&gt;NAME READY STATUS RESTARTS AGE
-tomcat2-deployment-59d4ff8df8-cwwb2 1/1 Running 0 12s
-&lt;/code&gt;&lt;/pre&gt;</description></item></channel></rss>
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions" target="_blank" rel="noopener"
+ &gt;docs.github.com · control jobs with conditions&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;マージ後に GitHub Actions のテストが消えたら&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>GitHub Actions だけが Kubernetes に接続できないとき</title><link>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</link><pubDate>Thu, 04 Jun 2026 18:02:34 +0900</pubDate><guid>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</guid><description>&lt;p&gt;手元の端末とランナーで同じ操作をしても、参照する設定と経路は別です。ジョブが始まらない場合と、開始後に kubectl が失敗する場合を切り分けます。&lt;/p&gt;
+&lt;h2 id="実行された環境を特定する"&gt;実行された環境を特定する
+&lt;/h2&gt;&lt;p&gt;待機中なら runs-on のラベル、ランナーグループの利用範囲、オンライン状態を確認します。実行中なら信頼できるジョブ内で次を確認します。staging は対象の名前空間に置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get deployments -n staging
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n staging get deployments
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最後に成功した段階から考える"&gt;最後に成功した段階から考える
+&lt;/h2&gt;&lt;p&gt;current-context の成功は設定を読めたことを示すだけです。名前解決や接続待ちで止まれば、ランナー側の DNS と API エンドポイントへの経路を確認します。&lt;/p&gt;
+&lt;p&gt;can-i が no なら主体、名前空間、操作を照合します。一覧取得は list 権限が必要です。get が yes でも一覧が拒否されたら can-i list deployments で比較します。&lt;/p&gt;
+&lt;p&gt;証明書の解析に失敗したら、改行の欠落や二重エンコードを配布元で点検します。Base64 は元に戻せる表現です。設定全文や復号した認証情報をログへ出力せず、証明書の検証も維持します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/" &gt;Keycloak でログインできても Pod のログだけ読めないとき&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

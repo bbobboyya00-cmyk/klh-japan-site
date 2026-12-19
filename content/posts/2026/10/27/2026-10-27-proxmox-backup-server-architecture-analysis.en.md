@@ -1,28 +1,23 @@
 ---
-title: "Proxmox Backup Server Deduplication Mechanism and Backup Operations Design"
 slug: "proxmox-backup-server-architecture-analysis"
 date: 2026-10-27T10:50:02+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Outlines chunk-based deduplication, encryption boundary constraints, internal mechanisms of Live Restore, and operational troubleshooting procedures in Proxmox Backup Server."
 categories: ["Linux System Admin"]
-tags: ["proxmox-backup"]
 author: "K-Life Hack"
+title: "Why Proxmox backup transfer size differs from restore size"
+description: "Pick a backup with a small transfer. Distinguish new chunks sent from the full logical restore size and test opening a restored file in isolation."
+tags: ["proxmox-backup"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-As virtualization infrastructure scales, the proliferation of virtual machines (VMs) and data storage expansion lead to prolonged backup windows. Designs that routinely repeat conventional full image backups inevitably suffer from network bandwidth exhaustion and soaring storage costs, significantly impeding the reduction of RPO (Recovery Point Objective).
+Pick a backup with a small transfer. Distinguish new chunks sent from the full logical restore size and test opening a restored file in isolation.
 
-
-Proxmox Backup Server (PBS) is a backup solution designed to optimize data transfer and reduce storage consumption. This article outlines the internal architecture of PBS, deduplication mechanisms, encryption boundary constraints, and operational troubleshooting.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Differential Transfer and Chunk-Based Deduplication Architecture
 
 PBS features a differential transfer mechanism leveraging QEMU dirty bitmaps. Because it detects and transfers only modified blocks, bandwidth consumption is significantly reduced.
-
-
 
 ```
 +-----------------------------------------------------------------------+
@@ -45,8 +40,6 @@ PBS features a differential transfer mechanism leveraging QEMU dirty bitmaps. Be
 
 Backup data is split into variable-sized chunks averaging approximately 4MB, and a SHA-256 hash is calculated for each chunk.
 
-
-
 ### Deduplication Operating Principles
 
 * <b>Reference Count Optimization</b>: When a chunk hash that already exists in the same datastore is detected, only the reference count (index manifest) of the existing chunk is updated, avoiding duplicate writes of actual data.
@@ -57,13 +50,9 @@ Backup data is split into variable-sized chunks averaging approximately 4MB, and
 
 When client-side encryption (AES-256-GCM) is used in PBS, data is encrypted on the Proxmox VE host side prior to transfer. Ciphertexts processed with different encryption keys generate different hash values that cannot be decrypted, even if the source data is identical; therefore, <b>deduplication does not function across different keys</b>. When designing multi-tenant environments, the tradeoff between security isolation and deduplication efficiency must be evaluated.
 
-
-
 ## Manifest Index and Live Restore
 
 Unlike traditional incremental backups, PBS maintains an independent manifest file for each backup point.
-
-
 
 ```
 +-----------------------------------------------------------------------+
@@ -78,25 +67,17 @@ Unlike traditional incremental backups, PBS maintains an independent manifest fi
 
 During restoration, there is no need to sequentially apply a differential chain; any restore point can be accessed directly in a single pass by reading the chunks referenced by the manifest.
 
-
 Additionally, the <b>Live Restore</b> feature for QEMU VMs enables immediate VM startup without waiting for full data restoration to complete. When the guest OS issues an access request to an untransferred region, the corresponding chunks are prioritized, fetched over the network, and allocated.
-
-
 
 ## Data Integrity Verification
 
 To address silent data corruption (bit rot) and storage failures, PBS executes periodic verification jobs (Verification Tasks).
 
-
-
 * <b>Unencrypted Chunks</b>: Verified by recalculating SHA-256 hashes.
 * <b>Encrypted Chunks</b>: Because the PBS server side does not hold decryption keys, integrity checks are performed using data structure checksums (CRC-32).
 
 ## Troubleshooting
-
 Operational failure patterns in PBS environments and their respective remediation workflows are structured as follows.
-
-
 
 ### 1. Drop in Deduplication Efficiency Due to Encryption Key Mismatch
 
@@ -130,8 +111,6 @@ proxmox-backup-manager task log UPID:pbs-server:00001234:00005678:datastore1
 
 Verification logs capture datastore status and network port listening states on a PBS node.
 
-
-
 ```text
 # proxmox-backup-manager datastore status datastore1
 ┌────────────┬──────────────┬──────────────┬──────────────┬──────────────┐
@@ -159,3 +138,7 @@ tcp   LISTEN 0      4096                *:8007            *:*    users:(("proxmo
 
 Proxmox Backup Server balances storage efficiency and restore speed through chunk-based deduplication and differential transfers. However, failing to establish client encryption policies, secure sufficient network bandwidth, and automate periodic verification jobs can hinder rapid recovery during failures. Designing with a thorough understanding of these architectural characteristics and conducting prior validation is recommended.
 
+## Further reading
+
+- [pbs.proxmox.com · maintenance](https://pbs.proxmox.com/docs/maintenance.html)
+- [Test a one-file restore from an append-only restic repository](/en/p/restic-rest-server-append-only-backup/)

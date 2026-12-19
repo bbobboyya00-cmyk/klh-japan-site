@@ -1,17 +1,19 @@
 ---
-title: "Amazon EKS環境におけるArgo CDとHelmを用いたGitOps同期制御の実装構造"
 slug: "eks-argo-cd-helm-gitops-reconciliation"
 date: 2026-12-05T10:06:35+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Amazon EKS環境におけるArgo CDとHelmを用いたGitOps運用の設計ノート。ミュータブルタグによる同期障害の抑止機構とコミットハッシュ連動の差分検知制御を解説します。"
 categories: ["DevOps Logistics"]
-tags: ["argocd", "helm", "eks", "kubectl", "gitops"]
 author: "K-Life Hack"
+title: "Argo CD が Synced でも新しいイメージが動かない理由"
+description: "Git の変更、Helm の描画結果、稼働中の imageID を並べます。タグを再利用すると、イメージを更新しても Pod テンプレートに差分が出ない場合があります。"
+tags: ["argocd", "helm", "eks"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-Kubernetesクラスタの運用規模がマイクロサービス化に伴って拡大すると、手動の<code>kubectl apply</code>やCIパイプラインからの直接デプロイは構成ドリフトとトレーサビリティの喪失を招きます。クラスタの運用状態（Live State）と設定定義（Desired State）の乖離を防ぎ、人的介入による誤設定を排除するためには、Gitリポジトリを唯一の信頼できる情報源（Single Source of Truth）として宣言的に同期するGitOpsパイプラインの導入が求められます。特にHelmチャートによるマニフェスト共通化とArgo CDによる継続的差分検知を組み合わせる環境では、コンテナイメージのタグ管理や同期ライフサイクルの設計が配信信頼性を左右します。
+Git の変更、Helm の描画結果、稼働中の imageID を並べます。タグを再利用すると、イメージを更新しても Pod テンプレートに差分が出ない場合があります。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## デプロイメントライフサイクルの分離構造
 
@@ -52,7 +54,7 @@ GitOpsアプローチでは、ビジネスロジックを管理するアプリ�
 
 基底となるHelmテンプレート（`templates/deployment.yaml`）は以下のように抽象化されます。
 
-```yaml
+```text
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -134,7 +136,7 @@ resources:
 
 Argo CDのドリフト検知アルゴリズムは、Gitリポジトリから生成された期待マニフェスト文字列と、クラスタのAPI Serverが保持するリソース定義の差分評価に基づきます。
 
-$$\Delta = \text{Desired State (Git)} - \text{Live State (EKS)}$$
+`Git desired state ↔ live resources`
 
 コンテナレジストリ側で`latest`タグの内容が新しいバイナリに上書きプッシュされても、GitOpsリポジトリ内の`image.tag`が`latest`のままであれば、文字列としての差分は存在しません。Argo CDはクラスタ状態を`Synced`および`Healthy`と判定し、EKSクラスタ上では古いコンテナイメージが動作し続ける問題が発生します。
 
@@ -158,7 +160,7 @@ $$\Delta = \text{Desired State (Git)} - \text{Live State (EKS)}$$
 
 同期を実行すると、Kubernetes Deployment Controllerが段階的に新しいPodを起動し、Readiness Probeの成功を確認した後に古いPodを終了するローリングアップデートを安全に進行させます。
 
-## Troubleshooting
+## 問題の切り分け
 
 GitOps連携において発生しやすい設定齟齬と対応手順を整理します。
 
@@ -183,7 +185,7 @@ kubectl -n argocd logs deployment/argocd-repo-server -c argocd-repo-server --tai
 kubectl -n production describe pod -l app.kubernetes.io/name=profile-api
 ```
 
-## 稼働検証ログ
+## 出力例
 
 Argo CD CLIおよび`kubectl`を用いた同期状態とローリングアップデート完了時の検証プロトコルログです。
 
@@ -192,7 +194,7 @@ $ argocd app get profile-api-production
 Name:               argocd/profile-api-production
 Server:             https://kubernetes.default.svc
 Namespace:          production
-URL:                https://argocd.internal.net/applications/profile-api-production
+URL:                https://argocd.example.com/applications/profile-api-production
 Repo:               https://github.com/internal-corp/gitops-manifests.git
 Target:             main
 Path:               apps/profile-api/envs/production
@@ -218,8 +220,13 @@ profile-api-service-78f9c8d57-m4z7q   1/1     Running   0          71s   10.0.13
 profile-api-service-78f9c8d57-k8w2c   1/1     Running   0          50s   10.0.11.89    ip-10-0-11-12.ap-northeast-1.compute.internal
 ```
 
-## Operational Notes
+## 運用時の注意点
 
 * <b>設定リポジトリの分離</b>: アプリケーションコードとKubernetes構成定義を物理的に別リポジトリとすることで、CI権限とクラスタ反映権限の最小化を担保できます。
 * <b>タグの一意性担保</b>: コンテナイメージタグをGitコミットSHAと完全に一元化することで、Argo CDによる差分検知を正常に機能させ、障害発生時のコミット単位のロールバックを可能にします。
 * <b>手動同期の併用</b>: 本番運用環境においては、`OutOfSync`検知後の同期トリガーを手動実行またはメンテナンスタスクに限定することで、意図しないタイミングでのローリングアップデート開始を抑止できます。
+
+## 関連資料
+
+- [argo-cd.readthedocs.io](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+- [Docker でイメージを更新しても古い画面が残るとき](/p/docker-image-orchestration-and-persistence/)

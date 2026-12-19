@@ -2,7 +2,7 @@
 title: "Webサーバアーキテクチャの変遷と責務分離における設計比較"
 slug: "web-server-architecture-nginx-evolution"
 date: 2026-08-31T10:11:19+09:00
-draft: false
+draft: true
 image: ""
 description: "ApacheからNginxへの移行背景、プロセス駆動とイベント駆動のI/O多重化モデルの差異、クラウドネイティブ環境における責務分離の設計パターンを技術的に分析・解説します。"
 categories: ["Backend Architecture"]

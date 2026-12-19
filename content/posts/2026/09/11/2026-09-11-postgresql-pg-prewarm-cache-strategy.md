@@ -1,19 +1,19 @@
 ---
-title: "pg_prewarmによるPostgreSQL Shared Buffersの事前ロードとAuroraスケーリング制御"
 slug: "postgresql-pg-prewarm-cache-strategy"
 date: 2026-09-11T10:30:15+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "PostgreSQLのコールドスタート時におけるShared Buffers枯渇とレイテンシ増大の回避策として、pg_prewarmモジュールおよびautoprewarmワーカーの内部挙動、AWS Aurora構成での自動化手順を検証します。"
 categories: ["Backend Architecture"]
-tags: ["postgresql", "pg_prewarm", "aws-aurora", "shared-buffers", "database-performance"]
 author: "K-Life Hack"
+title: "PostgreSQL の再起動後にどの表を先読みするか"
+description: "同じ検索を再起動直後と二度目に比較します。表全体を先読みする前に、よく使う索引と表のどちらで読み取りが増えるかを確認します。"
+tags: ["postgresql", "pg_prewarm", "aws-aurora"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャの運用において、データベースノードの再起動やメンテナンス直後は、メモリ上のShared Buffersが初期化された状態（コールドスタート）となります。この状態で高トラフィックが流入した場合、PostgreSQLはデータブロックをストレージから同期的に読み込む必要が生じ、ディスクI/Oのボトルネックおよびクエリレイテンシの大幅な悪化を引き起こします。
+同じ検索を再起動直後と二度目に比較します。表全体を先読みする前に、よく使う索引と表のどちらで読み取りが増えるかを確認します。
 
-このようなウォームアップ遅延を未然に防止し、予測可能なI/Oパフォーマンスを確保するため、標準モジュールである<code>pg_prewarm</code>を用いたキャッシュの事前ロード技術と、PostgreSQL 11以降で利用可能な<code>autoprewarm</code>バックグラウンドワーカーの動作メカニズムを整理します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## pg_prewarmの基本構造と動作モード
 
@@ -96,7 +96,7 @@ PostgreSQL起動時、専用のバックグラウンドワーカーが`autoprewa
 3. AWS Lambdaが起動し、新レプリカノードへ接続。
 4. 事前に定義されたクリティカルテーブル群に対して`pg_prewarm`を実行し、トラフィックルーティング前にキャッシュを完成させます。
 
-## Troubleshooting
+## 問題の切り分け
 
 ### 1. Cache Thrashing（キャッシュスラッシング）の発生
 対象リレーションのサイズが設定されている<code>shared_buffers</code>の総容量を超えている状態で<code>mode =&gt; 'buffer'</code>を実行すると、Clock Sweepアルゴリズムにより古いバッファが即座に押し出され、メモリ圧迫と不要なI/Oアロケーションが発生します。
@@ -114,37 +114,42 @@ SHOW shared_buffers;
 
 <b>回避策</b>: ブロック範囲を区切ったスクリプト化を行い、実行間隔（sleep）を挟みながら分散ロードを実施します。
 
-## Operational Verification Protocol
+## 動作確認の例
 
 以下は、<code>pg_prewarm</code>実行前後のバッファロード状態を<code>pg_buffercache</code>拡張機能を用いて検証したターミナル出力のログ例です。
 
 ```text
 $ psql -U postgres -d production_db -c "SELECT relname, pg_size_pretty(pg_relation_size(oid)) FROM pg_class WHERE relname = 'orders';"
- relname | pg_size_pretty 
+ relname | pg_size_pretty
 ---------+----------------
  orders  | 256 MB
 (1 row)
 
 $ psql -U postgres -d production_db -c "SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath('orders'::regclass)::name;"
- count 
+ count
 -------
      12
 (1 row)
 
 $ psql -U postgres -d production_db -c "SELECT pg_prewarm('orders', 'buffer');"
- pg_prewarm 
+ pg_prewarm
 ------------
       32768
 (1 row)
 
 $ psql -U postgres -d production_db -c "SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath('orders'::regclass)::name;"
- count 
+ count
 -------
   32768
 (1 row)
 ```
 
-## Configuration Notes
+## 設定時の注意点
 
 - `pg_prewarm`によるバッファロードはメモリピン留めを意味しないため、読み込み後も標準のClock Sweepアルゴリズムによるページ押し出しの対象となります。
 - 大規模なデータベース運用では、`autoprewarm`によるバックグラウンド更新間隔（`pg_prewarm.autoprewarm_interval`）の書き込みコストとデータ精度のトレードオフを検討の上でパラメータ設定を行う必要があります。
+
+## 関連資料
+
+- [www.postgresql.org · pgprewarm](https://www.postgresql.org/docs/current/pgprewarm.html)
+- [SQLite の複合インデックスで並べ替えが消える条件](/p/b-tree-index-architecture-optimization/)

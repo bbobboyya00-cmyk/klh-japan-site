@@ -1,4 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Transit-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/transit-gateway/</link><description>Recent content in Transit-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/transit-gateway/index.xml" rel="self" type="application/rss+xml"/><item><title>マルチクラウド接続を安定化させる動的BGPとTransit Gatewayの設計</title><link>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</link><pubDate>Wed, 07 Oct 2026 10:25:41 +0900</pubDate><guid>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</guid><description>&lt;p&gt;マルチクラウド環境の拡大に伴い、AWS、Azure、GCP、およびオンプレミスデータセンター間を静的ルーティングや個別のIPSec VPNで相互接続する従来の手法は、運用限界を迎えています。ノード数やVPC/VNetの増加に伴うルート情報の肥大化、手動設定によるヒューマンエラー、障害発生時のフェイルオーバー遅延は、システムの可用性を著しく低下させます。本稿では、AWS Transit Gateway（TGW）を中心としたハブ＆スポークトポロジに、動的BGP（Border Gateway Protocol）ルーティングと専用線（Direct Connect、ExpressRoute）を統合し、耐障害性とスケーラビリティを両立するマルチクラウドネットワークアーキテクチャを設計・検証します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Transit-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/transit-gateway/</link><description>Recent content in Transit-Gateway on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/transit-gateway/index.xml" rel="self" type="application/rss+xml"/><item><title>Transit Gateway を通る通信で戻り経路がないとき</title><link>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</link><pubDate>Wed, 07 Oct 2026 10:25:41 +0900</pubDate><guid>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</guid><description>&lt;p&gt;送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="1-マルチクラウドネットワークにおける課題と解決策"&gt;1. マルチクラウドネットワークにおける課題と解決策
 &lt;/h2&gt;&lt;h3 id="a-ネットワーク管理の複雑化"&gt;A. ネットワーク管理の複雑化
 &lt;/h3&gt;&lt;ul&gt;
@@ -101,21 +106,21 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list AZURE-ALLOWED-IN
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
+&lt;h2 id="4-問題の切り分け"&gt;4. 問題の切り分け
 &lt;/h2&gt;&lt;h3 id="a-bgp-asnの競合と重複"&gt;A. BGP ASNの競合と重複
 &lt;/h3&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; マルチクラウド環境でプライベートASN（64512〜65534）を設計する際、異なるクラウドプロバイダーやオンプレミス拠点で同一のASNを重複して割り当ててしまうと、BGPのループ防止機能（AS-Pathによるループ検知）によりルートが拒否され、通信断が発生します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; 💡 クラウドおよびオンプレミス全体を網羅する一元的なASN管理台帳を作成し、重複を排除します。AWS TGW（デフォルト: 64512）とオンプレミス（例: 65001）で明確にASNを分離します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; クラウドおよびオンプレミス全体を網羅する一元的なASN管理台帳を作成し、重複を排除します。AWS TGW（デフォルト: 64512）とオンプレミス（例: 65001）で明確にASNを分離します。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3 id="b-ルートリークとルーティングループ"&gt;B. ルートリークとルーティングループ
 &lt;/h3&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; AWSから学習したルートを、フィルタリングなしにそのままAzureに再広告（Advertise）してしまうと、クラウド間で意図しないトランジットトラフィックが発生し、回線帯域の逼迫やルーティングループを引き起こします。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; ⚠️ 境界ルータにおいて、プレフィックスリスト（&lt;code&gt;prefix-list&lt;/code&gt;）およびルートマップ（&lt;code&gt;route-map&lt;/code&gt;）を厳格に適用します。自組織が所有するローカルプレフィックスのみを広告し、他クラウドから学習したルートは再広告しないようインバウンド・アウトバウンド双方でフィルタリングを徹底します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; 境界ルータにおいて、プレフィックスリスト（&lt;code&gt;prefix-list&lt;/code&gt;）およびルートマップ（&lt;code&gt;route-map&lt;/code&gt;）を厳格に適用します。自組織が所有するローカルプレフィックスのみを広告し、他クラウドから学習したルートは再広告しないようインバウンド・アウトバウンド双方でフィルタリングを徹底します。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;h3 id="c-非対称ルーティングasymmetric-routing"&gt;C. 非対称ルーティング（Asymmetric Routing）
 &lt;/h3&gt;&lt;ul&gt;
 &lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; 送信トラフィックがAWS Direct Connect経由で送信され、返りのトラフィックがAzure ExpressRouteを経由するような非対称ルーティングが発生すると、ステートフルファイアウォールによってパケットが破棄されます。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; 🛠️ BGPの &lt;code&gt;AS-Path Prepending&lt;/code&gt; を使用して、バックアップ経路のASパス長を意図的に引き伸ばし、優先経路（プライマリパス）を明示的に制御します。また、必要に応じて &lt;code&gt;Local Preference&lt;/code&gt; を調整し、送信トラフィックの経路を固定します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; BGPの &lt;code&gt;AS-Path Prepending&lt;/code&gt; を使用して、バックアップ経路のASパス長を意図的に引き伸ばし、優先経路（プライマリパス）を明示的に制御します。また、必要に応じて &lt;code&gt;Local Preference&lt;/code&gt; を調整し、送信トラフィックの経路を固定します。&lt;/li&gt;
 &lt;/ul&gt;
 &lt;hr&gt;
 &lt;h2 id="5-運用検証コマンドとステータス確認"&gt;5. 運用検証コマンドとステータス確認
@@ -150,5 +155,11 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2 169.254.100.1 (169.254.100.1) 2.114 ms 2.085 ms 2.051 ms
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 3 172.16.10.100 (172.16.10.100) 3.452 ms 3.411 ms 3.389 ms
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="6-operational-notes"&gt;6. Operational Notes
-&lt;/h2&gt;&lt;p&gt;マルチクラウドにおける動的ルーティングの導入は、単に接続性を確保するだけでなく、運用の簡素化と障害復旧の自動化を実現するための基盤です。BGPキープアライブタイマーやホールドタイムの最適化（例: BFD（Bidirectional Forwarding Detection）の併用）を行うことで、物理リンク障害発生時にミリ秒単位での高速フェイルオーバーが可能になります。プレフィックスフィルタリングの標準化とASパス制御を徹底し、予測可能で堅牢なマルチクラウドネットワークを維持することが、インフラ全体の信頼性を担保する鍵となります。&lt;/p&gt;</description></item></channel></rss>
+&lt;h2 id="6-運用時の注意点"&gt;6. 運用時の注意点
+&lt;/h2&gt;&lt;p&gt;マルチクラウドにおける動的ルーティングの導入は、単に接続性を確保するだけでなく、運用の簡素化と障害復旧の自動化を実現するための基盤です。BGPキープアライブタイマーやホールドタイムの最適化（例: BFD（Bidirectional Forwarding Detection）の併用）を行うことで、物理リンク障害発生時にミリ秒単位での高速フェイルオーバーが可能になります。プレフィックスフィルタリングの標準化とASパス制御を徹底し、予測可能で堅牢なマルチクラウドネットワークを維持することが、インフラ全体の信頼性を担保する鍵となります。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · tgw route tables&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/bgp-session-troubleshooting-fsm-analysis/" &gt;BGP が Established なのに経路が見えないとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

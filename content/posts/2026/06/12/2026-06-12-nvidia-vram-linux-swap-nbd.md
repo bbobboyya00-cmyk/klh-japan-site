@@ -2,7 +2,7 @@
 title: "NVIDIA GPUのVRAMをLinuxスワップ領域として活用するNBD-VRAMのアーキテクチャと実装"
 slug: "nvidia-vram-linux-swap-nbd"
 date: 2026-06-12T10:07:01+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "NVIDIA GPUのVRAMをLinuxの高速なスワップ階層として再利用する「NBD-VRAM」の内部アーキテクチャ、導入手順、および運用上の制約事項について解説します。"

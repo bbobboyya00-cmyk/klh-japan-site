@@ -1,19 +1,17 @@
 ---
-title: "Linux環境におけるSSHブルートフォース攻撃ログ解析とFail2ban動的防御の構築"
 slug: "ssh-bruteforce-log-analysis-fail2ban-mitigation"
 date: 2026-07-31T10:03:37+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Linux認証ログの解析パイプライン構築とFail2banを用いた自動IP遮断メカニズムの導入、SSHハードニング手法について解説します。"
 categories: ["Linux System Admin"]
-tags: ["fail2ban"]
 author: "K-Life Hack"
+title: "Fail2ban が SSH の失敗を数えていないとき"
+description: "保存済みのログを使い、対象時刻、認証ログの取得元、フィルターの一致を順に確認します。試験のために実際のログイン失敗を繰り返す必要はありません。"
+tags: ["fail2ban"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インターネットに公開されているLinuxサーバーのデフォルトSSHポート（TCP 22）は、自動化されたボットネットによる辞書攻撃やブルートフォース攻撃に常時晒されています。ノード数が増加するインフラ運用において、手動でファイアウォールルールを更新して攻撃IPをブロックする手法は人為的ミスの原因となり、レスポンス速度の観点からも限界を迎えます。
-
-本稿では、<code>/var/log/auth.log</code> に記録される認証試行ログの解析パイプラインを構築し、Fail2banを活用して netfilter（iptables）へ動的にパケットドロップルールを注入する侵入防止システム（IPS）の構成手順を整理します。
+保存済みのログを使い、対象時刻、認証ログの取得元、フィルターの一致を順に確認します。試験のために実際のログイン失敗を繰り返す必要はありません。
 
 ## 認証ログ構造とテキスト解析パイプライン
 
@@ -55,7 +53,7 @@ findtime = 10m
 bantime  = 1h
 ```
 
-💡 <b>主要パラメーターの定義:</b>
+<b>主要パラメーターの定義:</b>
 
 ・<b>maxretry</b>: 指定時間内に許容する最大失敗回数です。
 
@@ -73,7 +71,7 @@ IPSの導入に加えて、SSHデーモン自体の設定（<code>/etc/ssh/sshd_
 
 3. <b>パスワード認証の無効化</b>: <code>PasswordAuthentication no</code> を設定し、公開鍵認証のみを許可することで辞書攻撃を排除します。
 
-## Troubleshooting
+## 問題の切り分け
 
 Fail2ban導入時によく直面するトラブルシューティングと対処法です。
 
@@ -81,17 +79,17 @@ Fail2ban導入時によく直面するトラブルシューティングと対処
 
 Ubuntu 22.04以降やrsyslogが標準で無効化されている環境では、<code>/var/log/auth.log</code> が生成されずFail2banが起動失敗することがあります。
 
-⚠️ <b>症状</b>: <code>fail2ban.service</code> 起動時に <code>Have not found any log file for sshd jail</code> エラーが発生します。
+<b>症状</b>: <code>fail2ban.service</code> 起動時に <code>Have not found any log file for sshd jail</code> エラーが発生します。
 
-🛠️ <b>対策</b>: <code>/etc/fail2ban/jail.local</code> の <code>[sshd]</code> セクションに <code>backend = systemd</code> を明示的に指定し、journaldからログを直接読み込むよう変更します。
+<b>対策</b>: <code>/etc/fail2ban/jail.local</code> の <code>[sshd]</code> セクションに <code>backend = systemd</code> を明示的に指定し、journaldからログを直接読み込むよう変更します。
 
 ### 2. iptables/nftables バックエンドの競合
 
 OSのカーネルバージョンによってパケットフィルターのバックエンド（iptables-legacy vs nftables）が異なり、BANルールが正しく注入されない場合があります。
 
-🛠️ <b>対策</b>: <code>fail2ban-client status sshd</code> を実行し、<code>Banned IP list</code> にIPが追加されているにもかかわらず通信が通る場合は、<code>/etc/fail2ban/jail.conf</code> 内の <code>banaction</code> を <code>iptables-multiport</code> から <code>nftables</code> や <code>nftables-multiport</code> に切り替えます。
+<b>対策</b>: <code>fail2ban-client status sshd</code> を実行し、<code>Banned IP list</code> にIPが追加されているにもかかわらず通信が通る場合は、<code>/etc/fail2ban/jail.conf</code> 内の <code>banaction</code> を <code>iptables-multiport</code> から <code>nftables</code> や <code>nftables-multiport</code> に切り替えます。
 
-## Configuration Notes
+## 設定時の注意点
 
 システムの稼働状態およびBANルールの適用状況を確認するためのターミナル実行ログ例です。
 
@@ -119,7 +117,12 @@ Status for the jail: sshd
 
 # iptables -L f2b-sshd -n -v
 Chain f2b-sshd (1 references)
- pkts bytes target     prot opt in     out     source               destination         
+ pkts bytes target     prot opt in     out     source               destination
     6   360 REJECT     all  --  *      *       192.168.56.120       0.0.0.0/0            reject-with icmp-port-unreachable
  1250 82000 RETURN     all  --  *      *       0.0.0.0/0            0.0.0.0/0
 ```
+
+## 関連資料
+
+- [github.com · wiki](https://github.com/fail2ban/fail2ban/wiki)
+- [auditd の記録が転送先にだけ届かない場合](/p/linux-process-audit-rsyslog-implementation/)

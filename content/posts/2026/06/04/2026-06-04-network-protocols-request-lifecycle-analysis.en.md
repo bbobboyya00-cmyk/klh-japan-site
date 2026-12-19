@@ -2,7 +2,7 @@
 title: "Network Protocols and Request Lifecycle Structure in Backend Design"
 slug: "network-protocols-request-lifecycle-analysis"
 date: 2026-06-04T10:09:58+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical guide for backend engineers covering the OSI 7-layer model, the evolution from HTTP/1.1 to HTTP/3, DNS resolution flows, the operating principles of reverse proxies and L4/L7 load balancers, and the end-to-end request lifecycle."

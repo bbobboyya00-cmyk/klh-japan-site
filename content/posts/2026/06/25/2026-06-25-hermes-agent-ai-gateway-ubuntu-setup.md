@@ -2,7 +2,7 @@
 title: "Ubuntu 24.04 LTSにおけるHermes Agentの導入とAI Gatewayによるシステム管理の抽象化"
 slug: "hermes-agent-ai-gateway-ubuntu-setup"
 date: 2026-06-25T10:23:33+09:00
-draft: false
+draft: true
 image: ""
 description: "Ubuntu 24.04 LTS環境におけるHermes Agentの導入手順と、OpenAI Codexを介した自然言語ベースのシステム管理基盤の構築プロセスを詳解します。"
 categories: ["Backend Architecture"]

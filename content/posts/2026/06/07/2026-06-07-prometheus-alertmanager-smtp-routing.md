@@ -1,18 +1,17 @@
 ---
-title: "PrometheusとAlertmanagerによるアラート制御とSMTP連携の設計"
 slug: "prometheus-alertmanager-smtp-routing"
 date: 2026-06-07T14:07:56+09:00
 draft: false
 image: ""
-description: "Prometheusによる評価とAlertmanagerによるルーティングの分離、アラートストームを防ぐ制御機構、およびNaver SMTP連携時のPort 465におけるTLS設定の技術的解決策を解説します。"
 categories: ["DevOps Logistics"]
-tags: ["prometheus", "alertmanager", "smtp-configuration", "alert-routing", "monitoring-infrastructure"]
 author: "K-Life Hack"
+title: "Prometheus が firing なのに通知メールが届かない場合"
+description: "対象のラベルを一組選び、発火時刻、Alertmanager の受信、グループの待機時間、メール配送を順にたどります。再通知間隔を変える前に初回の経路を確認します。"
+tags: ["prometheus", "alertmanager", "smtp-configuration"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# PrometheusとAlertmanagerによる監視通知基盤の高度化：異常検知と通知制御の分離設計
-
-インフラストラクチャの監視において、異常の検知と通知の制御は明確に分離されるべき設計領域です。本稿では、Prometheusによるアラート評価とAlertmanagerによる通知ルーティングの分離アーキテクチャ、アラートストームを抑制するための制御機能、およびNaver SMTPを利用した通知経路の実装仕様について解説します。
+対象のラベルを一組選び、発火時刻、Alertmanager の受信、グループの待機時間、メール配送を順にたどります。再通知間隔を変える前に初回の経路を確認します。
 
 ## 1. 評価とルーティングの分離アーキテクチャ
 
@@ -23,7 +22,7 @@ author: "K-Life Hack"
 | <b>Prometheus</b> | <b>評価エンジン</b> | `rule_files`で定義されたルールを評価間隔（例: 30秒）ごとに評価する。 | 条件合致時に「firing」状態のアラートを生成し、AlertmanagerへHTTP POSTで送信する。 |
 | <b>Alertmanager</b> | <b>ルーティングエンジン</b> | 受信したアラートに対し、グループ化、抑制、サイレンス処理を適用する。 | 外部通知チャネル（Email、Slackなど）へ整理された通知を配信する。 |
 
-💡 <b>分離が必要な理由</b>
+<b>分離が必要な理由</b>
 
 1. <b>エンジンの専門化</b>: Prometheusは時系列データベース（TSDB）としての読み書き性能に特化しています。外部ネットワークプロトコル、再試行ロジック、レート制限、状態管理（SMTPやWebhook連携など）を排除することで、コアエンジンの安定性を担保します。
 2. <b>高可用性の確保</b>: 複数のPrometheusサーバーから、冗長化されたAlertmanagerクラスターへアラートを集約して送信することが可能になり、通知経路の単一障害点（SPOF）を排除できます。
@@ -115,89 +114,17 @@ route:
   repeat_interval: 4h    # 解決していないアラートの再送間隔
 ```
 
----
 
-## 4. Naver SMTP連携におけるPort 465の挙動と対策
+## 4. 通知キューから配送記録まで
 
-通知経路としてNaver SMTP（`smtp.naver.com`）を利用する場合、プロトコルのネゴシエーションにおける特有の挙動に注意する必要があります。
+例として group_wait が 30 秒、発火時刻が 10 時 00 分 00 秒の新しいグループを考えます。10 時 00 分 10 秒にメールがなくても、まだ最初の待機時間内です。その間に解消した短いアラートは通知されない場合があります。
 
-⚠️ <b>Port 465（Implicit SSL）の接続問題</b>
+待機後も届かなければ、ラベルに一致した receiver、サイレンス、抑制の順に確認します。配送処理まで進んでいる場合は、SMTP 側の受付記録と応答コードを時刻で照合してください。
 
-Naver SMTPはPort 465（暗黙的なSSL/TLS）とPort 587（明示的なSTARTTLS）をサポートしています。Alertmanagerのデフォルト挙動では、接続開始時にSTARTTLSコマンドを送信しようとします。しかし、Port 465は接続の最初からSSLハンドシェイクを要求するため、AlertmanagerがSTARTTLSを送信するとプロトコルの不一致が発生し、接続がハングアップするか、`connection unexpectedly closed`エラーで失敗します。
+TLS の方式とポートは利用中のメールサービスの案内に合わせます。接続を通すために暗号化を無効にせず、テスト用の宛先で 1 件だけ試します。
 
-🛠️ <b>解決策</b>
 
-Alertmanagerの設定において、`smtp_require_tls: false`を明示的に指定します。これにより、STARTTLSの送信がスキップされ、Port 465での暗黙的なSSL接続が正常に確立されます。また、認証には通常のログインパスワードではなく、Naverのセキュリティ設定から生成した16桁の「アプリパスワード」を使用する必要があります。
+## 関連資料
 
----
-
-## 5. 実装用設定ファイル (`alertmanager.yml`)
-
-以下は、上記のアラート制御およびNaver SMTP連携を組み込んだ、実用的なAlertmanagerの設定ファイルです。
-
-```yaml
-global:
-  resolve_timeout: 5m
-  smtp_smarthost: 'smtp.naver.com:465'
-  smtp_from: 'neogle@naver.com'
-  smtp_auth_username: 'neogle@naver.com'
-  smtp_auth_password: 'YOUR_16_DIGIT_APP_PASSWORD'
-  smtp_require_tls: false
-
-route:
-  receiver: 'default-email'
-  group_by: ['alertname', 'severity']
-  group_wait: 30s
-  group_interval: 5m
-  repeat_interval: 4h
-
-  routes:
-    - matchers:
-        - severity="critical"
-      receiver: 'critical-email'
-      repeat_interval: 1h
-
-    - matchers:
-        - severity="info"
-      repeat_interval: 24h
-
-inhibit_rules:
-  - source_matchers: [alertname="HostDown"]
-    target_matchers: [severity=~"warning|info"]
-    equal: ['host']
-
-  - source_matchers: [alertname="GpuCriticalTemp"]
-    target_matchers: [alertname="GpuHighTemperature"]
-    equal: ['host', 'gpu']
-
-receivers:
-  - name: 'default-email'
-    email_configs:
-      - to: 'neogle@naver.com'
-        send_resolved: true
-
-  - name: 'critical-email'
-    email_configs:
-      - to: 'neogle@naver.com'
-        send_resolved: true
-        headers:
-          Subject: '🚨 [CRITICAL] {{ .CommonLabels.alertname }} on {{ .CommonLabels.host }}'
-```
-
----
-
-## 6. トラブルシューティングガイド
-
-| 事象 | 想定原因 | 対処方法 |
-| :--- | :--- | :--- |
-| アラート条件を満たしているが通知されない | `for`で指定した時間が経過していない、または抑制ルール（`inhibit_rules`）に合致している。 | PrometheusのWeb UIで対象アラートが`pending`状態になっていないか確認。また、同一ホストで上位アラート（`HostDown`など）が発報されていないか確認する。 |
-| SMTP接続時に`connection unexpectedly closed`が発生する | Port 465に対してSTARTTLSを使用しようとしている。 | `smtp_require_tls: false`が設定されているか確認する。 |
-| SMTP認証エラーが発生する | 通常のログインパスワードを使用している、またはアプリパスワードが失効している。 | Naverのメール設定画面からPOP3/SMTP使用設定が有効であることを確認し、新規に16桁のアプリパスワードを再生成して適用する。 |
-
----
-
-## Configuration Notes
-
-アラート設計において最も重要なのは、「すべてのアラートが、受信者にとって具体的なアクションに結びつくこと」です。アクションの不要な通知は、運用チームの疲弊を招くだけでなく、真に重大な障害の検知を遅らせる要因となります。
-
-本稿で示したグループ化、抑制、および再送制御を適切に組み合わせることで、ノイズを最小限に抑えた、信頼性の高い監視・通知基盤を構築することが可能になります。実環境の要件や運用体制に合わせて、各インターバル値や抑制条件を段階的にチューニングしてください。
+- [prometheus.io](https://prometheus.io/docs/alerting/latest/configuration/)
+- [Logwatch のレポートが届かない。生成と配送を分けて調べる](/p/logwatch-postfix-log-monitoring-setup/)

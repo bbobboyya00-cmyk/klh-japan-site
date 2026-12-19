@@ -1,17 +1,19 @@
 ---
-title: "Next.js・NestJSマルチコンテナ構成におけるNginxリバースプロキシの設計とポートバインディング"
 slug: "nginx-reverse-proxy-docker-multi-tier"
 date: 2026-11-17T10:47:43+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Next.jsとNestJS、MySQLで構成されるマルチコンテナ環境において、Nginxリバースプロキシを用いたL7ルーティングとDockerブリッジネットワークのポートバインディング構造を解説します。"
 categories: ["Linux System Admin"]
-tags: ["nginx", "docker-compose", "reverse-proxy", "nextjs", "nestjs"]
 author: "K-Life Hack"
+title: "Docker の NGINX からバックエンドだけが見えないとき"
+description: "ホストの公開ポートとコンテナの待受ポートを表にします。バックエンドへの転送ではサービス名、コンテナ側の番号、共有ネットワークの三点を照合します。"
+tags: ["nginx", "docker-compose", "reverse-proxy"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-単一のアプリケーションサーバーにフロントエンドとバックエンドの役割を同居させ、パブリックポートを個別に開放する構成は、コンポーネントのスケールアウトやセキュリティの維持においてボトルネックとなります。特にマイクロサービス構成やフロント・バック分離アーキテクチャでは、エンドポイントの一元化と内部ネットワークの隔離が必須となります。本稿では、フロントエンド（Next.js）、バックエンド（NestJS）、データベース（MySQL）を分離し、Nginxをイングラストラフィックの統一エントリポイントとして統合した多層コンテナ構成の設計と検証手順を整理します。
+ホストの公開ポートとコンテナの待受ポートを表にします。バックエンドへの転送ではサービス名、コンテナ側の番号、共有ネットワークの三点を照合します。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## ネットワーク構成とコンテナトポロジー
 
@@ -42,7 +44,7 @@ services:
     image: mysql:8.0
     container_name: database
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
       MYSQL_DATABASE: app_db
     networks:
       - app-network
@@ -157,16 +159,16 @@ Connection: keep-alive
 X-Powered-By: Express
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
-### 1. ⚠️ Nginx起動時の502 Bad Gatewayエラー
+### 1. Nginx起動時の502 Bad Gatewayエラー
 
 Nginxコンテナ起動時にアップストリームとなるバックエンドまたはフロントエンドコンテナのアプリケーション初期化が完了していない場合、Nginxは名前解決または接続確立に失敗し `502 Bad Gateway` を返します。
 
 * <b>原因:</b> コンテナの起動順序（`depends_on`）は制御できても、アプリケーション層のReady状態まではDockerエンジン単体で保証されないためです。
 * <b>対策:</b> Nginxの `upstream` ブロックにダイナミックリゾルバを設定するか、ヘルスチェックロジックを統合して依存関係の成立を確認後にプロキシトラフィックの通過を許可します。
 
-### 2. ⚠️ URI末尾スラッシュによるプロキシパスのミスマッチ
+### 2. URI末尾スラッシュによるプロキシパスのミスマッチ
 
 `proxy_pass` ディレクティブの末尾スラッシュ指定有無により、転送先へのパス付与動作が変化します。
 
@@ -175,7 +177,12 @@ Nginxコンテナ起動時にアップストリームとなるバックエンド
 
 設定ミスによりバックエンド側で `404 Not Found` が発生する場合は、`proxy_pass` の末尾スラッシュと NestJS 側のグローバルプレフィックス設定の一致を確認してください。
 
-## Configuration Notes
+## 設定時の注意点
 
-* 🛠️ <b>基盤健全性の検証基準:</b> 単にコンテナが `Up` 状態であることだけを確認するのではなく、ALBターゲットグループのヘルスチェックエンドポイントおよびプロキシ経由のL7レスポンスコード（`HTTP 200 OK`）を監視指標として定義する必要があります。
-* 🛠️ <b>最小権限のポート公開方針:</b> ホスト側でポートを開放するコンテナはNginx（プロキシ層）のみに制限し、バックエンドおよびデータベースコンテナは内部ブリッジネットワークに限定配置することで、攻撃表面積を最小化できます。
+* <b>基盤健全性の検証基準:</b> 単にコンテナが `Up` 状態であることだけを確認するのではなく、ALBターゲットグループのヘルスチェックエンドポイントおよびプロキシ経由のL7レスポンスコード（`HTTP 200 OK`）を監視指標として定義する必要があります。
+* <b>最小権限のポート公開方針:</b> ホスト側でポートを開放するコンテナはNginx（プロキシ層）のみに制限し、バックエンドおよびデータベースコンテナは内部ブリッジネットワークに限定配置することで、攻撃表面積を最小化できます。
+
+## 関連資料
+
+- [docs.docker.com](https://docs.docker.com/compose/how-tos/networking/)
+- [Docker Compose で api には届くのに localhost には届かない理由](/p/docker-compose-networking-service-discovery/)

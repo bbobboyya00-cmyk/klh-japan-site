@@ -1,36 +1,32 @@
 ---
-title: "Technical Considerations and Implementation of Client-Side Persistence with IndexedDB"
 slug: "indexeddb-local-persistence-architecture"
 date: 2026-06-17T10:11:08+09:00
 draft: false
 image: ""
-description: "Architectural analysis of IndexedDB for large-scale data persistence in browser environments. Technical explanation of the implementation structure in src/db/indexedDb.ts, comparison with LocalStorage, and key points of offline-first design."
 categories: ["Backend Architecture"]
-tags: ["indexeddb", "pwa", "offline-first", "typescript", "browser-storage"]
 author: "K-Life Hack"
+title: "When IndexedDB records disappear after a reload"
+description: "Keep the original data until the transaction completes and a fresh page reads the expected count from the same origin and store. A request success alone is insufficient."
+tags: ["indexeddb", "pwa", "offline-first"]
+aliases: ["/p/react-localforage-modular-decomposition-architecture/", "/p/pwa-localstorage-indexeddb-migration/"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# Building and Implementation Details of Offline-First Architecture with IndexedDB
+Keep the original data until the transaction completes and a fresh page reads the expected count from the same origin and store. A request success alone is insufficient.
 
-In web application design, architectures that synchronize all user data to a central server are not always optimal from the perspectives of network latency, privacy protection, and infrastructure costs. Especially when handling personal data such as diaries, ensuring offline operation and maintaining data sovereignty is essential. The implementation in `src/db/indexedDb.ts` is not merely a definition of sample data, but serves as a foundation for abstracting the browser's physical storage and functioning as a persistent data store.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## 1. Technical Background for Adopting IndexedDB
 
 While modern web storage options include LocalStorage and SessionStorage, the choice of IndexedDB for this implementation is based on the following constraints:
 
-
-
-* <b>Storage Capacity Scalability</b>: LocalStorage has a limit of approximately 5MB, whereas IndexedDB allows for large-scale data storage (on the order of hundreds of MBs to GBs) depending on the device's disk capacity.
+- Quotas depend on browser and device. Keep an independent backup and test both quota exhaustion and data removal.
 * <b>Structured Data Management</b>: By utilizing object stores and indexes, complex search queries and sorting can be executed at high speeds.
 * <b>Main Thread Protection via Asynchronous I/O</b>: Since all operations are performed asynchronously, UI rendering is not obstructed even during large-scale data processing.
 
 ## 2. src/db/indexedDb.ts Implementation Details
 
 This is a wrapper implementation of IndexedDB using TypeScript. It defines database initialization, transaction management, and abstraction of CRUD operations.
-
-
 
 ```typescript
 export interface DiaryEntry {
@@ -104,23 +100,17 @@ export class DiaryDB {
 
 IndexedDB serves as the core of the "offline-first" strategy in Progressive Web Apps (PWA). Combined with Service Workers, users can view and edit data even in environments where the network is disconnected (such as subways or airplane mode). Data is written immediately to local hardware, enabling a design where synchronization with an external server occurs as needed upon returning online.
 
-
-
 ## 4. Troubleshooting: Operational Friction Points
 
 The following are typical challenges developers face when implementing IndexedDB and their countermeasures.
 
-
-
-* ⚠️ <b>Schema Change Conflicts</b>: Store creation and deletion are only possible within the `onupgradeneeded` event. Incorrect version management can lead to the loss of existing data or connection errors.
-* ⚠️ <b>Quota Limits (QuotaExceededError)</b>: Writes will fail if the browser's free space is insufficient. It is recommended to implement logic that checks available capacity in advance using `StorageManager.estimate()`.
-* ⚠️ <b>Automatic Transaction Commit</b>: Inserting asynchronous processing (such as `setTimeout` or external API calls) within a transaction causes the transaction to close automatically, leading to errors.
+* <b>Schema Change Conflicts</b>: Store creation and deletion are only possible within the `onupgradeneeded` event. Incorrect version management can lead to the loss of existing data or connection errors.
+* <b>Quota Limits (QuotaExceededError)</b>: Writes will fail if the browser's free space is insufficient. It is recommended to implement logic that checks available capacity in advance using `StorageManager.estimate()`.
+* <b>Automatic Transaction Commit</b>: Inserting asynchronous processing (such as `setTimeout` or external API calls) within a transaction causes the transaction to close automatically, leading to errors.
 
 ## 5. Operation Verification Protocol
 
 The following are the database initialization and data integrity verification logs in the development environment.
-
-
 
 ```text
 $ npm run build:ts
@@ -143,4 +133,9 @@ Cache-Control: no-cache
 
 ## Operational Notes
 
-🛠️ `src/db/indexedDb.ts` is not just a data access layer, but a critical component that defines the application's "privacy sandbox." By adopting a serverless architecture, users can keep their data under complete control, and developers can significantly reduce server maintenance costs and security risks. As a future enhancement, implementing local encryption using the WebCrypto API can enable even more robust data protection.
+`src/db/indexedDb.ts` is not just a data access layer, but a critical component that defines the application's "privacy sandbox." By adopting a serverless architecture, users can keep their data under complete control, and developers can significantly reduce server maintenance costs and security risks. As a future enhancement, implementing local encryption using the WebCrypto API can enable even more robust data protection.
+
+## Further reading
+
+- [developer.mozilla.org · Using_IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB)
+- [Does PGlite keep data after a Node.js process exits?](/en/p/pglite-wasm-nodejs-integration/)

@@ -1,44 +1,37 @@
 ---
-title: "Implementing SSL Offloading with Nginx Reverse Proxy and Apache mod_remoteip Integration"
 slug: "nginx-ssl-offload-apache-mod-remoteip"
 date: 2026-10-11T10:07:10+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Technical note documenting client real IP restoration procedures and configuration verification logs using mod_remoteip when terminating SSL at Nginx and forwarding traffic to backend Apache."
 categories: ["Linux System Admin"]
-tags: ["nginx", "apache", "mod_remoteip", "ssl-offloading", "reverse-proxy"]
 author: "K-Life Hack"
+title: "When Apache logs only the NGINX address"
+description: "Compare the connection peer and forwarded address. Limit trust to known proxy hops and never treat a client-supplied forwarding header as proof of identity."
+tags: ["nginx", "apache", "mod_remoteip"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-As infrastructure scales, designing a system where SSL/TLS certificates are managed and renewed individually on each backend node, consuming CPU resources for cryptographic handshakes, introduces risks of operational renewal oversights and resource contention. To eliminate this cryptographic overhead and operational cost, an architecture is commonly adopted where a reverse proxy is deployed at the edge layer to centralize SSL termination (SSL Offloading) and route traffic to the backend via plain HTTP at high speeds.
+Compare the connection peer and forwarded address. Limit trust to known proxy hops and never treat a client-supplied forwarding header as proof of identity.
 
-
-However, in this configuration, because the proxy server establishes a new TCP session to the backend, an issue arises where the source IP address is masked by the proxy's internal IP in backend web server (Apache) access logs and internal application layers. This document outlines the setup and verification procedures for a client IP restoration pipeline using `mod_remoteip` on Apache running on CentOS 7, coupled with TLS 1.2/1.3 termination via Nginx on Rocky Linux 9.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## System Topology and Design Specifications
 
 The edge proxy and backend web server communicate within the same private segment (`192.168.20.0/24`).
-
-
 
 - <b>Edge Proxy Node</b>
 - OS: Rocky Linux 9
 - Internal IP: `192.168.20.11`
 - Role: Port 80/443 listener, TLS termination, HTTP/2 negotiation, header rewriting
 - <b>Backend Node</b>
-- OS: CentOS 7
+- OS: CentOS 7 (legacy)
 - Internal IP: `192.168.20.12`
 - Role: Apache (`httpd`), PHP runtime, request processing over plain HTTP (Port 80)
-- <b>Domain Resolution</b>: The target FQDN (`tech.viahost.co.kr`) resolves to the edge proxy's IP.
+- <b>Domain Resolution</b>: The target FQDN (`edge.example.com`) resolves to the edge proxy's IP.
 
-## Backend Web Server Baseline Configuration (CentOS 7)
+## Backend Web Server Baseline Configuration (CentOS 7 (legacy))
 
 On the backend node (`192.168.20.12`), direct external HTTPS connections are blocked, accepting only internal forwarded traffic from Nginx.
-
-
 
 ```bash
 # Install packages and deploy verification script
@@ -54,28 +47,24 @@ systemctl start httpd
 
 Install Nginx on the Rocky Linux 9 node (`192.168.20.11`) and configure encryption processing, TLS protocol restrictions, request size limits, and reverse proxy parameters to the backend.
 
-
-
 ```bash
 dnf install -y nginx
 ```
 
-Create the VirtualHost configuration file (`/etc/nginx/conf.d/tech.viahost.co.kr.conf`) and define the following directives:
-
-
+Create the VirtualHost configuration file (`/etc/nginx/conf.d/edge.example.com.conf`) and define the following directives:
 
 ```nginx
 # HTTP listener - Canonical redirect to HTTPS
 server {
     listen 80;
-    server_name tech.viahost.co.kr;
+    server_name edge.example.com;
     return 301 https://$host$request_uri;
 }
 
 # HTTPS listener - SSL termination and proxy forwarding
 server {
     listen 443 ssl http2;
-    server_name tech.viahost.co.kr;
+    server_name edge.example.com;
 
     # SSL certificate paths
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
@@ -99,8 +88,6 @@ server {
 
 Perform a configuration syntax check and reload the daemon:
 
-
-
 ```bash
 nginx -t
 systemctl enable nginx
@@ -117,13 +104,9 @@ systemctl start nginx
 
 In traffic routed through a reverse proxy, the source IP recorded in Apache access logs becomes the address of the proxy server (`192.168.20.11`). To ensure accuracy in access analysis and audit logs, extract and apply the real IP address using Apache's `mod_remoteip` module.
 
-
-
 ### 1. Verifying Module Loading
 
-In Apache 2.4 on CentOS 7, `mod_remoteip` is bundled by default. Verify whether it is loaded in the configuration files.
-
-
+In Apache 2.4 on CentOS 7 (legacy), `mod_remoteip` is bundled by default. Verify whether it is loaded in the configuration files.
 
 ```apache
 LoadModule remoteip_module modules/mod_remoteip.so
@@ -132,8 +115,6 @@ LoadModule remoteip_module modules/mod_remoteip.so
 ### 2. Modifying httpd.conf Configuration
 
 Add proxy trust configurations and adjust the log format in `/etc/httpd/conf/httpd.conf`.
-
-
 
 ```apache
 # -------------------------------------------------------------
@@ -151,20 +132,14 @@ LogFormat "%a %l %u %t \"%r\" %>s %b" common
 
 By explicitly registering the edge proxy's internal IP (`192.168.20.11`) in `RemoteIPInternalProxy`, only the `X-Forwarded-For` header forwarded by that proxy is trusted, discarding malicious external header spoofing (IP Spoofing). Additionally, change the LogFormat directive from `%h`, which represents the direct TCP connection source, to `%a`, which indicates the resolved client IP.
 
-
 After applying the configuration, restart the Apache service:
-
-
 
 ```bash
 systemctl restart httpd
 ```
 
 ## Troubleshooting
-
 Common friction points during the initial deployment of a reverse proxy configuration and verification procedures:
-
-
 
 ### 1. HTTP 502 Bad Gateway Is Returned
 
@@ -187,8 +162,6 @@ Common friction points during the initial deployment of a reverse proxy configur
 
 Protocol verification logs with all services operational:
 
-
-
 ### Listener and Forwarding Test on Proxy Node
 
 ```text
@@ -196,8 +169,8 @@ Protocol verification logs with all services operational:
 tcp   LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=15234,fd=6))
 tcp   LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=15234,fd=7))
 
-[root@proxy-node ~]# curl -I -k https://tech.viahost.co.kr/phpinfo.php
-HTTP/2 200 
+[root@proxy-node ~]# curl -I -k https://edge.example.com/phpinfo.php
+HTTP/2 200
 server: nginx/1.20.1
 date: Sun, 11 Oct 2026 04:12:05 GMT
 content-type: text/html; charset=UTF-8
@@ -207,16 +180,12 @@ content-type: text/html; charset=UTF-8
 
 Output of `/var/log/httpd/access_log` when accessed from a client (e.g., public IP `203.0.113.45`):
 
-
-
 ```text
 [root@backend-node ~]# tail -n 1 /var/log/httpd/access_log
 203.0.113.45 - - [11/Oct/2026:13:12:05 +0900] "GET /phpinfo.php HTTP/1.0" 200 45124 "-" "curl/7.88.1"
 ```
 
 It can be confirmed that the client's real source IP address (`203.0.113.45`) is properly recorded in the leading field (`%a`).
-
-
 
 ## Configuration Notes
 
@@ -230,3 +199,8 @@ It can be confirmed that the client's real source IP address (`203.0.113.45`) is
   ```
 
 - <b>Integrating Security Layers</b>: By integrating a WAF (Web Application Firewall) into the edge proxy layer, the architecture can evolve to inspect and block malicious request parameters and injection attacks before reaching the backend.
+
+## Further reading
+
+- [httpd.apache.org · mod_remoteip](https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html)
+- [Why the upstream sees an internal Host after NGINX forwarding](/en/p/nginx-proxy-pass-host-header-preservation/)

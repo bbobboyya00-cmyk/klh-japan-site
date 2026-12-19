@@ -1,228 +1,45 @@
 ---
-title: "Implementing High-Performance Data Streaming with React 18 and SSE"
 slug: "react18-sse-streaming-implementation"
 date: 2026-06-27T10:48:24+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Implementation methods for achieving low-latency streaming on Edge Runtime by combining React 18 Suspense and SSE. Details practical operational points such as avoiding proxy buffering and reconnection logic."
 categories: ["Backend Architecture"]
-tags: ["react-18", "server-sent-events", "edge-runtime", "nextjs-app-router", "readablestream"]
 author: "K-Life Hack"
+title: "Repeated SSE messages after reopening a React screen"
+description: "A repeated notification can come from two deliveries on one connection or a subscription left behind by a previous screen."
+tags: ["React", "SSE"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# Implementing Low-Latency Data Streaming with React 18 Streaming SSR and Edge Runtime
+A repeated notification can come from two deliveries on one connection or a subscription left behind by a previous screen.
 
-Modern web applications, particularly those involving large-scale responses or AI token generation, face degraded Time to First Byte (TTFB) when waiting for complete data sets before rendering. Frontend architecture increasingly adopts incremental delivery to optimize user experience, especially within the context of Large Language Models (LLMs).
+## Tie each connection to an effect
 
-
-This technical overview details implementation patterns for low-latency data streaming on Edge Runtime by combining React 18 Streaming SSR and Server-Sent Events (SSE), while addressing common friction points such as proxy buffering.
-
-
-
-## 1. HTML Streaming with React 18 Suspense
-
-In the Next.js App Router environment, utilizing Suspense boundaries allows server-resolved components to be transmitted to the client sequentially. This mechanism ensures the page shell, including headers and navigation, renders immediately without waiting for heavy data fetching operations to complete.
-
-
+This browser-side React hook listens for ordinary message events and retains only the latest value. It is not an event archive.
 
 ```javascript
-import { Suspense } from 'react';
+import { useEffect, useState } from 'react';
 
-async function SlowSection() {
-  // Data fetching with intentional delay
-  const data = await fetch('https://api.example.com/slow-endpoint', {
-    cache: 'no-store'
-  }).then((res) => res.json());
-
-  return (
-    <section classname="p-4 border rounded">
-<h2>Data processing complete</h2>
-Message: {data.message}
-
-
-</section>
-  );
-}
-
-export default function Page() {
-  return (
-    <main classname="container mx-auto">
-<h1>Streaming SSR Demo</h1>
-      {/* Fallback is sent immediately without waiting for SlowSection to resolve */}
-      <suspense classname="animate-pulse" fallback="{<div">Loading...}>
-        <slowsection></slowsection>
-</suspense>
-</main>
-  );
-}
-```
-
-## 2. Integration of Server-Sent Events (SSE) and Edge Runtime
-
-Server-Sent Events (SSE) facilitate unidirectional real-time communication with high HTTP protocol affinity. Compared to WebSockets, SSE is simpler to implement and maintain. Deploying on Edge Runtime allows streams to originate from a Point of Presence (PoP) near the user, effectively reducing network latency.
-
-
-
-```javascript
-export const runtime = 'edge';
-
-export async function GET() {
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
-    start(controller) {
-      const send = (data: any) => {
-        const chunk = `data: ${JSON.stringify(data)}
-
-`;
-        controller.enqueue(encoder.encode(chunk));
-      };
-
-      // Send initial data
-      send({ status: 'connected', timestamp: Date.now() });
-
-      // Simulated data push
-      const timer = setInterval(() => {
-        send({ value: Math.random(), ts: Date.now() });
-      }, 1000);
-
-      // Heartbeat to prevent proxy timeouts (15-second interval)
-      const heartbeat = setInterval(() => {
-        controller.enqueue(encoder.encode(':keep-alive
-
-'));
-      }, 15000);
-
-      // Cleanup when connection is closed
-      return () => {
-        clearInterval(timer);
-        clearInterval(heartbeat);
-      };
-    },
-    cancel() {
-      console.log('Stream cancelled by client');
-    }
-  });
-
-  return new Response(stream, {
-    headers: {
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no' // Disable buffering for NGINX, etc.
-    }
-  });
-}
-```
-
-## 3. Consuming Streams on the Client Side
-
-Managing the standard browser EventSource API within the React lifecycle requires a custom hook to ensure stability, state synchronization, and proper resource cleanup.
-
-
-
-```javascript
-import { useEffect, useState, useRef } from 'react';
-
-export function useSSE<t>(url: string) {
-  const [data, setData] = useState<t[]>([]);
-  const eventSourceRef = useRef<eventsource null="" |="">(null);
-
+export function useLastEvent(url) {
+  const [last, setLast] = useState(null);
   useEffect(() => {
-    const es = new EventSource(url);
-    eventSourceRef.current = es;
-
-    es.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data);
-        setData((prev) => [...prev, parsed]);
-      } catch (err) {
-        console.error('Parse error:', err);
-      }
-    };
-
-    es.onerror = () => {
-      console.error('SSE connection failed. Attempting to reconnect...');
-      es.close();
-    };
-
-    return () => {
-      es.close();
-    };
+    setLast(null);
+    const source = new EventSource(url);
+    source.onmessage = event => setLast(event.data);
+    return () => source.close();
   }, [url]);
-
-  return data;
+  return last;
 }
 ```
 
-## 4. Alternative Approach with NDJSON (Newline Delimited JSON)
+## Count streams and events separately
 
-In scenarios where EventSource is restricted or when streaming requires flexible HTTP methods like POST, Newline Delimited JSON (NDJSON) serves as an effective alternative for structured data transmission.
+Open the screen, navigate away and return. Count active streams for the same URL in developer tools, excluding closed rows.
 
+If several remain, look for multiple mounted consumers. During development effect replay, the previous connection should close.
 
+With a single stream, compare event IDs across reconnects. Named events require listeners registered for those names.
 
-```javascript
-async function consumeNDJSON(response: Response, onChunk: (data: any) => void) {
-  const reader = response.body?.getReader();
-  if (!reader) return;
+Further reading · [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events)
 
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('
-');
-    buffer = lines.pop() || ''; // Keep the incomplete line in the buffer
-
-    for (const line of lines) {
-      if (line.trim()) {
-        onChunk(JSON.parse(line));
-      }
-    }
-  }
-}
-```
-
-## Troubleshooting
-
-The primary challenge in streaming implementation involves buffering by intermediate infrastructure.
-
-
-<b>NGINX Buffering</b>: Default NGINX configurations buffer responses. Implementation requires the X-Accel-Buffering: no header or the proxy_buffering off; directive in the configuration file to ensure immediate data transmission.
-
-
-<b>Cloudflare Limitations</b>: CDN layers like Cloudflare may terminate streams after specific intervals, such as the default 100-second timeout. Periodic heartbeats are necessary to maintain the connection integrity.
-
-
-<b>Mobile Safari Behavior</b>: iOS Safari frequently disconnects SSE connections when the browser moves to the background. Robust reconnection logic is required to handle page resumption and state recovery.
-
-
-
-```text
-# Check headers
-$ curl -I http://localhost:3000/api/stream
-HTTP/1.1 200 OK
-Content-Type: text/event-stream; charset=utf-8
-Cache-Control: no-cache, no-transform
-Connection: keep-alive
-X-Accel-Buffering: no
-
-# Real-time stream reception test (-N disables buffering)
-$ curl -N http://localhost:3000/api/stream
-data: {"status":"connected","timestamp":1719456000000}
-
-data: {"value":0.4523, "ts":1719456001000}
-
-data: {"value":0.8912, "ts":1719456002000}
-```
-
-## Operational Notes
-
-Streaming enhances user experience but increases server resource occupancy duration. Node.js environments require careful monitoring of concurrent connections. Edge Runtime is recommended for distributing load and ensuring scalability. Adjusting data granularity based on empirical measurements is necessary to prevent overhead from excessively small stream chunks.
-
-</eventsource></t[]></t>
+Related guide · [Compare WSGI and ASGI by connection lifetime](/en/p/python-web-interface-cgi-wsgi-asgi/)

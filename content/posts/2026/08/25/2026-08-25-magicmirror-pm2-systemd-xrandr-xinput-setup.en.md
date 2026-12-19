@@ -2,7 +2,7 @@
 title: "Auto-Start Control, Screen Rotation, and Touch Coordinate System Calibration in MagicMirror²"
 slug: "magicmirror-pm2-systemd-xrandr-xinput-setup"
 date: 2026-08-25T10:10:42+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Explains process auto-start control using PM2 and Systemd, asynchronous screen and touch coordinate system transformation via xrandr and xinput, and module customization procedures in a MagicMirror² environment."

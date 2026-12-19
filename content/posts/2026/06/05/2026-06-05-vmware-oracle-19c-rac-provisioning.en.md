@@ -2,7 +2,7 @@
 title: "Provisioning and Shared Storage Configuration of a 2-Node Oracle 19c RAC in a VMware Environment"
 slug: "vmware-oracle-19c-rac-provisioning"
 date: 2026-06-05T18:12:54+09:00
-draft: false
+draft: true
 image: ""
 description: "A technical note on OS configuration, shared disks, ASMLib, and Grid Infrastructure initial setup for building a 2-node Oracle 19c RAC environment on a VMware virtualization platform."
 categories: ["Linux System Admin"]

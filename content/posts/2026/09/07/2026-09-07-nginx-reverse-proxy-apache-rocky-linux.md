@@ -1,17 +1,19 @@
 ---
-title: "Rocky Linux 9におけるNginxリバースプロキシ構成とApacheポート移行手順"
 slug: "nginx-reverse-proxy-apache-rocky-linux"
 date: 2026-09-07T10:03:58+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Rocky Linux 9環境でNginxをリバースプロキシとして導入し、既存Apacheのポート80競合解消からSELinuxネットワークリレー設定、502エラー対策までを整理します。"
 categories: ["Linux System Admin"]
-tags: ["nginx", "httpd", "rocky-linux-9", "reverse-proxy", "selinux"]
 author: "K-Life Hack"
+title: "Rocky Linux で NGINX と Apache が同じポートを使う場合"
+description: "最初に待受アドレスとポートの組を記録します。外部からの入口と同じホスト内の転送先を分け、Apache を直接公開する必要があるか確認します。"
+tags: ["nginx", "httpd", "rocky-linux-9"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-Webシステムのトラフィック増大に伴い、従来のプロセス／スレッド駆動型Webサーバー（Apache HTTP Server等）では、クライアント接続数の増加に比例してメモリ消費およびコンテキストスイッチのオーバーヘッドが顕在化します。これに対し、非同期イベント駆動アーキテクチャを採用したNginxをネットワークエッジに配置し、リバースプロキシとしてリクエストを受け付ける構成は、接続管理の集約とバックエンド保護における有効なアプローチとなります。
+最初に待受アドレスとポートの組を記録します。外部からの入口と同じホスト内の転送先を分け、Apache を直接公開する必要があるか確認します。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 本稿では、Rocky Linux 9環境を対象に、既存のApache HTTP Server（httpd）をバックエンド（ポート8080）へ移行し、フロントエンドにNginx（ポート80）をリバースプロキシとして導入・連携するアーキテクチャの構築手順および運用時の注意点を整理します。
 
@@ -25,7 +27,7 @@ Webシステムのトラフィック増大に伴い、従来のプロセス／�
                   |        v                                     |
                   | [ Port 8080: Apache HTTP Server ]            |
                   |        |                                     |
-                  |        +--> VirtualHost: site-a.com          |
+                  |        +--> VirtualHost: site-a.example.com          |
                   +----------------------------------------------+
 ```
 
@@ -43,7 +45,7 @@ Apacheのメイン設定ファイル `/etc/httpd/conf/httpd.conf` を編集し�
 # /etc/httpd/conf/httpd.conf
 
 # 変更前: Listen 80
-Listen 8080
+Listen 127.0.0.1:8080
 ```
 
 ### 1.2 バーチャルホスト設定の同期
@@ -52,19 +54,19 @@ Listen 8080
 
 ```apache
 # /etc/httpd/conf.d/site-a.conf
-<virtualhost *:8080="">
-    ServerName site-a.com
-    ServerAlias www.site-a.com
+<VirtualHost 127.0.0.1:8080>
+    ServerName site-a.example.com
+    ServerAlias www.site-a.example.com
     DocumentRoot /var/www/site-a
 
-    <directory site-a="" var="" www="">
-        AllowOverride All
+    <Directory "/var/www/site-a">
+        AllowOverride None
         Require all granted
-    </directory>
+    </Directory>
 
     ErrorLog logs/site-a_error.log
     CustomLog logs/site-a_access.log combined
-</virtualhost>
+</VirtualHost>
 ```
 
 ### 1.3 サービス再起動とポートバインド検証
@@ -79,7 +81,7 @@ sudo ss -tulpn | grep httpd
 出力例:
 
 ```text
-tcp   LISTEN 0      511          *:8080            *:*    users:(("httpd",pid=1234,fd=4))
+tcp   LISTEN 0      511          127.0.0.1:8080            *:*    users:(("httpd",pid=1234,fd=4))
 ```
 
 ---
@@ -103,7 +105,7 @@ Nginx設定ディレクトリ配下にプロキシ設定ファイル `/etc/nginx
 # /etc/nginx/conf.d/proxy.conf
 server {
     listen 80;
-    server_name site-a.com www.site-a.com;
+    server_name site-a.example.com www.site-a.example.com;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -132,7 +134,7 @@ Rocky Linux 9ではSELinuxがデフォルトで有効化（Enforcing）されて
 
 ### 3.1 ネットワークリレーの永続的許可
 
-💡 `setsebool` コマンドで `httpd_can_network_connect` を有効化します。
+`setsebool` コマンドで `httpd_can_network_connect` を有効化します。
 
 ```bash
 sudo setsebool -P httpd_can_network_connect 1
@@ -163,13 +165,13 @@ sudo ss -tulpn | grep -E '80|8080'
 
 ```text
 tcp   LISTEN 0      511    0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=5678,fd=6))
-tcp   LISTEN 0      511          *:8080            *:*    users:(("httpd",pid=1234,fd=4))
+tcp   LISTEN 0      511          127.0.0.1:8080            *:*    users:(("httpd",pid=1234,fd=4))
 ```
 
 ### 4.2 HTTPレスポンスの疎通確認
 
 ```bash
-curl -I -H "Host: site-a.com" http://127.0.0.1
+curl -I -H "Host: site-a.example.com" http://127.0.0.1
 ```
 
 出力例:
@@ -184,10 +186,10 @@ Connection: keep-alive
 
 ---
 
-## 5. Troubleshooting
+## 5. 問題の切り分け
 
 ### 5.1 Nginx起動失敗 (`Job for nginx.service failed`)
-* ⚠️ <b>原因</b>: Apacheがポート80を占有したままNginxを起動した場合に発生。
+* <b>原因</b>: Apacheがポート80を占有したままNginxを起動した場合に発生。
 * <b>確認・復旧手順</b>:
 
   ```bash
@@ -201,8 +203,8 @@ Connection: keep-alive
 
 ### 5.2 502 Bad Gateway エラー
 
-* ⚠️ <b>原因1</b>: バックエンドのApacheが停止している、または指定ポート（8080）で応答していない。
-* ⚠️ <b>原因2</b>: SELinuxによってNginxから内部ポートへの接続が拒否されている。
+* <b>原因1</b>: バックエンドのApacheが停止している、または指定ポート（8080）で応答していない。
+* <b>原因2</b>: SELinuxによってNginxから内部ポートへの接続が拒否されている。
 * <b>確認・復旧手順</b>:
 
   ```bash
@@ -220,7 +222,12 @@ Connection: keep-alive
 
 ---
 
-## 6. Operational Notes
+## 6. 運用時の注意点
 
-* 🛠️ <b>ヘッダー透過性の維持</b>: プロキシを挟む構成では、Apache側のアクセスログに記録されるIPが `127.0.0.1` に置き換わらないよう、Apache側で `remoteip_module`（`RemoteIPHeader X-Forwarded-For`）の導入を検討してください。
-* 🛠️ <b>構成の拡張性</b>: Nginxをフロントエンドに集約することで、将来的なTLS終端（Let's Encrypt / Certbot連携）や静的コンテンツの直接配信、Rate Limiting設定を容易に拡張できます。
+* <b>ヘッダー透過性の維持</b>: プロキシを挟む構成では、Apache側のアクセスログに記録されるIPが `127.0.0.1` に置き換わらないよう、Apache側で `remoteip_module`（`RemoteIPHeader X-Forwarded-For`）の導入を検討してください。
+* <b>構成の拡張性</b>: Nginxをフロントエンドに集約することで、将来的なTLS終端（Let's Encrypt / Certbot連携）や静的コンテンツの直接配信、Rate Limiting設定を容易に拡張できます。
+
+## 関連資料
+
+- [httpd.apache.org · bind](https://httpd.apache.org/docs/2.4/bind.html)
+- [Apache 経由で Tomcat のログイン後だけ 404 になる場合](/p/apache-tomcat-mod-proxy-integration/)

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Backup on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/backup/</link><description>Recent content in Backup on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 06:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/backup/index.xml" rel="self" type="application/rss+xml"/><item><title>restic の追記専用バックアップから1ファイルを復元して確かめる</title><link>https://klifehack.com/p/restic-rest-server-append-only-backup/</link><pubDate>Fri, 27 Nov 2026 10:34:44 +0900</pubDate><guid>https://klifehack.com/p/restic-rest-server-append-only-backup/</guid><description>&lt;p&gt;バックアップの終了コードだけでは、障害時に必要な内容を取り出せるかは分かりません。追記専用の rest-server を使っている場合も、復元のテストは別に行います。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Backup on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/backup/</link><description>Recent content in Backup on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/backup/index.xml" rel="self" type="application/rss+xml"/><item><title>restic の追記専用バックアップから1ファイルを復元して確かめる</title><link>https://klifehack.com/p/restic-rest-server-append-only-backup/</link><pubDate>Fri, 27 Nov 2026 10:34:44 +0900</pubDate><guid>https://klifehack.com/p/restic-rest-server-append-only-backup/</guid><description>&lt;p&gt;バックアップの終了コードだけでは、障害時に必要な内容を取り出せるかは分かりません。追記専用の rest-server を使っている場合も、復元のテストは別に行います。&lt;/p&gt;
 &lt;h2 id="準備"&gt;準備
 &lt;/h2&gt;&lt;p&gt;以下は手順例です。空の検証用リポジトリを初期化し、接続先とパスワードファイルを設定した同じシェルで実行します。実データには接続しないでください。復元には読み取り権限も必要です。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
@@ -16,4 +16,36 @@
 &lt;p&gt;この比較で確認できるのは1ファイルの復元です。削除制限はサーバーの起動設定と権限から別途確認してください。データベースの場合は論理バックアップを隔離環境に読み込み、行数や整合性も確認します。&lt;/p&gt;
 &lt;p&gt;&lt;a class="link" href="https://restic.readthedocs.io/en/stable/050_restore.html" target="_blank" rel="noopener"
  &gt;restic の復元手順&lt;/a&gt; · &lt;a class="link" href="https://github.com/restic/rest-server" target="_blank" rel="noopener"
- &gt;rest-server&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+ &gt;rest-server&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Keycloak の復旧訓練で PostgreSQL のダンプをどう点検するか</title><link>https://klifehack.com/p/keycloak-postgres-backup-dr-automation/</link><pubDate>Sat, 21 Nov 2026 10:14:56 +0900</pubDate><guid>https://klifehack.com/p/keycloak-postgres-backup-dr-automation/</guid><description>&lt;p&gt;夜間バックアップのファイルが存在しても、ログインできる状態まで戻せるかは別の問題です。訓練を始める前に、成功条件を三つに分けます。&lt;/p&gt;
+&lt;h2 id="まず中身の一覧を読む"&gt;まず中身の一覧を読む
+&lt;/h2&gt;&lt;p&gt;自分で管理する pg_dump のカスタム形式の例です。平文 SQL にはこのコマンドは使えません。出力には内部の名前が含まれるので公開しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pg_restore --list keycloak.dump
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="一覧復元ログインを別々に記録する"&gt;一覧、復元、ログインを別々に記録する
+&lt;/h2&gt;&lt;p&gt;一覧では対象スキーマとテーブルデータの項目を確認します。目次が読めても、全データの読み取りや制約の再作成が成功するとは限りません。&lt;/p&gt;
+&lt;p&gt;次は隔離した空の検証用 DB で復元訓練を行います。復元元の版、対象の版、ロール、拡張機能、最初のエラーを記録します。本番 DB は使いません。&lt;/p&gt;
+&lt;p&gt;同じ構成の検証用 Keycloak からテスト用アカウントで認証し、必要なロールが付くかを確認します。外部への通知を止め、バックアップ時点と復旧に要した時間を別々に残します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://www.postgresql.org/docs/current/app-pgrestore.html" target="_blank" rel="noopener"
+ &gt;www.postgresql.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/restic-rest-server-append-only-backup/" &gt;restic の追記専用バックアップから1ファイルを復元して確かめる&lt;/a&gt;&lt;/p&gt;</description></item><item><title>rsync の末尾の / でバックアップ先が一段深くなる理由</title><link>https://klifehack.com/p/rsync-cron-linux-backup-automation/</link><pubDate>Thu, 11 Jun 2026 10:16:07 +0900</pubDate><guid>https://klifehack.com/p/rsync-cron-linux-backup-automation/</guid><description>&lt;p&gt;定期実行の設定を変えた後、復元先に同じ名前のフォルダーが二重にできたら、まず転送元の末尾を見ます。&lt;/p&gt;
+&lt;h2 id="ドライランで比べる"&gt;ドライランで比べる
+&lt;/h2&gt;&lt;p&gt;source に report.txt が一つあり、backup は既に存在する空のディレクトリとします。-n で変更せず、-i で対象を表示します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rsync -ani ./source/ ./backup/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rsync -ani ./source ./backup/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="復元時に使うパスから選ぶ"&gt;復元時に使うパスから選ぶ
+&lt;/h2&gt;&lt;p&gt;上は backup/report.txt、下は backup/source/report.txt が想定されます。既存の同名ファイルがある場合は表示が変わるので、比較には空の検証先を使います。&lt;/p&gt;
+&lt;p&gt;cron へ移す前に両方を絶対パスに置き換え、同じ利用者で再度ドライランします。外部ディスクなら意図したマウント先かも確認します。&lt;/p&gt;
+&lt;p&gt;同期だけでは上書き前の版を取り戻せません。少なくとも一つのファイルを別の空き場所へ戻し、内容と所有者を確認してください。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://download.samba.org/pub/rsync/rsync.1" target="_blank" rel="noopener"
+ &gt;download.samba.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/rclone-gdrive-api-performance-optimization/" &gt;rclone の照合が成功しても転送先に余分なファイルがある理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>rclone の照合が成功しても転送先に余分なファイルがある理由</title><link>https://klifehack.com/p/rclone-gdrive-api-performance-optimization/</link><pubDate>Tue, 09 Jun 2026 10:06:47 +0900</pubDate><guid>https://klifehack.com/p/rclone-gdrive-api-performance-optimization/</guid><description>&lt;p&gt;バックアップに必要なファイルがすべてあることと、二つのフォルダーの内容が一致することは別です。Google Drive の小さな検証用フォルダーで違いを確認します。&lt;/p&gt;
+&lt;h2 id="転送先だけにファイルを-1-件残す"&gt;転送先だけにファイルを 1 件残す
+&lt;/h2&gt;&lt;p&gt;両方に同じ a.txt、転送先だけに old.txt を置いた例です。remote は設定済みの接続名です。両コマンドとも照合用で、同期や削除は行いません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rclone check ./sample remote:sample --one-way
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rclone check ./sample remote:sample
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="差分の意味を読む"&gt;差分の意味を読む
+&lt;/h2&gt;&lt;p&gt;最初の照合では転送先だけにある old.txt を無視します。次の照合では差分として現れます。古い版を残す運用なら、差分そのものが失敗とは限りません。&lt;/p&gt;
+&lt;p&gt;共通のハッシュが使えないときは、サイズが同じというだけでは内容の一致を保証できません。小さな対象に限って &amp;ndash;download の利用を検討し、通信量を見積もります。&lt;/p&gt;
+&lt;p&gt;API 制限で途中終了したら、差分件数と読み取りエラーを分けて記録します。読めなかった項目を消失とみなして削除操作に進まないでください。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://rclone.org/commands/rclone_check/" target="_blank" rel="noopener"
+ &gt;rclone.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/restic-rest-server-append-only-backup/" &gt;restic の追記専用バックアップから1ファイルを復元して確かめる&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

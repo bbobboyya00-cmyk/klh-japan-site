@@ -2,7 +2,7 @@
 title: "Procedure for Building a Local RPM Repository for Kubespray in an Air-Gapped Environment"
 slug: "airgapped-kubespray-rpm-repository-setup"
 date: 2026-08-09T10:04:14+09:00
-draft: false
+draft: true
 image: ""
 description: "Explains the procedure for bulk acquisition of dependent RPMs using dnf and setting up a local Yum repository for Kubespray deployment in an air-gapped environment isolated from external networks."
 categories: ["DevOps Logistics"]

@@ -2,7 +2,7 @@
 title: "Troubleshooting Errors in Kubernetes Deployment Automation with GitHub Actions and Windows Self-Hosted Runner"
 slug: "github-actions-windows-runner-kubernetes"
 date: 2026-05-22T13:53:13+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Steps to resolve PEM block parsing errors, DNS resolution failures, and PowerShell syntax errors during Kubernetes deployment using GitHub Actions integrated with a Windows Self-Hosted Runner."

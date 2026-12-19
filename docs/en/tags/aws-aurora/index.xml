@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Aws-Aurora on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/aws-aurora/</link><description>Recent content in Aws-Aurora on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 07:35:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/aws-aurora/index.xml" rel="self" type="application/rss+xml"/><item><title>Preloading PostgreSQL Shared Buffers with pg_prewarm and Aurora Scaling Control</title><link>https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/</link><pubDate>Fri, 11 Sep 2026 10:30:16 +0900</pubDate><guid>https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/</guid><description>&lt;p&gt;In infrastructure operations, immediately after a database node restart or maintenance, the Shared Buffers in memory are in an initialized state (cold start). If high traffic flows in under this state, PostgreSQL must synchronously read data blocks from storage, causing disk I/O bottlenecks and significant deterioration of query latency.&lt;/p&gt;
-&lt;p&gt;To prevent such warm-up delays and ensure predictable I/O performance, this document outlines cache preloading techniques using the standard module &lt;code&gt;pg_prewarm&lt;/code&gt; and the operational mechanism of the &lt;code&gt;autoprewarm&lt;/code&gt; background worker available in PostgreSQL 11 and later.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Aws-Aurora on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/aws-aurora/</link><description>Recent content in Aws-Aurora on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/aws-aurora/index.xml" rel="self" type="application/rss+xml"/><item><title>Choosing a PostgreSQL relation to prewarm after restart</title><link>https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/</link><pubDate>Fri, 11 Sep 2026 10:30:16 +0900</pubDate><guid>https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/</guid><description>&lt;p&gt;Compare the first and second execution of the same query after restart. Identify whether the table or its frequently used index accounts for extra reads before warming the entire relation.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
 &lt;h2 id="basic-structure-and-operating-modes-of-pg_prewarm"&gt;Basic Structure and Operating Modes of pg_prewarm
 &lt;/h2&gt;&lt;p&gt;&lt;code&gt;pg_prewarm&lt;/code&gt; provides the functionality to load data blocks of a specified relation (table or index) directly into the OS page cache or PostgreSQL Shared Buffers.&lt;/p&gt;
 &lt;p&gt;As a basic setup procedure, enable the extension within the database.&lt;/p&gt;
@@ -68,28 +72,28 @@ During PostgreSQL startup, a dedicated background worker reads &lt;code&gt;autop
 &lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-iops-depletion-due-to-synchronous-io-load"&gt;2. IOPS Depletion Due to Synchronous I/O Load
 &lt;/h3&gt;&lt;p&gt;Executing &lt;code&gt;pg_prewarm&lt;/code&gt; on multi-terabyte tables within a single session concentrates read requests on the storage layer, saturating I/O for other transactions.&lt;/p&gt;
 &lt;p&gt;&lt;b&gt;Workaround&lt;/b&gt;: Implement scripting with partitioned block ranges and execute distributed loading with sleep intervals in between.&lt;/p&gt;
-&lt;h2 id="operational-verification-protocol"&gt;Operational Verification Protocol
+&lt;h2 id="example-output"&gt;Example output
 &lt;/h2&gt;&lt;p&gt;Below is an example terminal log verifying buffer loading states before and after executing &lt;code&gt;pg_prewarm&lt;/code&gt; using the &lt;code&gt;pg_buffercache&lt;/code&gt; extension.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT relname, pg_size_pretty(pg_relation_size(oid)) FROM pg_class WHERE relname = &amp;#39;orders&amp;#39;;&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; relname | pg_size_pretty 
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; relname | pg_size_pretty
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;---------+----------------
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; orders | 256 MB
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath(&amp;#39;orders&amp;#39;::regclass)::name;&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count 
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-------
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 12
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT pg_prewarm(&amp;#39;orders&amp;#39;, &amp;#39;buffer&amp;#39;);&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; pg_prewarm 
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; pg_prewarm
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;------------
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 32768
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath(&amp;#39;orders&amp;#39;::regclass)::name;&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count 
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-------
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 32768
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
@@ -97,4 +101,10 @@ During PostgreSQL startup, a dedicated background worker reads &lt;code&gt;autop
 &lt;/h2&gt;&lt;ul&gt;
 &lt;li&gt;Buffer loading via &lt;code&gt;pg_prewarm&lt;/code&gt; does not imply memory pinning; loaded pages remain subject to eviction by the standard Clock Sweep algorithm.&lt;/li&gt;
 &lt;li&gt;In large-scale database operations, parameter settings must be configured after considering the trade-off between write costs and data accuracy associated with the background update interval of &lt;code&gt;autoprewarm&lt;/code&gt; (&lt;code&gt;pg_prewarm.autoprewarm_interval&lt;/code&gt;).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://www.postgresql.org/docs/current/pgprewarm.html" target="_blank" rel="noopener"
+ &gt;www.postgresql.org · pgprewarm&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/b-tree-index-architecture-optimization/" &gt;When a SQLite composite index removes a sorting step&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

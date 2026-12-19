@@ -2,7 +2,7 @@
 title: "バックエンド設計におけるネットワークプロトコルとリクエストライフサイクルの構造"
 slug: "network-protocols-request-lifecycle-analysis"
 date: 2026-06-04T10:09:57+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "バックエンドエンジニア向けに、OSI 7階層モデル、HTTP/1.1からHTTP/3への進化、DNS解決フロー、リバースプロキシおよびL4/L7ロードバランサーの動作原理、そしてエンドツーエンドのリクエストライフサイクルを技術的に解説します。"

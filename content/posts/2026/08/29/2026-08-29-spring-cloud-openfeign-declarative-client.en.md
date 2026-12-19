@@ -1,28 +1,23 @@
 ---
-title: "Implementation and Verification of Declarative HTTP Clients with Spring Cloud OpenFeign"
 slug: "spring-cloud-openfeign-declarative-client"
 date: 2026-08-29T10:19:50+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Summarizes implementation steps for declarative REST clients using Spring Cloud OpenFeign, communication abstraction via interface definitions, integration test verification logs, and typical configuration troubleshooting."
 categories: ["Backend Architecture"]
-tags: ["spring-cloud-openfeign", "spring-boot", "feignclient", "rest-api", "gradle"]
 author: "K-Life Hack"
+title: "Separate OpenFeign base URL errors from path mismatches"
+description: "Record the actual method and path at a test receiver. A prefix repeated in the base URL and method mapping can produce a different endpoint than intended."
+tags: ["spring-cloud-openfeign", "spring-boot", "feignclient"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In microservices architectures and external API integrations, directly using standard HTTP clients (such as RestTemplate or lower-level HttpClients) scatters boilerplate code—such as URL string construction, connection pool management, adding request headers, and response deserialization—across the codebase. Refactoring costs increase whenever endpoints are added or parameters change, raising the risk of runtime errors due to a lack of type safety.
+Record the actual method and path at a test receiver. A prefix repeated in the base URL and method mapping can produce a different endpoint than intended.
 
-
-Spring Cloud OpenFeign provides an abstraction layer that declaratively defines HTTP request templates by combining Java interfaces with Spring MVC annotations. This article outlines the steps from introducing OpenFeign dependencies to interface design, endpoint integration, test execution verification, and handling configuration issues commonly encountered in production.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Enabling Dependencies and Features
 
 To use OpenFeign, you must add the starter dependency to your build script and annotate the application to include it in the context scan targets.
-
-
 
 ### Gradle Configuration (`build.gradle`)
 
@@ -37,8 +32,6 @@ dependencies {
 ### Enabling in the Bootstrap Class
 
 Annotate the Spring application class or configuration class with `@EnableFeignClients` to instruct the generation of dynamic proxies at runtime.
-
-
 
 ```java
 package com.example.feign;
@@ -59,8 +52,6 @@ public class OpenFeignApplication {
 ## Implementing Mock Endpoints and Feign Clients
 
 Construct a standard REST controller as the communication target for verification, along with its corresponding declarative client interface.
-
-
 
 ### Controller Implementation
 
@@ -105,8 +96,6 @@ public interface TestClient {
 
 Using the Spring Boot integration test environment, verify that the proxy-generated `TestClient` within the context can actually call the endpoint and receive the expected response.
 
-
-
 ```java
 package com.example.feign;
 
@@ -131,12 +120,9 @@ class OpenFeignApplicationTests {
 ```
 
 ## Troubleshooting
-
 ### 1. NoSuchBeanDefinitionException (Client Bean Not Found)
 
-⚠️ If the package containing `@EnableFeignClients` differs from the package where the `@FeignClient` interface resides, it will be omitted from component scanning, causing an error during context initialization.
-
-
+If the package containing `@EnableFeignClients` differs from the package where the `@FeignClient` interface resides, it will be omitted from component scanning, causing an error during context initialization.
 
 ```text
 org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.example.feign.TestClient' available
@@ -144,13 +130,9 @@ org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying b
 
 <b>Solution</b>: Explicitly specify the base scan package, such as `@EnableFeignClients(basePackages = "com.example.feign")`.
 
-
-
 ### 2. Explicit Control of Connection and Read Timeouts
 
-🛠️ Under default settings, threads may be blocked for extended periods during network latency or when the target service hangs. Define per-client timeout values in `application.yml`.
-
-
+Under default settings, threads may be blocked for extended periods during network latency or when the target service hangs. Define per-client timeout values in `application.yml`.
 
 ```yaml
 feign:
@@ -165,8 +147,6 @@ feign:
 ## Execution Verification Logs
 
 Example console logs and port monitoring output when executing `./gradlew test` in a local environment.
-
-
 
 ```text
 $ ./gradlew test
@@ -192,7 +172,7 @@ BUILD SUCCESSFUL in 3s
 ```text
 
 $ curl -i http://localhost:8080/test
-HTTP/1.1 200 
+HTTP/1.1 200
 Content-Type: text/plain;charset=UTF-8
 Content-Length: 13
 Date: Sat, 29 Aug 2026 01:15:30 GMT
@@ -204,3 +184,8 @@ Hello, World!
 ## Before rollout
 
 Confirm that the package containing the client is scanned by `@EnableFeignClients`. With a test endpoint, compare a refused connection with a delayed response to distinguish connect and read timeouts. Record the number of attempts before enabling retries on requests that change state.
+
+## Further reading
+
+- [docs.spring.io · spring cloud openfeign](https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html)
+- [Which path reaches Kong, /items or /api/items?](/en/p/ubuntu-nginx-kong-reverse-proxy/)

@@ -2,7 +2,7 @@
 title: "AWS LightsailにおけるSelf-Hosted Runner移行とインバウンド非公開CDパイプラインの構築"
 slug: "aws-lightsail-github-actions-selfhosted-runner-cd"
 date: 2026-11-23T11:26:44+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "AWS Lightsail環境において、インバウンドPort 22を閉鎖しGitHub Actions Self-Hosted Runnerを用いたセキュアなCDパイプラインへの移行手順と検証結果を記録します。"

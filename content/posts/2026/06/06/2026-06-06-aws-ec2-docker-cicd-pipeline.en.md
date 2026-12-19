@@ -2,7 +2,7 @@
 title: "Provisioning AWS Infrastructure and Implementing a Docker-based CI/CD Pipeline"
 slug: "aws-ec2-docker-cicd-pipeline"
 date: 2026-06-06T10:13:39+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Detailed explanation of building a payment infrastructure using AWS EC2 (ARM64) and RDS, and the automation process of Docker deployment via GitHub Actions. A practical implementation record including Spring Cloud AWS dependency conflict resolution and the transition of HTTPS configurations."

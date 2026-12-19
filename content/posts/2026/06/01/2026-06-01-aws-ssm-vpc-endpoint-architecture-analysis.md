@@ -1,16 +1,17 @@
 ---
-title: "AWS Systems ManagerにおけるVPCエンドポイントの設計と実装：Interface型とGateway型の構造的差異"
 slug: "aws-ssm-vpc-endpoint-architecture-analysis"
 date: 2026-05-27T10:40:20+09:00
 draft: false
-lastmod: 2026-12-19T06:00:00+09:00
 image: ""
-description: "AWS Systems Manager (SSM) をプライベートサブネットで運用するためのVPCエンドポイント設計ガイド。Interface型とGateway型の違い、セキュリティグループ設定、CLIによる検証手順を詳説します。"
 categories: ["Linux System Admin"]
-tags: ["aws-ssm", "vpc-endpoint", "privatelink", "security-group", "aws-cli"]
 author: "K-Life Hack"
+title: "プライベートサブネットの EC2 が SSM でオフラインになる場合"
+description: "対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。"
+tags: ["aws-ssm", "vpc-endpoint", "privatelink"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
+対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。
 
 ## 1. VPCエンドポイントの基本概念と設計思想
 
@@ -47,7 +48,7 @@ VPCエンドポイントは、Transit Gateway、NAT Gateway、EC2 Instance Conne
 
 *   `com.amazonaws.ap-northeast-2.ssm` (SSM API)
 *   `com.amazonaws.ap-northeast-2.ssmmessages` (Session Managerデータチャネル)
-*   `com.amazonaws.ap-northeast-2.ec2messages` (SSMエージェントメッセージング)
+- ssm と ssmmessages を確認し、ec2messages は稼働リージョンとエージェントの版に応じて判断します。
 
 ### 3-2. プレフィックスリスト (Prefix Lists)
 
@@ -77,7 +78,7 @@ SSM、Logs、MonitoringなどのサービスはInterface型を使用するため
 *   <b>インバウンドルール</b>: ソース (EC2インスタンスのセキュリティグループまたは内部CIDR) からの <b>TCP 443</b> を許可します。
 *   <b>アウトバンドルール</b>: 通常は「すべてのトラフィック」を許可しますが、組織のポリシーに応じて制限可能です。
 
-⚠️ <b>注意</b>: プライベートDNS (Private DNS) を有効にする必要があります。これにより、サービスURLがエンドポイントENIのプライベートIPアドレスに解決されるようになります。
+<b>注意</b>: プライベートDNS (Private DNS) を有効にする必要があります。これにより、サービスURLがエンドポイントENIのプライベートIPアドレスに解決されるようになります。
 
 ## 6. CLIによるインフラ状態の検証手順
 
@@ -100,10 +101,14 @@ aws ec2 describe-security-group-rules --filters Name=group-id,Values=sg-xxxxxxxx
 ```bash
 nslookup ssm.ap-northeast-2.amazonaws.com
 ```
-💡 プライベートDNSが正しく設定されている場合、結果はInterface型エンドポイントENIのプライベートIPアドレスを返します。
+プライベートDNSが正しく設定されている場合、結果はInterface型エンドポイントENIのプライベートIPアドレスを返します。
 
-## 7. Operational Notes
+## 7. 運用時の注意点
 
 *   <b>Interface型</b>: ENI、セキュリティグループ、プライベートDNSの3点が揃っていることを確認してください。
 *   <b>Gateway型</b>: ルートテーブルにプレフィックスリストを宛先とするエントリが存在することを確認してください。
-*   <b>SSMの要件</b>: SSMを完全に機能させるには、`ssm`、`ssmmessages`、`ec2messages` の3つのエンドポイントがすべて必要です。これらが欠けると、Session Managerの接続失敗やエージェントのオフライン状態が発生します。</service-code></region>
+
+## 関連資料
+
+- [docs.aws.amazon.com · setup create vpc](https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html)
+- [ping は通るのに HTTPS が遅い。curl の時間を引き算する](/p/ping-ok-tcp-connection-failed-troubleshooting/)

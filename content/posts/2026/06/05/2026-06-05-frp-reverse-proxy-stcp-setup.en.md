@@ -2,7 +2,7 @@
 title: "Exposing Local Services Behind NAT and Implementing STCP Secure Tunneling Using FRP"
 slug: "frp-reverse-proxy-stcp-setup"
 date: 2026-06-05T14:14:35+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains how to deploy FRP (Fast Reverse Proxy) to safely expose local services behind NAT or firewalls, daemonize it using systemd, and configure secure connections using STCP."
 categories: ["Linux System Admin"]

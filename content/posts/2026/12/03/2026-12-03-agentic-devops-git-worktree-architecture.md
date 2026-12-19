@@ -2,7 +2,7 @@
 title: "自律型AIエージェントを組み込むDevOpsパイプラインの制御設計とGit Worktreeによる開発コンテキスト分離"
 slug: "agentic-devops-git-worktree-architecture"
 date: 2026-12-03T11:42:17+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "自律型AIエージェント主導のSDLCへの移行における制御プレーン設計、セキュリティガバナンス、およびGit Worktreeを活用したマルチエージェント並列開発環境の分離手法とトラブルシューティングを解説します。"

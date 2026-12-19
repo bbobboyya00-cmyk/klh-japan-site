@@ -1,19 +1,19 @@
 ---
-title: "Automated TLS-Enabled Edge Server Configuration using MacBook and Docker Caddy"
 slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:20+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Explains the public exposure procedure combining automated certificate issuance and port forwarding using a Caddy reverse proxy in a MacBook and Docker environment."
 categories: ["DevOps Logistics"]
-tags: ["caddy", "docker-compose", "reverse-proxy", "acme-tls", "port-forwarding", "dns-a-record"]
 author: "K-Life Hack"
+title: "Caddy on a Mac works locally but not from outside"
+description: "Compare address resolution and response from inside and outside the LAN. If failures track Mac sleep periods, check host availability before requesting another certificate."
+tags: ["caddy", "docker-compose", "reverse-proxy"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-To safely expose local devices externally in an on-premises or edge environment, establishing domain name resolution, router packet routing, and an automated TLS certificate renewal mechanism is essential. Conventional dynamic VirtualHost configurations or certbot-based cron management methods suffer from a rapid increase in configuration complexity as node count grows, posing a risk of service disruptions due to certificate renewal failures.
+Compare address resolution and response from inside and outside the LAN. If failures track Mac sleep periods, check host availability before requesting another certificate.
 
-This article explains an end-to-end architecture that establishes automated HTTPS encrypted communication by deploying Docker and a Caddy reverse proxy on a MacBook host, integrated with public DNS (such as Gabia) and port forwarding.
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## Architecture Configuration and Traffic Flow
 
@@ -84,10 +84,10 @@ Verify whether the configured records have propagated correctly using the `dig` 
 
 ```bash
 # Query using the local default DNS
-dig +short your-domain.com A
+dig +short app.example.com A
 
 # Directly query Cloudflare's public DNS (1.1.1.1)
-dig @1.1.1.1 your-domain.com A +short
+dig @1.1.1.1 app.example.com A +short
 ```
 
 If `NXDOMAIN` or `SERVFAIL` is returned, DNS record propagation is not complete. Wait until the response matches the router's public IP address.
@@ -138,7 +138,7 @@ Obtained certificates, private keys, and ACME account information are saved in t
 Create a test `Caddyfile` to verify proxy operations:
 
 ```caddyfile
-your-domain.com {
+app.example.com {
     respond "Home Server is running!" 200
 }
 ```
@@ -152,18 +152,17 @@ docker-compose up -d
 When forwarding to a backend application container in a production environment, configure the `reverse_proxy` directive as follows:
 
 ```caddyfile
-your-domain.com {
+app.example.com {
     reverse_proxy my-app:3000
 }
 ```
 
-With this setup, HTTP/HTTPS access to `your-domain.com` is automatically proxied to port `3000` of the `my-app` container on the internal Docker network `custom-proxy`.
+With this setup, HTTP/HTTPS access to `app.example.com` is automatically proxied to port `3000` of the `my-app` container on the internal Docker network `custom-proxy`.
 
 ## Troubleshooting
-
 ### 1. Connection Failure due to Hairpin NAT (NAT Loopback)
 
-<b>Symptom</b>: Access via the domain works normally from external networks (such as mobile cellular connections), but accessing `https://your-domain.com` from a device within the same LAN results in a timeout or connection error.
+<b>Symptom</b>: Access via the domain works normally from external networks (such as mobile cellular connections), but accessing `https://app.example.com` from a device within the same LAN results in a timeout or connection error.
 
 <b>Cause</b>: If a commercial router does not support Hairpin NAT (NAT Loopback), packets sent by clients inside the LAN to the router's own public IP cannot be looped back and forwarded internally, causing the packets to be dropped.
 
@@ -181,22 +180,21 @@ NAMES          STATUS          PORTS
 caddy-server   Up 12 minutes   0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 0.0.0.0:443->443/udp
 
 $ ss -tulpn | grep -E ':(80|443)'
-tcp   LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("docker-proxy",pid=14201,fd=4))
-tcp   LISTEN 0      4096         0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=14225,fd=4))
-udp   UNCONN 0      0            0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=14249,fd=4))
 
-$ dig @1.1.1.1 your-domain.com A +short
+
+
+
+$ dig @1.1.1.1 app.example.com A +short
 203.0.113.42
 
-$ curl -I https://your-domain.com
-HTTP/2 200 
+$ curl -I https://app.example.com
+HTTP/2 200
 server: Caddy
 content-type: text/plain; charset=utf-8
 date: Thu, 05 Nov 2026 10:15:30 GMT
 ```
 
-## Key Takeaways
+## Further reading
 
-* 💡 <b>Necessity of Port 80 in ACME Verification</b>: To achieve TLS automation, port forwarding for port `80` (used for the HTTP-01 challenge) is essential alongside port `443` for HTTPS communication.
-* ⚠️ <b>Retention of Data Volumes</b>: To avoid Let's Encrypt rate limits, persistence of Caddy's `/data` directory is critically important.
-* 🛠️ <b>Network Isolation Design</b>: Utilizing Docker external networks (`external: true`) enables secure and flexible communication between Caddy and multiple independent service containers.
+- [caddyserver.com · automatic https](https://caddyserver.com/docs/automatic-https)
+- [Certbot renewed on EC2, but visitors still see the old certificate](/en/p/aws-ec2-certbot-ssl-setup/)

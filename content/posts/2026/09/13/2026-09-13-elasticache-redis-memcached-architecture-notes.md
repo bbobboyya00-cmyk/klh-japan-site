@@ -2,7 +2,7 @@
 title: "Amazon ElastiCache設計検証：RedisとMemcachedの選定基準とキャッシュ戦略"
 slug: "elasticache-redis-memcached-architecture-notes"
 date: 2026-09-13T10:07:55+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Amazon ElastiCacheにおけるRedisとMemcachedの選定基準、Lazy LoadingやWrite-Throughなどのキャッシュ戦略、セキュリティ設計、セッション管理アーキテクチャを詳細に解説します。"

@@ -1,18 +1,17 @@
 ---
-title: "Nginxで発生するHTTP 413エラーの原因特定とclient_max_body_sizeの階層設計"
 slug: "nginx-http-413-body-size-fix"
 date: 2026-12-11T10:13:12+09:00
 draft: false
 image: ""
-description: "Nginxリバースプロキシ環境で発生するHTTP 413 Request Entity Too Largeの原因解析と、client_max_body_sizeディレクティブのスコープ別設定、構文テストおよび安全な適用手順を整理します。"
 categories: ["Linux System Admin"]
-tags: ["nginx", "http-413", "client-max-body-size", "reverse-proxy", "systemctl"]
 author: "K-Life Hack"
+title: "NGINX の 413 をアップロード先だけで解消するには"
+description: "小さいファイルだけ通るなら、同じ URL で要求全体のサイズを比べます。multipart の境界や項目名も含むため、ファイル容量と上限を同じ値にすると超過することがあります。"
+tags: ["nginx", "http-413", "client-max-body-size"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-リバースプロキシやAPIゲートウェイとしてNginxを前段に配置したWebインフラストラクチャにおいて、クライアントからのファイルアップロード時に<code>HTTP 413 Request Entity Too Large</code>が返却される障害は頻繁に発生します。この事象はバックエンドのアプリケーションランタイム（Node.js、Python、Go、Javaなど）にリクエストが到達する前の段階で、Nginxのエッジレイヤーによってリクエストボディが検査・破棄されることによって生じます。
-
-インフラ運用の現場において、無差別にグローバル設定の許容量を緩和すると、巨大なHTTP POSTリクエストによるバッファ枯渇やDoS攻撃のリスクを高めることになります。そのため、Nginxのコンテキスト階層（<code>http</code>、<code>server</code>、<code>location</code>）の継承仕様を把握し、最小特権の原則に沿ってエンドポイントごとに適切な閾値を適用する設計が不可欠です。
+小さいファイルだけ通るなら、同じ URL で要求全体のサイズを比べます。multipart の境界や項目名も含むため、ファイル容量と上限を同じ値にすると超過することがあります。
 
 ## HTTP 413発生の内部メカニズム
 
@@ -62,7 +61,7 @@ server {
 
 値を<code>0</code>に設定した場合、リクエストボディのサイズ検証が完全に無効化されます。これにより任意のサイズのペイロードが通過可能になりますが、ディスクバッファ（<code>client_body_temp_path</code>）の肥大化やディスク空き容量の急激な枯渇、アップストリームのスレッド枯渇を招く恐れがあります。ストリーミング処理基盤等で前段・後段のレートリミットが厳密に設計されている場合を除き、原則として<code>0</code>の指定は避けるべきです。
 
-## Troubleshooting
+## 問題の切り分け
 
 設定変更作業および運用検証時には、以下のステップで設定の整合性を検証します。
 
@@ -87,8 +86,7 @@ systemctl reload nginx
 
 ```bash
 # 制限値を超えるダミーデータを送信して413の返却を確認
-curl -s -o /dev/null -w "%{http_code}
-" -X POST https://api.example.internal/upload/ --data-binary @oversized_payload.bin
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.example.internal/upload/ --data-binary @oversized_payload.bin
 ```
 
 正常に検知およびリロードが完了している場合のLinuxターミナルにおける実行ログのプロトコル例は以下の通りです。
@@ -120,6 +118,11 @@ nginx: configuration file /etc/nginx/nginx.conf test is successful
 
 エラーログに出力される<code>client intended to send too large body</code>のメッセージを確認することで、アップストリームの問題ではなくNginxの閾値判定による防御機構が機能したことを特定できます。
 
-## Operational Notes
+## 運用時の注意点
 
 ファイルアップロードを伴うアーキテクチャでは、クライアント側のエラーハンドリングだけでなく、Nginxとバックエンドアプリケーションの双方で受け入れ可能サイズを一貫して設計することが重要です。Nginx側のみ閾値を拡大し、バックエンドフレームワーク側の最大値（例: マルチパートパーサーの上限）を据え置いた場合、Nginxを通過した後にアプリケーション側から別のエラー（HTTP 400や500番台）が返却される要因となります。両レイヤーの制限値を整合させつつ、最小限のスコープに絞って変更を適用してください。
+
+## 関連資料
+
+- [nginx.org · ngx_http_core_module](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)
+- [Kong に届くパスは /items と /api/items のどちらか](/p/ubuntu-nginx-kong-reverse-proxy/)

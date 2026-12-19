@@ -1,19 +1,19 @@
 ---
-title: "Spring Cloud OpenFeignによる宣言的HTTPクライアントの実装と検証"
 slug: "spring-cloud-openfeign-declarative-client"
 date: 2026-08-29T10:19:48+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Spring Cloud OpenFeignを用いた宣言的RESTクライアントの実装手順、インターフェース定義による通信抽象化、統合テストの検証ログおよび代表的な設定トラブルシューティングをまとめました。"
 categories: ["Backend Architecture"]
-tags: ["spring-cloud-openfeign", "spring-boot", "feignclient", "rest-api", "gradle"]
 author: "K-Life Hack"
+title: "OpenFeign の 404 を呼び出し先とパスに分けて調べる"
+description: "テスト用の受信側で、実際のメソッドとパスを記録します。ベース URL とメソッドの定義に同じ接頭辞が含まれると、想定とは別の URL が組み上がります。"
+tags: ["spring-cloud-openfeign", "spring-boot", "feignclient"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-マイクロサービスアーキテクチャや外部API連携において、標準的なHTTPクライアント（RestTemplateや低レイヤーのHttpClient）を直接利用すると、URL文字列の構築、コネクションプーリング管理、リクエストヘッダーの付与、レスポンスのデシリアライズ処理といった定型コード（ボイラープレート）がコードベース全体に散乱します。エンドポイントの追加やパラメータ変更のたびにリファクタリングコストが増大し、型安全性の欠如による実行時エラーのリスクが高まります。
+テスト用の受信側で、実際のメソッドとパスを記録します。ベース URL とメソッドの定義に同じ接頭辞が含まれると、想定とは別の URL が組み上がります。
 
-Spring Cloud OpenFeignは、JavaインターフェースとSpring MVCアノテーションの組み合わせにより、HTTPリクエストテンプレートを宣言的に定義する抽象化レイヤーを提供します。本稿では、OpenFeignの依存関係導入からインターフェース設計、エンドポイントとの連携、テスト実行検証、および実運用で頻出する設定不備への対処法を整理します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## 依存関係と機能の有効化
 
@@ -119,11 +119,11 @@ class OpenFeignApplicationTests {
 }
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
 ### 1. NoSuchBeanDefinitionException (クライアントBeanが見つからない)
 
-⚠️ `@EnableFeignClients` が配置されたパッケージと、`@FeignClient` インターフェースが配置されたパッケージが異なる場合、コンポーネントスキャン対象から漏れてコンテキスト初期化時にエラーが発生します。
+`@EnableFeignClients` が配置されたパッケージと、`@FeignClient` インターフェースが配置されたパッケージが異なる場合、コンポーネントスキャン対象から漏れてコンテキスト初期化時にエラーが発生します。
 
 ```text
 org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type 'com.example.feign.TestClient' available
@@ -133,7 +133,7 @@ org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying b
 
 ### 2. コネクションタイムアウトおよびリードタイムアウトの明示的制御
 
-🛠️ デフォルト設定ではネットワーク遅延や対象サービスのハング時にスレッドが長時間ブロックされる可能性があります。`application.yml` でクライアントごとのタイムアウト値を定義します。
+デフォルト設定ではネットワーク遅延や対象サービスのハング時にスレッドが長時間ブロックされる可能性があります。`application.yml` でクライアントごとのタイムアウト値を定義します。
 
 ```yaml
 feign:
@@ -145,7 +145,7 @@ feign:
         loggerLevel: full
 ```
 
-## 実行検証ログ
+## 出力例
 
 ローカル環境で `./gradlew test` を実行した際のコンソールログおよびポート監視の出力例です。
 
@@ -172,7 +172,7 @@ BUILD SUCCESSFUL in 3s
 
 ```text
 $ curl -i http://localhost:8080/test
-HTTP/1.1 200 
+HTTP/1.1 200
 Content-Type: text/plain;charset=UTF-8
 Content-Length: 13
 Date: Sat, 29 Aug 2026 01:15:30 GMT
@@ -180,8 +180,7 @@ Date: Sat, 29 Aug 2026 01:15:30 GMT
 Hello, World!
 ```
 
-## Key Takeaways
+## 関連資料
 
-- 💡 Spring Cloud OpenFeignを利用することで、低レイヤーのHTTPハンドリングをインターフェース定義に委譲でき、通信コードの記述量を削減できます。
-- 💡 `@EnableFeignClients` のスキャン範囲と `@FeignClient` のURL/名前解決設定を正確に管理することが、安定したクライアントプロキシ生成の基本要件です。
-- 💡 本番構成では、タイムアウト設定やロギングレベルをプロファイル単位で調整し、サービス障害時の連鎖遮断を考慮した設計を行う必要があります。
+- [docs.spring.io · spring cloud openfeign](https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html)
+- [Kong に届くパスは /items と /api/items のどちらか](/p/ubuntu-nginx-kong-reverse-proxy/)

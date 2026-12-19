@@ -1,17 +1,19 @@
 ---
-title: "マルチクラウド接続を安定化させる動的BGPとTransit Gatewayの設計"
 slug: "multi-cloud-bgp-transit-gateway"
 date: 2026-10-07T10:25:41+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "AWS Transit Gateway、Azure ExpressRoute、GCP Cloud Routerを組み合わせたマルチクラウド環境における、動的BGPルーティングの設計、ルートリーク防止策、およびフェイルオーバー検証手法。"
 categories: ["DevOps Logistics"]
-tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking", "frrouting", "hybrid-cloud"]
 author: "K-Life Hack"
+title: "Transit Gateway を通る通信で戻り経路がないとき"
+description: "送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。"
+tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-マルチクラウド環境の拡大に伴い、AWS、Azure、GCP、およびオンプレミスデータセンター間を静的ルーティングや個別のIPSec VPNで相互接続する従来の手法は、運用限界を迎えています。ノード数やVPC/VNetの増加に伴うルート情報の肥大化、手動設定によるヒューマンエラー、障害発生時のフェイルオーバー遅延は、システムの可用性を著しく低下させます。本稿では、AWS Transit Gateway（TGW）を中心としたハブ＆スポークトポロジに、動的BGP（Border Gateway Protocol）ルーティングと専用線（Direct Connect、ExpressRoute）を統合し、耐障害性とスケーラビリティを両立するマルチクラウドネットワークアーキテクチャを設計・検証します。
+送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## 1. マルチクラウドネットワークにおける課題と解決策
 
@@ -100,21 +102,21 @@ route-map AZURE-IN permit 10
 
 ---
 
-## 4. Troubleshooting
+## 4. 問題の切り分け
 
 ### A. BGP ASNの競合と重複
 * <b>事象:</b> マルチクラウド環境でプライベートASN（64512〜65534）を設計する際、異なるクラウドプロバイダーやオンプレミス拠点で同一のASNを重複して割り当ててしまうと、BGPのループ防止機能（AS-Pathによるループ検知）によりルートが拒否され、通信断が発生します。
-* <b>対策:</b> 💡 クラウドおよびオンプレミス全体を網羅する一元的なASN管理台帳を作成し、重複を排除します。AWS TGW（デフォルト: 64512）とオンプレミス（例: 65001）で明確にASNを分離します。
+* <b>対策:</b> クラウドおよびオンプレミス全体を網羅する一元的なASN管理台帳を作成し、重複を排除します。AWS TGW（デフォルト: 64512）とオンプレミス（例: 65001）で明確にASNを分離します。
 
 ### B. ルートリークとルーティングループ
 
 * <b>事象:</b> AWSから学習したルートを、フィルタリングなしにそのままAzureに再広告（Advertise）してしまうと、クラウド間で意図しないトランジットトラフィックが発生し、回線帯域の逼迫やルーティングループを引き起こします。
-* <b>対策:</b> ⚠️ 境界ルータにおいて、プレフィックスリスト（`prefix-list`）およびルートマップ（`route-map`）を厳格に適用します。自組織が所有するローカルプレフィックスのみを広告し、他クラウドから学習したルートは再広告しないようインバウンド・アウトバウンド双方でフィルタリングを徹底します。
+* <b>対策:</b> 境界ルータにおいて、プレフィックスリスト（`prefix-list`）およびルートマップ（`route-map`）を厳格に適用します。自組織が所有するローカルプレフィックスのみを広告し、他クラウドから学習したルートは再広告しないようインバウンド・アウトバウンド双方でフィルタリングを徹底します。
 
 ### C. 非対称ルーティング（Asymmetric Routing）
 
 * <b>事象:</b> 送信トラフィックがAWS Direct Connect経由で送信され、返りのトラフィックがAzure ExpressRouteを経由するような非対称ルーティングが発生すると、ステートフルファイアウォールによってパケットが破棄されます。
-* <b>対策:</b> 🛠️ BGPの `AS-Path Prepending` を使用して、バックアップ経路のASパス長を意図的に引き伸ばし、優先経路（プライマリパス）を明示的に制御します。また、必要に応じて `Local Preference` を調整し、送信トラフィックの経路を固定します。
+* <b>対策:</b> BGPの `AS-Path Prepending` を使用して、バックアップ経路のASパス長を意図的に引き伸ばし、優先経路（プライマリパス）を明示的に制御します。また、必要に応じて `Local Preference` を調整し、送信トラフィックの経路を固定します。
 
 ---
 
@@ -165,6 +167,11 @@ traceroute to 172.16.10.100 (172.16.10.100), 30 hops max, 60 byte packets
 
 ---
 
-## 6. Operational Notes
+## 6. 運用時の注意点
 
 マルチクラウドにおける動的ルーティングの導入は、単に接続性を確保するだけでなく、運用の簡素化と障害復旧の自動化を実現するための基盤です。BGPキープアライブタイマーやホールドタイムの最適化（例: BFD（Bidirectional Forwarding Detection）の併用）を行うことで、物理リンク障害発生時にミリ秒単位での高速フェイルオーバーが可能になります。プレフィックスフィルタリングの標準化とASパス制御を徹底し、予測可能で堅牢なマルチクラウドネットワークを維持することが、インフラ全体の信頼性を担保する鍵となります。
+
+## 関連資料
+
+- [docs.aws.amazon.com · tgw route tables](https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html)
+- [BGP が Established なのに経路が見えないとき](/p/bgp-session-troubleshooting-fsm-analysis/)

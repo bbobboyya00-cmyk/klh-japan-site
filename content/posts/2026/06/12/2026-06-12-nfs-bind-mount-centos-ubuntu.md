@@ -2,7 +2,7 @@
 title: "CentOS 7.9環境におけるBind Mountを活用したNFSエクスポート構成"
 slug: "nfs-bind-mount-centos-ubuntu"
 date: 2026-06-12T14:10:56+09:00
-draft: false
+draft: true
 image: ""
 description: "CentOS 7.9の/root配下にあるデータをUbuntuクライアントへ安全に共有するための、Bind Mountを用いたNFS構成手順とトラブルシューティング。"
 categories: ["Linux System Admin"]

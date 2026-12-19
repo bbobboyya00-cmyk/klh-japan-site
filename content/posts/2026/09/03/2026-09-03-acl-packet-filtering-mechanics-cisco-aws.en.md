@@ -1,27 +1,23 @@
 ---
-title: "Packet Filtering Control with Network ACLs and Security Groups"
 slug: "acl-packet-filtering-mechanics-cisco-aws"
 date: 2026-09-03T10:17:21+09:00
 draft: false
 image: ""
-description: "A summary of implementation and verification procedures for stateless and stateful controls in Cisco IOS and AWS environments, covering network ACL evaluation order, implicit deny, and wildcard mask bitwise operations."
 categories: ["Linux System Admin"]
-tags: ["cisco-ios", "access-list", "ip-access-group", "aws-nacl", "packet-filtering"]
 author: "K-Life Hack"
+title: "Trace reply traffic through an AWS network ACL and a Cisco ACL"
+description: "The destination of an HTTPS request may be 443 while its reply targets a client port. Reverse the endpoint pairs on paper before reading directional rules."
+tags: ["cisco-ios", "access-list", "ip-access-group"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In network perimeter traffic control, blocking unnecessary communication and protocols at the appropriate layer forms the foundation for protecting internal bandwidth and resources. Packet filtering using Access Control Lists (ACLs) is widely utilized across routers, Layer-3 switches, and virtual networks in public clouds.
+The destination of an HTTPS request may be 443 while its reply targets a client port. Reverse the endpoint pairs on paper before reading directional rules.
 
-
-This article outlines the ACL packet evaluation mechanism, standard and extended ACL implementations in Cisco IOS, an architectural comparison between stateless NACLs and stateful Security Groups in AWS, and operational troubleshooting methodologies.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ## ACL Processing Pipeline and Evaluation Logic
 
 ACLs filter packets based on source IP, destination IP, protocol type (such as IP, TCP, UDP, ICMP), and source/destination port numbers. The evaluation process operates according to the following three principles:
-
-
 
 * <b>Top-Down Processing:</b> Rules are evaluated sequentially starting from the top entry of the list (or the lowest sequence number).
 * <b>First Match Termination:</b> Once a packet matches a rule's criteria, the configured action (`permit` or `deny`) is executed immediately, and subsequent rule evaluations terminate at that point.
@@ -53,8 +49,6 @@ ACLs filter packets based on source IP, destination IP, protocol type (such as I
 
 ACLs in Cisco network architecture are broadly classified into Standard ACLs and Extended ACLs.
 
-
-
 | Attribute / Type | Standard ACL | Extended ACL |
 | :--- | :--- | :--- |
 | <b>Evaluation Target</b> | Source IP address only | Source/Destination IP address, protocol, port number |
@@ -66,16 +60,11 @@ ACLs in Cisco network architecture are broadly classified into Standard ACLs and
 
 ACLs use wildcard masks, which are the inverted form of subnet masks. In binary representation, `0` requires an exact match for that bit, while `1` is treated as a "don't care" (any value).
 
-
 For example, specifying the wildcard mask `0.0.0.255` for subnet `192.168.1.0` means the upper 24 bits (`192.168.1`) are strictly compared while the lower 8 bits are ignored, thereby matching the entire address space from `192.168.1.0` to `192.168.1.255`.
-
-
 
 ## Filtering in Cloud Environments: AWS NACLs vs. Security Groups
 
 In an AWS VPC environment, packet filtering is executed across two layers: the subnet boundary and the virtual machine boundary (ENI).
-
-
 
 ```text
 Internet / VPC Traffic
@@ -105,15 +94,11 @@ Internet / VPC Traffic
 
 In a stateless NACL, even if an HTTP request from a client to a web server (inbound destination port 80) is permitted, communication will drop if the server's response back to the client (outbound destination ephemeral ports) is not explicitly permitted in the outbound rules.
 
-
-
 ## ACL Implementation Procedures in Cisco IOS
 
 ### Standard ACL Configuration and Interface Application
 
 Example configuration of a standard ACL that permits traffic only from source subnet `192.168.10.0/24`.
-
-
 
 ```cisco
 Router# configure terminal
@@ -126,13 +111,9 @@ Router(config-if)# exit
 
 The `in` parameter on an interface specifies that evaluation is performed before the router makes a routing decision upon receiving the packet. The `out` parameter specifies evaluation immediately prior to transmission from the interface after routing is complete.
 
-
-
 ### Web Traffic Control via Extended ACL
 
 Configuration permitting only HTTP (TCP/80) traffic originating from `192.168.10.0/24` destined for web server `10.0.0.10`.
-
-
 
 ```cisco
 Router(config)# access-list 100 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq 80
@@ -146,8 +127,6 @@ Router(config-if)# exit
 
 When restricting access to the router's management plane (SSH/Telnet), use the `access-class` command on virtual terminal lines rather than `ip access-group` on interfaces.
 
-
-
 ```cisco
 Router(config)# line vty 0 4
 Router(config-line)# access-class 10 in
@@ -155,12 +134,9 @@ Router(config-line)# exit
 ```
 
 ## Troubleshooting
-
 ### 1. Unintended Traffic Allowed Due to Rule Shadowing
 
 Placing a broad permit rule above a more specific rule causes subsequent deny rules to be ignored.
-
-
 
 * <b>Incorrect Configuration Example:</b>
 
@@ -171,12 +147,8 @@ Placing a broad permit rule above a more specific rule causes subsequent deny ru
 
 Traffic from `192.168.1.100` matches the first line `permit any`, and the deny rule on the second line is never evaluated.
 
-
-
 * <b>Remediation Procedure:</b>
 Place more specific conditions (specific hosts or subnets) higher in the list.
-
-
 
   ```text
   access-list 10 deny host 192.168.1.100
@@ -186,8 +158,6 @@ Place more specific conditions (specific hosts or subnets) higher in the list.
 ### 2. Legitimate Traffic Blocked by Implicit Deny
 
 Writing only a `deny` rule to block a single host results in all other traffic being dropped by the implicit deny at the end.
-
-
 
 ```cisco
 ! Incorrect: All other traffic is implicitly dropped
@@ -200,8 +170,6 @@ Router(config)# access-list 10 permit any
 ### Verification and Status Inspection Commands
 
 Check ACL binding status and match counters (hit counts) for each rule.
-
-
 
 ```text
 Router# show access-lists
@@ -226,8 +194,6 @@ GigabitEthernet0/0 is up, line protocol is up
 
 To unbind an ACL from an interface, execute `no ip access-group` in interface configuration mode.
 
-
-
 ```cisco
 Router(config)# interface gigabitEthernet 0/0
 Router(config-if)# no ip access-group 100 in
@@ -237,8 +203,11 @@ Router(config-if)# no ip access-group 100 in
 
 When designing and operating ACLs, strictly adhere to the following principles:
 
-
-
 * <b>Rule Ordering:</b> Place specific entries evaluating exact IPs/ports at the top, and broad, generalized entries at the bottom.
 * <b>State Awareness:</b> In stateless environments like cloud NACLs, outbound rules must explicitly permit the ephemeral port range (e.g., TCP 1024–65535) for return traffic.
 * <b>Placement and Direction:</b> Accurately define the interface perspective (`in` / `out`) as packets traverse the router; position standard ACLs close to the destination and extended ACLs close to the source.
+
+## Further reading
+
+- [docs.aws.amazon.com · vpc network acls](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
+- [Why did a firewalld rule disappear after restart?](/en/p/linux-firewall-management-implementation-note/)

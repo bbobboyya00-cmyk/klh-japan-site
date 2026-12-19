@@ -2,7 +2,7 @@
 title: "Deployment and Security Hardening of vsftpd on Enterprise Linux"
 slug: "vsftpd-enterprise-linux-hardening"
 date: 2026-05-30T17:33:07+09:00
-draft: false
+draft: true
 image: ""
 description: "A practical technical implementation note on the secure deployment of vsftpd in Enterprise Linux environments, covering passive mode restrictions, chroot isolation, and firewalld integration settings."
 categories: ["Linux System Admin"]

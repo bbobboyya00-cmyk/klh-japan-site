@@ -2,7 +2,7 @@
 title: "Evolution of Web Server Architecture and Design Comparison in Separation of Concerns"
 slug: "web-server-architecture-nginx-evolution"
 date: 2026-08-31T10:11:19+09:00
-draft: false
+draft: true
 image: ""
 description: "A technical analysis and explanation of the background behind migrating from Apache to Nginx, differences between process-driven and event-driven I/O multiplexing models, and design patterns for separation of concerns in cloud-native environments."
 categories: ["Backend Architecture"]

@@ -1,19 +1,19 @@
 ---
-title: "Docker Buildx BakeのSSHフォワーディングを利用した秘密鍵非保持ビルドの構成パターン"
 slug: "docker-buildx-bake-ssh-forwarding"
 date: 2026-08-07T10:05:56+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Dockerビルド時のSSH Permission Deniedを解消し、コンテナイメージ内に秘密鍵を残留させずにプライベートリポジトリを安全に取得するためのBuildx Bake SSHフォワーディングの実装手順とトラブルシューティングを解説します。"
 categories: ["Linux System Admin"]
-tags: ["ssh key permission denied"]
 author: "K-Life Hack"
+title: "Buildx Bake で SSH エージェントが見えないとき"
+description: "手元で Git が使えても、ビルドに同じ認証手段が渡るとは限りません。エージェント、Bake の対象、RUN のマウントを順に確認し、秘密鍵はイメージにコピーしません。"
+tags: ["ssh-key-permission-denied"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャの自動化およびコンテナ化の過程において、ビルド時に組織内のプライベートGitリポジトリや非公開パッケージ（npm、Pythonホイール等）の引き込みが必要となるケースは一般的です。従来、この問題に対してDockerfile内で <code>COPY</code> や <code>ADD</code> 命令を使用し、SSH秘密鍵を直接コンテナ内に配置する運用が見られました。
+手元で Git が使えても、ビルドに同じ認証手段が渡るとは限りません。エージェント、Bake の対象、RUN のマウントを順に確認し、秘密鍵はイメージにコピーしません。
 
-しかし、ビルド手順の後続で鍵ファイルを削除したとしても、中間イメージのレイヤー履歴に秘密鍵が永久に残存するため、<code>docker history</code> やレイヤー抽出ツールによって認証情報が漏洩するリスクが存在します。このようなセキュリティ上の制約を回避しつつ <code>Permission denied (publickey)</code> エラーを解決するため、Docker Buildx BakeにおけるSSHフォワーディング機能を用いた構成手法を整理します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ### SSHフォワーディングの動作原理
 
@@ -60,7 +60,7 @@ RUN --mount=type=ssh \
 
 ### ローカル環境での実行手順
 
-🛠️ ホスト環境でビルドを実行する際、<code>ssh-agent</code> が起動しており、対象の鍵が追加されている必要があります。
+ホスト環境でビルドを実行する際、<code>ssh-agent</code> が起動しており、対象の鍵が追加されている必要があります。
 
 ```bash
 # 1. SSH Agentの起動
@@ -128,23 +128,21 @@ jobs:
 
 #### GitLab CI 統合例
 
+専用の一時ランナーに Buildx と SSH があり、保護されたファイル型変数 DEPLOY_KEY_FILE と検証済みのホスト鍵を用意した場合の抜粋です。
+
 ```yaml
 build_job:
   stage: build
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
   before_script:
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | tr -d '
-' | ssh-add -
+    - eval "$(ssh-agent -s)"
+    - ssh-add "$DEPLOY_KEY_FILE"
   script:
     - docker buildx bake app
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
-⚠️ 実務において発生する主なエラーと原因、対処ワークフローを整理します。
+実務において発生する主なエラーと原因、対処ワークフローを整理します。
 
 | エラー症状 | 主な原因 | 確認コマンド / 対処方法 |
 | :--- | :--- | :--- |
@@ -178,10 +176,15 @@ $ docker run --rm -it app:latest ls -la /root/.ssh
 ls: /root/.ssh: No such file or directory
 ```
 
-## Operational Notes
+## 運用時の注意点
 
-🛠️ <b>1. 最小権限原則の適用</b>: CI/CD環境へ注入するSSH鍵には、個人の秘密鍵ではなく、特定リポジトリへの読み取り権限のみを付与したデプロイキー（Deploy Keys）を設定してください。
+<b>1. 最小権限原則の適用</b>: CI/CD環境へ注入するSSH鍵には、個人の秘密鍵ではなく、特定リポジトリへの読み取り権限のみを付与したデプロイキー（Deploy Keys）を設定してください。
 
-⚠️ <b>2. プロトコルの統一</b>: Dockerfile内のリポジトリ指定には、HTTP(S)形式（<code>https://...</code>）ではなく、必ずSSH形式（<code>git@...</code>）を使用してください。
+<b>2. プロトコルの統一</b>: Dockerfile内のリポジトリ指定には、HTTP(S)形式（<code>https://...</code>）ではなく、必ずSSH形式（<code>git@...</code>）を使用してください。
 
-💡 <b>3. Agentのクリーンアップ</b>: 開発用ホスト環境で作業終了後は <code>ssh-add -D</code> を使用し、Agent上の秘密鍵メモリを破棄する習慣を推奨します。
+専用の一時エージェントを使い、検証後はそのエージェントだけを終了します。
+
+## 関連資料
+
+- [docs.docker.com](https://docs.docker.com/build/building/secrets/)
+- [BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる](/p/docker-buildx-bake-secrets-management/)

@@ -2,7 +2,7 @@
 title: "Implementing GitHub Actions Automation to Prevent Supabase Free Plan Project Pausing"
 slug: "supabase-keepalive-automation-github-actions"
 date: 2026-07-05T10:12:17+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains the implementation steps and security considerations for health monitoring using periodic REST API requests via GitHub Actions to avoid automatic pausing of Supabase Free Plan projects due to 7 days of inactivity."
 categories: ["DevOps Logistics"]

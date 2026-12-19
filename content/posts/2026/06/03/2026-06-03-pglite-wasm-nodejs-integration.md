@@ -1,14 +1,19 @@
 ---
-title: "WASMベースPostgreSQL PGliteのNodejs組み込みと検証"
 slug: "pglite-wasm-nodejs-integration"
 date: 2026-06-01T08:12:26+09:00
 draft: false
 image: ""
-description: "Node.js環境でWASMベースのPostgresであるPGliteを初期化し、トランザクションを用いたバッチ挿入のベンチマークや同期処理を検証した実装ノート。"
 categories: ["Backend Architecture"]
-tags: ["pglite", "wasm", "postgresql", "nodejs", "embedded-database"]
 author: "K-Life Hack"
+title: "Node.js で PGlite を閉じた後もデータが残るか"
+description: "同じプロセス内の読み書きに加えて、終了後に同じ保存先を開き直します。永続化を試す場合はメモリ上の DB とディレクトリ指定の DB を区別してください。"
+tags: ["pglite", "wasm", "postgresql"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
+
+同じプロセス内の読み書きに加えて、終了後に同じ保存先を開き直します。永続化を試す場合はメモリ上の DB とディレクトリ指定の DB を区別してください。
+
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## 概要とアーキテクチャの特徴
 
@@ -18,9 +23,9 @@ PGliteは、WebAssembly (WASM) にコンパイルされ、クライアントサ�
 
 ### 主なアーキテクチャの特徴
 
-💡 <b>WASM駆動のPostgreSQLエンジン:</b> WebAssemblyにコンパイルされた実際のPostgreSQLエンジンを実行するため、SQL構文の互換性が維持されます。
+<b>WASM駆動のPostgreSQLエンジン:</b> WebAssemblyにコンパイルされた実際のPostgreSQLエンジンを実行するため、SQL構文の互換性が維持されます。
 
-🛠️ <b>環境に応じたストレージ抽象化:</b> Node.js環境ではローカルファイルシステムを自動的に利用してデータを永続化し、ブラウザ環境ではIndexedDBにフォールバックします。
+<b>環境に応じたストレージ抽象化:</b> Node.js環境ではローカルファイルシステムを自動的に利用してデータを永続化し、ブラウザ環境ではIndexedDBにフォールバックします。
 
 ⚡ <b>ネットワークオーバーヘッドの排除:</b> データベースクエリがインプロセスで実行されるため、従来のデータベース接続に伴うネットワーク遅延が発生しません。
 
@@ -128,7 +133,7 @@ async function main() {
 
   if (unsyncedCount > 0) {
     console.log(`   -> 同期対象: ${unsyncedCount}件検出`);
-    
+
     // リモートサーバーへのデータ送信を模したネットワーク遅延 (500ms) のシミュレーション
     await new Promise(r => setTimeout(r, 500));
     console.log("   -> ☁️ バックエンド送信完了 (Mock Server)");
@@ -221,10 +226,15 @@ node index.js
 
 ---
 
-## Operational Notes
+## 運用時の注意点
 
-💡 <b>ストレージの選択:</b> Node.js環境ではファイルシステムが使用されますが、ブラウザ環境で動作させる場合は、自動的にIndexedDBが選択されます。環境ごとのストレージアダプタの挙動に留意してください。
+<b>ストレージの選択:</b> Node.js環境ではファイルシステムが使用されますが、ブラウザ環境で動作させる場合は、自動的にIndexedDBが選択されます。環境ごとのストレージアダプタの挙動に留意してください。
 
-⚠️ <b>リソース消費:</b> WASM上でフル機能のPostgreSQLを実行するため、メモリ消費量は一般的なキーバリューストアよりも大きくなります。リソース制限の厳しいエッジ環境や古いモバイル端末に展開する場合は、実機でのメモリプロファイリングを推奨します。
+<b>リソース消費:</b> WASM上でフル機能のPostgreSQLを実行するため、メモリ消費量は一般的なキーバリューストアよりも大きくなります。リソース制限の厳しいエッジ環境や古いモバイル端末に展開する場合は、実機でのメモリプロファイリングを推奨します。
 
-⚠️ <b>同時実行制御:</b> PGliteはシングルプロセス指向の設計となっています。同一 of データディレクトリに対して複数のNode.jsプロセスから同時に書き込みアクセスを行うと、ロック競合やデータ破損の原因となるため、適切なアクセス制御の設計が必要です。
+<b>同時実行制御:</b> PGliteはシングルプロセス指向の設計となっています。同一 of データディレクトリに対して複数のNode.jsプロセスから同時に書き込みアクセスを行うと、ロック競合やデータ破損の原因となるため、適切なアクセス制御の設計が必要です。
+
+## 関連資料
+
+- [pglite.dev](https://pglite.dev/docs/)
+- [IndexedDB に保存したはずのデータが再読み込みで消えるとき](/p/indexeddb-local-persistence-architecture/)

@@ -1,18 +1,19 @@
 ---
-title: "Terraform S3 Backendの初期化制約とGitHub Actionsパスフィルタリングの最適化"
 slug: "terraform-s3-backend-gha-optimization"
 date: 2026-07-13T10:13:55+09:00
 draft: false
 image: ""
-description: "TerraformのS3バックエンド設定における変数利用の制限と、GitHub Actionsのパスフィルタリング最適化に関する実務的な実装記録とトラブルシューティング。"
 categories: ["DevOps Logistics"]
-tags: ["terraform", "s3-backend", "github-actions", "aws-iam", "state-management"]
 author: "K-Life Hack"
+title: "Terraform init で S3 バックエンドに変数を使えないとき"
+description: "初期化が止まったら、変数の値を変える前に backend ブロックを見ます。環境ごとにバケットと状態ファイルのキーを記録し、別環境の状態を参照しないようにします。"
+tags: ["terraform", "s3-backend", "github-actions"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# TerraformにおけるS3バックエンド構成の制約とGitHub Actionsの最適化
+初期化が止まったら、変数の値を変える前に backend ブロックを見ます。環境ごとにバケットと状態ファイルのキーを記録し、別環境の状態を参照しないようにします。
 
-Infrastructure as Code (IaC) において、ステート管理（State Management）はシステムの整合性を維持するための核心的な要素です。特に複数人での開発やCI/CDパイプラインを運用する場合、ローカルの terraform.tfstate 管理は競合やデータ損失のリスクを伴うため、Amazon S3などのリモートバックエンドへの移行が不可欠となります。本稿では、TerraformのS3バックエンド構成時に直面した変数の制約、S3キーの命名規則、およびGitHub Actionsによる環境別デプロイの最適化プロセスについて記録します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## Terraform Backendにおける変数の制約と解決
 
@@ -64,7 +65,7 @@ Terraformのアーキテクチャ上、バックエンドの初期化は変数�
 ```hcl
 terraform {
   backend "s3" {
-    bucket = "lee-static-web-sre-state-storage"
+    bucket = "example-static-web-sre-state-storage"
     key    = "dev/" # エラーの原因
     region = "ap-northeast-2"
   }
@@ -88,7 +89,7 @@ S3バックエンドの key はディレクトリではなく、特定のステ�
 ```hcl
 terraform {
   backend "s3" {
-    bucket = "lee-static-web-sre-state-storage"
+    bucket = "example-static-web-sre-state-storage"
     key    = "dev/state.tfstate"
     region = "ap-northeast-2"
   }
@@ -121,7 +122,7 @@ on:
 
 env:
   AWS_REGION: ap-northeast-2
-  DEV_ROLE: arn:aws:iam::345003923266:role/github_action-dev_branch
+  DEV_ROLE: arn:aws:iam::123456789012:role/github_action-dev_branch
 
 permissions:
   id-token: write
@@ -145,9 +146,9 @@ jobs:
           aws sts get-caller-identity
 ```
 
-## Operational Verifications
+## 動作確認の例
 
-設定完了後、バックエンドの初期化およびAWSリソースへのアクセス権限を以下のコマンドで確認しました。これにより、リモートバックエンドが正しく認識され、権限に問題がないことが実証されました。
+初期化と接続先を確認するための出力例です。アカウントの識別だけでは、状態ファイルの読み書きが許可されていることまでは確認できません。
 
 ```text
 $ terraform init
@@ -155,7 +156,7 @@ $ terraform init
 Initializing the backend...
 Successfully configured the backend "s3"!
 
-$ aws s3api list-objects --bucket lee-static-web-sre-state-storage --query 'Contents[].Key'
+$ aws s3api list-objects --bucket example-static-web-sre-state-storage --query 'Contents[].Key'
 [
     "dev/state.tfstate",
     "prod/"
@@ -164,13 +165,12 @@ $ aws s3api list-objects --bucket lee-static-web-sre-state-storage --query 'Cont
 $ aws sts get-caller-identity
 {
     "UserId": "AROAXXXXXXXXXXXXXXXXX:github-actions-session",
-    "Account": "345003923266",
-    "Arn": "arn:aws:sts::345003923266:assumed-role/github_action-dev_branch/github-actions-session"
+    "Account": "123456789012",
+    "Arn": "arn:aws:sts::123456789012:assumed-role/github_action-dev_branch/github-actions-session"
 }
 ```
 
-## Lessons Learned
+## 関連資料
 
-1. <b>Terraformの初期化順序</b>: backend ブロックは最優先で評価されるため、変数の動的注入には -backend-config を使用するか、静的な定義を維持する必要がある。
-2. <b>S3キーの厳密性</b>: バックエンドの key はプレフィックスではなくオブジェクトのフルパスを要求するため、末尾の / は許容されない。
-3. <b>CI/CDのトリガー精度</b>: GitHub Actionsの paths フィルタリングにおいて、ディレクトリ配下の全変更を捕捉するには ** による再帰的指定が必須である。
+- [developer.hashicorp.com · backend](https://developer.hashicorp.com/terraform/language/backend)
+- [マージ後に GitHub Actions のテストが消えたら](/p/github-actions-ci-pipeline-diagnostics-merge-resolution/)

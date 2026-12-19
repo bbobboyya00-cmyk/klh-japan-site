@@ -2,7 +2,7 @@
 title: "Amazon ElastiCache Architecture & Verification: Selection Criteria for Redis vs. Memcached and Caching Strategies"
 slug: "elasticache-redis-memcached-architecture-notes"
 date: 2026-09-13T10:07:57+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Detailed explanation of selection criteria for Redis and Memcached in Amazon ElastiCache, caching strategies such as Lazy Loading and Write-Through, security design, and session management architecture."

@@ -2,7 +2,7 @@
 title: "Technical Analysis of Structural Design and Collision Resolution Strategies for Static Hashing Algorithms"
 slug: "static-hashing-implementation-analysis"
 date: 2026-06-09T18:24:04+09:00
-draft: false
+draft: true
 image: ""
 description: "Technical details on the basic structure of static hashing, hash function design methods, and collision resolution strategies (open addressing, chaining). Explains performance evaluation based on load factors and implementation considerations."
 categories: ["Backend Architecture"]

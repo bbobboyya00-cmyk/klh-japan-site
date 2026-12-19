@@ -1,28 +1,23 @@
 ---
-title: "Configuration Patterns for Keyless Builds Using Docker Buildx Bake SSH Forwarding"
 slug: "docker-buildx-bake-ssh-forwarding"
 date: 2026-08-07T10:05:58+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Explains the implementation procedures and troubleshooting for Buildx Bake SSH forwarding to resolve SSH Permission Denied errors during Docker builds and securely pull private repositories without leaving private keys in container images."
 categories: ["Linux System Admin"]
-tags: ["ssh-key-permission-denied"]
 author: "K-Life Hack"
+title: "When Buildx Bake cannot see the SSH agent"
+description: "A working local Git client does not establish agent forwarding. Match the loaded identity, Bake target and RUN mount. Keep private keys out of the image and verify host keys independently."
+tags: ["ssh-key-permission-denied"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-In infrastructure automation and containerization workflows, it is common to pull private Git repositories or non-public packages (e.g., npm, Python wheels) within an organization during build time. Conventionally, operational practices involved using <code>COPY</code> or <code>ADD</code> instructions inside a Dockerfile to place SSH private keys directly into the container.
+A working local Git client does not establish agent forwarding. Match the loaded identity, Bake target and RUN mount. Keep private keys out of the image and verify host keys independently.
 
-
-However, even if the key file is deleted in a subsequent build step, the private key remains permanently in the layer history of intermediate images, creating a risk of credential leakage via <code>docker history</code> or layer extraction tools. To bypass these security constraints while resolving <code>Permission denied (publickey)</code> errors, this document outlines configuration methods using the SSH forwarding feature in Docker Buildx Bake.
-
-
+> Logs and figures below illustrate how to interpret the output. Values vary by environment.
 
 ### SSH Forwarding Mechanism
 
 The Docker Buildx Bake SSH forwarding mechanism temporarily mounts the <code>ssh-agent</code> socket on the host machine only to specific <code>RUN</code> steps during build execution. This completes the cryptographic handshake via the socket without copying the key file itself to the filesystem.
-
-
 
 ```text
 [ Host SSH Agent ] ---> ( UNIX Domain Socket ) ---> [ Build Container Mount ]
@@ -34,19 +29,13 @@ The Docker Buildx Bake SSH forwarding mechanism temporarily mounts the <code>ssh
 
 Because the socket mount is unmounted as soon as the build step completes, no SSH key data remains in the final generated image layers.
 
-
-
 ### Basic Configuration Structure
 
 To enable SSH forwarding, configure both <code>docker-bake.hcl</code> and <code>Dockerfile</code> to work together correctly.
 
-
-
 #### 1. docker-bake.hcl
 
 Define the <code>ssh</code> parameter for the target build and specify the default socket binding.
-
-
 
 ```hcl
 target "app" {
@@ -58,8 +47,6 @@ target "app" {
 #### 2. Dockerfile
 
 Explicitly append the <code>--mount=type=ssh</code> option to the <code>RUN</code> instruction requiring SSH connection.
-
-
 
 ```dockerfile
 FROM alpine:3.19
@@ -73,9 +60,7 @@ RUN --mount=type=ssh \
 
 ### Execution Steps in a Local Environment
 
-🛠️ When executing builds in a host environment, <code>ssh-agent</code> must be running and the target key must be added.
-
-
+When executing builds in a host environment, <code>ssh-agent</code> must be running and the target key must be added.
 
 ```bash
 # 1. Start SSH Agent
@@ -95,8 +80,6 @@ docker buildx bake app
 
 This approach applies not only to <code>git clone</code>, but also to the installation process of private dependency packages retrieved via SSH.
 
-
-
 ```dockerfile
 FROM node:20-slim
 
@@ -113,8 +96,6 @@ RUN --mount=type=ssh \
 ### Integration with CI/CD Pipelines
 
 In automated CI/CD environments, keys are not placed directly in the repository; instead, they are dynamically injected into <code>ssh-agent</code> from pipeline secret variables.
-
-
 
 #### GitHub Actions Integration Example
 
@@ -147,24 +128,20 @@ jobs:
 
 #### GitLab CI Integration Example
 
+This excerpt assumes an ephemeral trusted runner with Buildx, SSH, a protected file variable DEPLOY_KEY_FILE and independently verified host keys.
+
 ```yaml
 build_job:
   stage: build
-  image: docker:24.0.7
-  services:
-    - docker:24.0.7-dind
   before_script:
-    - eval $(ssh-agent -s)
-    - echo "$SSH_PRIVATE_KEY" | tr -d '' | ssh-add -
+    - eval "$(ssh-agent -s)"
+    - ssh-add "$DEPLOY_KEY_FILE"
   script:
     - docker buildx bake app
 ```
 
 ## Troubleshooting
-
-⚠️ Key errors encountered in practice, along with their causes and resolution workflows, are summarized below.
-
-
+Key errors encountered in practice, along with their causes and resolution workflows, are summarized below.
 
 | Error Symptom | Primary Cause | Verification Command / Resolution |
 | :--- | :--- | :--- |
@@ -175,8 +152,6 @@ build_job:
 ### System Verification Protocol Logs
 
 Example terminal log output demonstrating operational verification during build execution and proving that no key data is contained in the final image.
-
-
 
 ```text
 $ ssh-add -l
@@ -202,11 +177,13 @@ ls: /root/.ssh: No such file or directory
 
 ## Operational Notes
 
-🛠️ <b>1. Apply the Principle of Least Privilege</b>: For SSH keys injected into CI/CD environments, configure Deploy Keys granted read-only access to specific repositories rather than personal private keys.
+<b>1. Apply the Principle of Least Privilege</b>: For SSH keys injected into CI/CD environments, configure Deploy Keys granted read-only access to specific repositories rather than personal private keys.
 
+<b>2. Standardize Protocols</b>: Always use the SSH format (<code>git@...</code>) instead of the HTTP(S) format (<code>https://...</code>) for repository specifications in Dockerfiles.
 
-⚠️ <b>2. Standardize Protocols</b>: Always use the SSH format (<code>git@...</code>) instead of the HTTP(S) format (<code>https://...</code>) for repository specifications in Dockerfiles.
+Use a dedicated temporary agent and close only that agent after testing.
 
+## Further reading
 
-💡 <b>3. Agent Cleanup</b>: After completing work in local development host environments, adopting the habit of purging private key memory from the Agent using <code>ssh-add -D</code> is recommended.
-
+- [docs.docker.com](https://docs.docker.com/build/building/secrets/)
+- [Testing the lifetime of a BuildKit secret with dummy data](/en/p/docker-buildx-bake-secrets-management/)

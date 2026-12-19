@@ -1,18 +1,17 @@
 ---
-title: "マルチテナントWebホスティングにおけるDocker Composeを用いたリソース隔離と移行の実装"
 slug: "docker-multi-tenant-resource-isolation"
 date: 2026-06-08T10:02:30+09:00
 draft: false
 image: ""
-description: "1台のVMで複数サイトを運用する際の「Noisy Neighbor」問題を解決するため、Docker ComposeとNginxリバースプロキシを用いたコンテナ移行とリソース制限の実装手順を解説します。"
 categories: ["Linux System Admin"]
-tags: ["docker-compose", "nginx-reverse-proxy", "resource-limits", "multi-tenancy", "container-migration"]
 author: "K-Life Hack"
+title: "Docker で別サイトの負荷が波及するかを確認する"
+description: "検証環境で対象コンテナと隣のコンテナの応答時間を同時に記録します。CPU 上限が有効でも、ディスク待ちや DB 接続の取り合いは残る可能性があります。"
+tags: ["docker-compose", "nginx-reverse-proxy", "resource-limits"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# Dockerコンテナ化によるマルチテナント環境のリソース隔離と運用安定性の向上
-
-従来のシングルサーバー仮想マシン（VM）環境において、複数のWebサービスがリソースを共有する構成では、特定のサイトでのトラフィック急増がサーバー全体のパフォーマンスを低下させる「Noisy Neighbor（リソース独占）」問題が頻発します。本稿では、この運用リスクを排除し、サービスの安定性と可視性を向上させるための、Dockerベースの独立したコンテナインフラへの移行手順について記述します。
+検証環境で対象コンテナと隣のコンテナの応答時間を同時に記録します。CPU 上限が有効でも、ディスク待ちや DB 接続の取り合いは残る可能性があります。
 
 ## 従来環境の課題と移行の背景
 
@@ -103,8 +102,13 @@ docker compose up -d
 
 また、各サイトのログが `/data/docker-web/siteX/logs` に分離して出力されるため、異常が発生したサイトの特定と原因分析が迅速化されます。
 
-## Configuration Notes
+## 設定時の注意点
 
 - <b>Docker Compose V2の仕様</b>: `version` 指定は現在の仕様では任意となっていますが、互換性のために残しています。
 - <b>リソース制限のチューニング</b>: `cpus: '0.5'` などの数値は、実際のサービスのベースライン負荷に基づいて調整が必要です。本構成は、マルチテナント環境における最小限の安定性を確保するためのリファレンスモデルです。
 - <b>ネットワーク分離</b>: `web-network` ブリッジドライバを使用することで、外部からの直接アクセスをプロキシ経由に限定し、セキュリティ境界を明確にしています。
+
+## 関連資料
+
+- [docs.docker.com](https://docs.docker.com/engine/containers/resource_constraints/)
+- [TIME_WAIT が多いときに EADDRNOTAVAIL の原因を絞る](/p/linux-tcp-time-wait-eaddrnotavail-optimization/)

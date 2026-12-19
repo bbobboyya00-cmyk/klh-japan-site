@@ -2,7 +2,7 @@
 title: "LLMエージェントの高信頼化における分散システムパターンの適用設計"
 slug: "recoverable-ai-agents-reliability-patterns"
 date: 2026-06-13T10:09:31+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "LLMエージェントの非決定的な失敗に対処するため、サーキットブレーカーやSagaパターンなどの分散システム設計を適用し、本番環境に耐えうる高信頼なオーケストレーションを構築する手法を解説します。"

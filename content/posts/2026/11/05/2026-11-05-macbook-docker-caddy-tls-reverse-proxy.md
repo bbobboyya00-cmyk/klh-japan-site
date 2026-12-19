@@ -1,19 +1,19 @@
 ---
-title: "MacBookとDocker Caddyによる自動TLS対応エッジサーバー構成"
 slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:19+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "MacBookとDocker環境においてCaddyリバースプロキシを活用し、自動証明書発行とポートフォワーディングを組み合わせたパブリック公開手順を解説します。"
 categories: ["DevOps Logistics"]
-tags: ["caddy", "docker-compose", "reverse-proxy", "acme-tls", "port-forwarding", "dns-a-record"]
 author: "K-Life Hack"
+title: "Mac 上の Caddy に外からだけ接続できない場合"
+description: "同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。"
+tags: ["caddy", "docker-compose", "reverse-proxy"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-オンプロミスやエッジ環境においてローカル機器を外部へ安全に公開するには、ドメイン名の名前解決、ルーターのパケットルーティング、そしてTLS証明書の自動更新メカニズムの構築が不可欠です。従来の動的なVirtualHost設定やCertbotに基づくcron管理方式は、ノード数が増加するにつれて設定の複雑性が急増し、証明書更新の失敗によるサービス中断を引き起こすリスクがあります。
+同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。
 
-本稿では、MacBookホスト上にDockerとCaddyリバースプロキシを構築し、パブリックDNS（Gabia等）およびポートフォワーディングを連携させることで、自動HTTPS暗号化通信を確立するエンドツーエンドのアーキテクチャについて解説します。
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## アーキテクチャ構成とトラフィックフロー
 
@@ -84,10 +84,10 @@ curl ifconfig.me
 
 ```bash
 # ローカルのデフォルトDNSで検索
-dig +short your-domain.com A
+dig +short app.example.com A
 
 # CloudflareのパブリックDNS (1.1.1.1) に対して直接問い合わせ
-dig @1.1.1.1 your-domain.com A +short
+dig @1.1.1.1 app.example.com A +short
 ```
 
 NXDOMAIN` や `SERVFAIL` が返される場合は、DNSレコードの伝播が完了していません。応答がルーターのパブリックIPアドレスと一致するまで待機します。
@@ -138,7 +138,7 @@ networks:
 プロキシ動作を確認するためのテスト用 `Caddyfile` を作成します。
 
 ```caddyfile
-your-domain.com {
+app.example.com {
     respond "Home Server is running!" 200
 }
 ```
@@ -152,18 +152,18 @@ docker-compose up -d
 実運用環境でバックエンドアプリケーションコンテナへ転送する場合は、以下のように `reverse_proxy` ディレクティブを設定します。
 
 ```caddyfile
-your-domain.com {
+app.example.com {
     reverse_proxy my-app:3000
 }
 ```
 
-これで `your-domain.com` へのHTTP/HTTPSアクセスは、Docker内部ネットワーク `custom-proxy` 上の `my-app` コンテナの `3000` 番ポートへ自動的にプロキシされます。
+これで `app.example.com` へのHTTP/HTTPSアクセスは、Docker内部ネットワーク `custom-proxy` 上の `my-app` コンテナの `3000` 番ポートへ自動的にプロキシされます。
 
-## Troubleshooting
+## 問題の切り分け
 
 ### 1. Hairpin NAT (NAT Loopback) による接続障害
 
-<b>問題現象</b>: 外部ネットワーク（モバイルセルラー回線等）からはドメイン経由で正常にアクセスできるが、同一LAN内のデバイスから `https://your-domain.com` にアクセスするとタイムアウトや接続エラーが発生する。
+<b>問題現象</b>: 外部ネットワーク（モバイルセルラー回線等）からはドメイン経由で正常にアクセスできるが、同一LAN内のデバイスから `https://app.example.com` にアクセスするとタイムアウトや接続エラーが発生する。
 
 <b>原因</b>: 市販のルーターが Hairpin NAT（NAT Loopback）に対応していない場合、LAN内部のクライアントがルーター自身のパブリックIP宛てに送ったパケットを内部へ折り返して転送できず、パケットが破棄されます。
 
@@ -181,22 +181,21 @@ NAMES          STATUS          PORTS
 caddy-server   Up 12 minutes   0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp, 0.0.0.0:443->443/udp
 
 $ ss -tulpn | grep -E ':(80|443)'
-tcp   LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("docker-proxy",pid=14201,fd=4))
-tcp   LISTEN 0      4096         0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=14225,fd=4))
-udp   UNCONN 0      0            0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=14249,fd=4))
 
-$ dig @1.1.1.1 your-domain.com A +short
+
+
+
+$ dig @1.1.1.1 app.example.com A +short
 203.0.113.42
 
-$ curl -I https://your-domain.com
-HTTP/2 200 
+$ curl -I https://app.example.com
+HTTP/2 200
 server: Caddy
 content-type: text/plain; charset=utf-8
 date: Thu, 05 Nov 2026 10:15:30 GMT
 ```
 
-## Key Takeaways
+## 関連資料
 
-* 💡 <b>ACME検証におけるポート80の必須性</b>: TLS自動化を実現するためには、HTTPS通信用の `443` ポートだけでなく、HTTP-01チャレンジ用の `80` ポートのポートフォワーディングが不可欠です。
-* ⚠️ <b>データボリュームの保持</b>: Let's Encryptのレートリミット回避のため、Caddyの `/data` ディレクトリの永続化は極めて重要です。
-* 🛠️ <b>ネットワーク分離の設計</b>: Dockerの外部ネットワーク (`external: true`) を活用することで、Caddyと複数の独立したサービスコンテナ間を安全かつ柔軟に疎通させることが可能となります。
+- [caddyserver.com · automatic https](https://caddyserver.com/docs/automatic-https)
+- [EC2 で Certbot が更新したのに古い証明書が表示されるとき](/p/aws-ec2-certbot-ssl-setup/)

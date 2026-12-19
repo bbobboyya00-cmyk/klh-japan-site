@@ -2,7 +2,7 @@
 title: "Spring Boot 3.3とReact 18を用いた画像共有SNSのMVP実装設計"
 slug: "spring-react-sns-mvp-design"
 date: 2026-06-03T18:03:03+09:00
-draft: false
+draft: true
 image: ""
 description: "Spring Boot 3.3とReactを用いたSNS開発の技術仕様。JWT認証、JPAデータモデル、フィード生成ロジックを含むMVP構築のロードマップを解説します。"
 categories: ["Backend Architecture"]

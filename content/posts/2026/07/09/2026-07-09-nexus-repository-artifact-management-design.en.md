@@ -2,7 +2,7 @@
 title: "Artifact Management Design and Pipeline Integration using Nexus Repository"
 slug: "nexus-repository-artifact-management-design"
 date: 2026-07-09T10:37:05+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "A technical analysis note explaining Nexus Repository's Hosted/Proxy/Group configurations, Maven/npm/Docker client settings, cleanup policies, and troubleshooting techniques."

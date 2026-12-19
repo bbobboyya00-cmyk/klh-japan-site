@@ -1,20 +1,19 @@
 ---
-title: "API GatewayのCloudWatch実行ログが出力されない問題の構造的解決とIAMロール設計"
 slug: "apigateway-cloudwatch-logging-iam-setup"
 date: 2026-09-25T10:14:35+09:00
 draft: false
 image: ""
-description: "API Gatewayのステージ設定で実行ログを有効化してもCloudWatch Logsに出力されない原因と、アカウントレベルのIAMロール紐付け手順、401/403エラーのトラブルシューティング手法を解説します。"
 categories: ["Backend Architecture"]
-tags: ["api gateway"]
 author: "K-Life Hack"
+title: "API Gateway の実行ログが CloudWatch に出ないとき"
+description: "REST API のステージ、リージョン、実行ログ用ロールを一組として確認します。アクセスログだけが見える場合は、本文の記録を有効化する前に出力先を比較します。"
+tags: ["api-gateway"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-API Gatewayの運用において、ステージ設定で実行ログ（Execution Logs）を有効化したにもかかわらず、CloudWatch Logsにロググループやログストリームが生成されない事象は頻繁に発生します。これは、API Gatewayのログ出力アーキテクチャが「ステージレベルの設定」と「アカウントレベルの権限（IAMロール）」という2層のライフサイクルで管理されていることに起因します。
+REST API のステージ、リージョン、実行ログ用ロールを一組として確認します。アクセスログだけが見える場合は、本文の記録を有効化する前に出力先を比較します。
 
-ステージレベルでいくら詳細なログ出力を有効化しても、API Gatewayサービス自体がAWSアカウントのCloudWatch Logsに対して書き込みを行うためのIAMロールがグローバル設定に登録されていなければ、ログは内部的にサイレントドロップされます。本稿では、この権限分離のメカニズムを解き明かし、安全かつ確実にログを収集するためのIAMロール設計とトラブルシューティング手順を解説します。
-
----
+> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
 
 ## API Gatewayにおけるログ出力の2層アーキテクチャ
 
@@ -28,7 +27,7 @@ API Gatewayサービス（`apigateway.amazonaws.com`）が、対象のAWSアカ�
 この2つの設定が揃うことで、初めてログストリームが正常に生成されます。
 
 ```
-[ Step 1: IAMロールの作成 ] 
+[ Step 1: IAMロールの作成 ]
        │ (信頼関係: apigateway.amazonaws.com)
        ▼
 [ Step 2: API Gatewayのアカウント設定にロールARNを登録 ]
@@ -106,7 +105,7 @@ aws apigateway update-account \
 
 ---
 
-## 4. Troubleshooting
+## 4. 問題の切り分け
 
 設定を完了してもログが出力されない場合や、API呼び出し時に特定のHTTPエラーが発生する場合の診断フローです。
 
@@ -160,8 +159,13 @@ $ aws logs describe-log-groups --log-group-name-prefix "API-Gateway-Execution-Lo
 
 ---
 
-## Operational Notes
+## 運用時の注意点
 
 * <b>データプライバシーの保護</b>: 本番環境において「完全なリクエスト/レスポンスデータのログ」を有効化することは避けてください。セッショントークンやAPIキー、個人情報がCloudWatch Logsに平文で記録され、セキュリティコンプライアンス（GDPR、PCI-DSS等）に抵触する原因となります。
 * <b>ログの保持期間（Retention Period）</b>: API Gatewayが自動生成するCloudWatchロググループのデフォルト保持期間は「無期限（Never Expire）」です。ストレージコストの肥大化を防ぐため、ロググループ作成後に保持期間（例: 30日〜90日）を明示的に設定する運用ルールを設けることを推奨します。
-* <b>メトリクスフィルターの活用</b>: ログのフルスキャンによるコスト増を避けるため、特定のステータスコード（`4XX` / `5XX`）の発生頻度を監視する場合は、CloudWatchのメトリクスフィルターを定義してアラートを構成するのが効率的です。</stage></api-id>
+* <b>メトリクスフィルターの活用</b>: ログのフルスキャンによるコスト増を避けるため、特定のステータスコード（`4XX` / `5XX`）の発生頻度を監視する場合は、CloudWatchのメトリクスフィルターを定義してアラートを構成するのが効率的です。
+
+## 関連資料
+
+- [docs.aws.amazon.com · set up logging](https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html)
+- [API Gateway の JWT 認証で GET だけが通る場合](/p/api-gateway-cognito-jwt-authorizer/)

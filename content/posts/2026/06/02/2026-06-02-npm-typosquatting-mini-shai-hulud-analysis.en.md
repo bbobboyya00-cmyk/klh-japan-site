@@ -2,7 +2,7 @@
 title: "Technical Analysis of the 'Mini Shai-Hulud' npm Ecosystem Supply Chain Attack"
 slug: "npm-typosquatting-mini-shai-hulud-analysis"
 date: 2026-05-30T10:33:07+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T06:00:00+09:00
 image: ""
 description: "Analysis of the 'Mini Shai-Hulud' credential theft attack via npm packages in May 2026. Details stealth methods exploiting the Bun runtime, AWS/GitHub Secrets leakage risks, and specific defense measures."

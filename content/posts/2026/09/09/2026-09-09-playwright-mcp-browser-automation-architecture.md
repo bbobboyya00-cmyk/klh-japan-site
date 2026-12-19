@@ -2,7 +2,7 @@
 title: "Playwright MCPによるアクセシビリティツリー基盤のAIブラウザ操作アーキテクチャ"
 slug: "playwright-mcp-browser-automation-architecture"
 date: 2026-09-09T10:03:03+09:00
-draft: false
+draft: true
 image: ""
 description: "Playwright MCPのアーキテクチャと設定手順を解説。アクセシビリティツリーを用いたセマンティックなDOM解析により、壊れやすいセレクタやVLM座標推定に依存しない高精度なAIブラウザ自動化を実現します。"
 categories: ["Backend Architecture"]

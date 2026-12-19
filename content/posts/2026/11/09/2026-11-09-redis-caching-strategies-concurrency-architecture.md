@@ -2,7 +2,7 @@
 title: "高負荷Web環境におけるRedisキャッシュ戦略と障害抑止設計"
 slug: "redis-caching-strategies-concurrency-architecture"
 date: 2026-11-09T11:20:07+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "高トラフィック下におけるRDBMSのI/Oボトルネックを解消するため、Redisを活用したキャッシュ戦略、Stampede防止策、メモリ枯渇対策（maxmemory-policy）の技術設計と運用検証ログをまとめます。"

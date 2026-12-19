@@ -2,7 +2,7 @@
 title: "Declarative Deployment of NixOS on OCI ARM Instances Using nixos-anywhere and disko"
 slug: "oci-arm-nixos-anywhere-disko-deployment"
 date: 2026-06-12T18:24:15+09:00
-draft: false
+draft: true
 lastmod: 2026-12-19T07:35:00+09:00
 image: ""
 description: "Technical explanation of the automation process for replacing an existing Ubuntu environment with NixOS via kexec on OCI ARM instances using nixos-anywhere and disko."

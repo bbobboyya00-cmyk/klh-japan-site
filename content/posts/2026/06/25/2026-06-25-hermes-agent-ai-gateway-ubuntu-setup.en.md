@@ -2,7 +2,7 @@
 title: "Deployment of Hermes Agent on Ubuntu 24.04 LTS and Abstraction of System Management via AI Gateway"
 slug: "hermes-agent-ai-gateway-ubuntu-setup"
 date: 2026-06-25T10:23:35+09:00
-draft: false
+draft: true
 image: ""
 description: "This article details the deployment procedures for Hermes Agent in an Ubuntu 24.04 LTS environment and the process of building a natural language-based system management infrastructure via OpenAI Codex."
 categories: ["Backend Architecture"]

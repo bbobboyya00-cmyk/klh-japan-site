@@ -2,7 +2,7 @@
 title: "Design Methodology for Declarative Infrastructure Management via AI-Collaborative GitOps"
 slug: "gitaiops-gke-argocd-integration"
 date: 2026-07-01T10:38:33+09:00
-draft: false
+draft: true
 image: ""
 description: "Explains the design methodology of GitAIOps combining LLMs like Claude with ArgoCD. Covers everything from automated manifest generation in GKE environments to zero-downtime deployments using Gateway API and Argo Rollouts, and troubleshooting."
 categories: ["DevOps Logistics"]

@@ -1,24 +1,26 @@
 ---
-title: "auditdとrsyslogを用いたプロセス監査およびログ転送の実装"
 slug: "linux-process-audit-rsyslog-implementation"
 date: 2026-05-24T10:21:24+09:00
 draft: false
 image: ""
-description: "auditdによるカーネルレベルのプロセス監視ルール定義と、rsyslogを用いたリモートログ転送による改ざん防止策の実装手順を解説します。"
 categories: ["Linux System Admin"]
-tags: ["auditd", "rsyslog", "linux-security", "syslog", "process-monitoring"]
 author: "K-Life Hack"
+title: "auditd の記録が転送先にだけ届かない場合"
+description: "テスト用イベントの識別子を一つ選び、ローカルの監査記録、転送キュー、受信側の保存先を順に確認します。時刻だけで照合すると再送と欠落を取り違えます。"
+tags: ["auditd", "rsyslog", "linux-security"]
+aliases: ["/p/linux-process-security-log-analysis/"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-# Linuxシステムにおける監査ログ管理基盤の構築：auditdとrsyslogによるセキュアなシステムコール監視と外部転送
+テスト用イベントの識別子を一つ選び、ローカルの監査記録、転送キュー、受信側の保存先を順に確認します。時刻だけで照合すると再送と欠落を取り違えます。
 
 ## 1. 監査およびログ管理における課題と背景
 
 Linuxシステムにおいて、プロセスの実行状態やシステムコールの監視はセキュリティ確保の基本です。しかし、標準的なアプリケーションレベルのログ出力（syslogなど）のみに依存する場合、いくつかの深刻な課題が生じます。
 
-⚠️ <b>ログの改ざんリスク:</b> 攻撃者がroot権限を奪取した場合、ローカルに保存されたプレーンテキストのログファイル（/var/log/auth.logなど）は容易に消去または改ざんされます。
+<b>ログの改ざんリスク:</b> 攻撃者がroot権限を奪取した場合、ローカルに保存されたプレーンテキストのログファイル（/var/log/auth.logなど）は容易に消去または改ざんされます。
 
-⚠️ <b>システムコールレベルの可視性不足:</b> 標準のsyslogはアプリケーションが自己申告的に出力するログに依存するため、不正なバイナリが直接実行するシステムコール（ファイル書き換え、権限昇格など）を強制的に捕捉することができません。
+<b>システムコールレベルの可視性不足:</b> 標準のsyslogはアプリケーションが自己申告的に出力するログに依存するため、不正なバイナリが直接実行するシステムコール（ファイル書き換え、権限昇格など）を強制的に捕捉することができません。
 
 これらの課題に対処するため、カーネルレベルでシステムコールをインターセプトするauditdと、信頼性の高いTCP接続でログを外部転送するrsyslogを組み合わせた監査基盤の実装手順を定義します。
 
@@ -83,7 +85,7 @@ sudo ausearch -k shadow_watch -i
 
 ### 4.2 削除された実行バイナリの検知
 
-💡 メモリ上で実行中でありながら、ディスク上から削除された不審なプロセスを特定します。
+メモリ上で実行中でありながら、ディスク上から削除された不審なプロセスを特定します。
 
 ```bash
 sudo ls -l /proc/*/exe | grep "deleted"
@@ -101,6 +103,11 @@ grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -
 
 本構成の導入により、以下の効果が確認されました。
 
-💡 <b>監査の網羅性向上:</b> /etc/shadowや/etc/sudoersに対する変更操作が、実行したユーザーID（auid）とともにカーネルレベルで確実に記録されるようになりました。
+<b>監査の網羅性向上:</b> /etc/shadowや/etc/sudoersに対する変更操作が、実行したユーザーID（auid）とともにカーネルレベルで確実に記録されるようになりました。
 
-💡 <b>ログの保全性確保:</b> rsyslogのTCP転送設定により、ローカルログが消去された場合でも、リモートのログサーバー側でイベント履歴を追跡可能な状態が維持されます。
+<b>ログの保全性確保:</b> rsyslogのTCP転送設定により、ローカルログが消去された場合でも、リモートのログサーバー側でイベント履歴を追跡可能な状態が維持されます。
+
+## 関連資料
+
+- [docs.rsyslog.com · omfwd](https://docs.rsyslog.com/doc/configuration/modules/omfwd.html)
+- [Logwatch のレポートが届かない。生成と配送を分けて調べる](/p/logwatch-postfix-log-monitoring-setup/)

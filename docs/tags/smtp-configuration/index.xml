@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Smtp-Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/smtp-configuration/</link><description>Recent content in Smtp-Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sun, 07 Jun 2026 14:07:56 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/smtp-configuration/index.xml" rel="self" type="application/rss+xml"/><item><title>PrometheusとAlertmanagerによるアラート制御とSMTP連携の設計</title><link>https://klifehack.com/p/prometheus-alertmanager-smtp-routing/</link><pubDate>Sun, 07 Jun 2026 14:07:56 +0900</pubDate><guid>https://klifehack.com/p/prometheus-alertmanager-smtp-routing/</guid><description>&lt;h1 id="prometheusとalertmanagerによる監視通知基盤の高度化異常検知と通知制御の分離設計"&gt;PrometheusとAlertmanagerによる監視通知基盤の高度化：異常検知と通知制御の分離設計
-&lt;/h1&gt;&lt;p&gt;インフラストラクチャの監視において、異常の検知と通知の制御は明確に分離されるべき設計領域です。本稿では、Prometheusによるアラート評価とAlertmanagerによる通知ルーティングの分離アーキテクチャ、アラートストームを抑制するための制御機能、およびNaver SMTPを利用した通知経路の実装仕様について解説します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Smtp-Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/smtp-configuration/</link><description>Recent content in Smtp-Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/smtp-configuration/index.xml" rel="self" type="application/rss+xml"/><item><title>Prometheus が firing なのに通知メールが届かない場合</title><link>https://klifehack.com/p/prometheus-alertmanager-smtp-routing/</link><pubDate>Sun, 07 Jun 2026 14:07:56 +0900</pubDate><guid>https://klifehack.com/p/prometheus-alertmanager-smtp-routing/</guid><description>&lt;p&gt;対象のラベルを一組選び、発火時刻、Alertmanager の受信、グループの待機時間、メール配送を順にたどります。再通知間隔を変える前に初回の経路を確認します。&lt;/p&gt;
 &lt;h2 id="1-評価とルーティングの分離アーキテクチャ"&gt;1. 評価とルーティングの分離アーキテクチャ
 &lt;/h2&gt;&lt;p&gt;監視パイプラインにおいて、PrometheusとAlertmanagerは以下のように役割を分担します。この分離は、単一責任の原則（Single Responsibility Principle）に基づいています。&lt;/p&gt;
 &lt;table&gt;
@@ -26,7 +25,7 @@
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;p&gt;💡 &lt;b&gt;分離が必要な理由&lt;/b&gt;&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;分離が必要な理由&lt;/b&gt;&lt;/p&gt;
 &lt;ol&gt;
 &lt;li&gt;&lt;b&gt;エンジンの専門化&lt;/b&gt;: Prometheusは時系列データベース（TSDB）としての読み書き性能に特化しています。外部ネットワークプロトコル、再試行ロジック、レート制限、状態管理（SMTPやWebhook連携など）を排除することで、コアエンジンの安定性を担保します。&lt;/li&gt;
 &lt;li&gt;&lt;b&gt;高可用性の確保&lt;/b&gt;: 複数のPrometheusサーバーから、冗長化されたAlertmanagerクラスターへアラートを集約して送信することが可能になり、通知経路の単一障害点（SPOF）を排除できます。&lt;/li&gt;
@@ -90,91 +89,13 @@
 &lt;/h3&gt;&lt;p&gt;未解決のアラートについて、同じ通知を繰り返す間隔を制御します。頻繁な再送を防ぎつつ、未解決のまま放置されるリスクを低減します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;route&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repeat_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;4h &lt;/span&gt; &lt;span style="color:#75715e"&gt;# 解決していないアラートの再送間隔&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="4-naver-smtp連携におけるport-465の挙動と対策"&gt;4. Naver SMTP連携におけるPort 465の挙動と対策
-&lt;/h2&gt;&lt;p&gt;通知経路としてNaver SMTP（&lt;code&gt;smtp.naver.com&lt;/code&gt;）を利用する場合、プロトコルのネゴシエーションにおける特有の挙動に注意する必要があります。&lt;/p&gt;
-&lt;p&gt;⚠️ &lt;b&gt;Port 465（Implicit SSL）の接続問題&lt;/b&gt;&lt;/p&gt;
-&lt;p&gt;Naver SMTPはPort 465（暗黙的なSSL/TLS）とPort 587（明示的なSTARTTLS）をサポートしています。Alertmanagerのデフォルト挙動では、接続開始時にSTARTTLSコマンドを送信しようとします。しかし、Port 465は接続の最初からSSLハンドシェイクを要求するため、AlertmanagerがSTARTTLSを送信するとプロトコルの不一致が発生し、接続がハングアップするか、&lt;code&gt;connection unexpectedly closed&lt;/code&gt;エラーで失敗します。&lt;/p&gt;
-&lt;p&gt;🛠️ &lt;b&gt;解決策&lt;/b&gt;&lt;/p&gt;
-&lt;p&gt;Alertmanagerの設定において、&lt;code&gt;smtp_require_tls: false&lt;/code&gt;を明示的に指定します。これにより、STARTTLSの送信がスキップされ、Port 465での暗黙的なSSL接続が正常に確立されます。また、認証には通常のログインパスワードではなく、Naverのセキュリティ設定から生成した16桁の「アプリパスワード」を使用する必要があります。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h2 id="5-実装用設定ファイル-alertmanageryml"&gt;5. 実装用設定ファイル (&lt;code&gt;alertmanager.yml&lt;/code&gt;)
-&lt;/h2&gt;&lt;p&gt;以下は、上記のアラート制御およびNaver SMTP連携を組み込んだ、実用的なAlertmanagerの設定ファイルです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;global&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;resolve_timeout&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5m&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;smtp_smarthost&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;smtp.naver.com:465&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;smtp_from&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;neogle@naver.com&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;smtp_auth_username&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;neogle@naver.com&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;smtp_auth_password&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;YOUR_16_DIGIT_APP_PASSWORD&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;smtp_require_tls&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;false&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;route&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;receiver&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;default-email&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_by&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#39;alertname&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;severity&amp;#39;&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_wait&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;30s&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5m&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repeat_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;4h&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;routes&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;matchers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;severity=&amp;#34;critical&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;receiver&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;critical-email&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repeat_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;1h&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;matchers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;severity=&amp;#34;info&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repeat_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;24h&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;inhibit_rules&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;source_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;alertname=&amp;#34;HostDown&amp;#34;]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;target_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;severity=~&amp;#34;warning|info&amp;#34;]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;equal&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#39;host&amp;#39;&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;source_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;alertname=&amp;#34;GpuCriticalTemp&amp;#34;]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;target_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;alertname=&amp;#34;GpuHighTemperature&amp;#34;]&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;equal&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#39;host&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;gpu&amp;#39;&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;receivers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;default-email&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;email_configs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;to&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;neogle@naver.com&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;send_resolved&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;critical-email&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;email_configs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;to&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;neogle@naver.com&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;send_resolved&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;headers&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;Subject&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;🚨 [CRITICAL] {{ .CommonLabels.alertname }} on {{ .CommonLabels.host }}&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h2 id="6-トラブルシューティングガイド"&gt;6. トラブルシューティングガイド
-&lt;/h2&gt;&lt;table&gt;
- &lt;thead&gt;
- &lt;tr&gt;
- &lt;th style="text-align: left"&gt;事象&lt;/th&gt;
- &lt;th style="text-align: left"&gt;想定原因&lt;/th&gt;
- &lt;th style="text-align: left"&gt;対処方法&lt;/th&gt;
- &lt;/tr&gt;
- &lt;/thead&gt;
- &lt;tbody&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;アラート条件を満たしているが通知されない&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;for&lt;/code&gt;で指定した時間が経過していない、または抑制ルール（&lt;code&gt;inhibit_rules&lt;/code&gt;）に合致している。&lt;/td&gt;
- &lt;td style="text-align: left"&gt;PrometheusのWeb UIで対象アラートが&lt;code&gt;pending&lt;/code&gt;状態になっていないか確認。また、同一ホストで上位アラート（&lt;code&gt;HostDown&lt;/code&gt;など）が発報されていないか確認する。&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;SMTP接続時に&lt;code&gt;connection unexpectedly closed&lt;/code&gt;が発生する&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Port 465に対してSTARTTLSを使用しようとしている。&lt;/td&gt;
- &lt;td style="text-align: left"&gt;&lt;code&gt;smtp_require_tls: false&lt;/code&gt;が設定されているか確認する。&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;SMTP認証エラーが発生する&lt;/td&gt;
- &lt;td style="text-align: left"&gt;通常のログインパスワードを使用している、またはアプリパスワードが失効している。&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Naverのメール設定画面からPOP3/SMTP使用設定が有効であることを確認し、新規に16桁のアプリパスワードを再生成して適用する。&lt;/td&gt;
- &lt;/tr&gt;
- &lt;/tbody&gt;
-&lt;/table&gt;
-&lt;hr&gt;
-&lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;p&gt;アラート設計において最も重要なのは、「すべてのアラートが、受信者にとって具体的なアクションに結びつくこと」です。アクションの不要な通知は、運用チームの疲弊を招くだけでなく、真に重大な障害の検知を遅らせる要因となります。&lt;/p&gt;
-&lt;p&gt;本稿で示したグループ化、抑制、および再送制御を適切に組み合わせることで、ノイズを最小限に抑えた、信頼性の高い監視・通知基盤を構築することが可能になります。実環境の要件や運用体制に合わせて、各インターバル値や抑制条件を段階的にチューニングしてください。&lt;/p&gt;</description></item></channel></rss>
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-通知キューから配送記録まで"&gt;4. 通知キューから配送記録まで
+&lt;/h2&gt;&lt;p&gt;例として group_wait が 30 秒、発火時刻が 10 時 00 分 00 秒の新しいグループを考えます。10 時 00 分 10 秒にメールがなくても、まだ最初の待機時間内です。その間に解消した短いアラートは通知されない場合があります。&lt;/p&gt;
+&lt;p&gt;待機後も届かなければ、ラベルに一致した receiver、サイレンス、抑制の順に確認します。配送処理まで進んでいる場合は、SMTP 側の受付記録と応答コードを時刻で照合してください。&lt;/p&gt;
+&lt;p&gt;TLS の方式とポートは利用中のメールサービスの案内に合わせます。接続を通すために暗号化を無効にせず、テスト用の宛先で 1 件だけ試します。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://prometheus.io/docs/alerting/latest/configuration/" target="_blank" rel="noopener"
+ &gt;prometheus.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/logwatch-postfix-log-monitoring-setup/" &gt;Logwatch のレポートが届かない。生成と配送を分けて調べる&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

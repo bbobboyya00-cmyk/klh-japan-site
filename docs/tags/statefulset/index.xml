@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Statefulset on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/statefulset/</link><description>Recent content in Statefulset on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Tue, 23 Jun 2026 10:11:29 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/statefulset/index.xml" rel="self" type="application/rss+xml"/><item><title>Kubernetes StatefulSetにおける永続データ管理とネットワーク識別子の設計</title><link>https://klifehack.com/p/k8s-statefulset-architecture-storage/</link><pubDate>Tue, 23 Jun 2026 10:11:29 +0900</pubDate><guid>https://klifehack.com/p/k8s-statefulset-architecture-storage/</guid><description>&lt;h1 id="kubernetes-statefulsetにおける永続的アイデンティティとストレージの管理手法"&gt;Kubernetes StatefulSetにおける永続的アイデンティティとストレージの管理手法
-&lt;/h1&gt;&lt;p&gt;分散システムやデータベース（MySQL、PostgreSQL、Kafkaなど）の運用において、ポッドの再起動後も同一のアイデンティティとデータを保持することは、システムの整合性を維持するための必須要件です。標準的なDeploymentでは、ポッドはエフェメラル（一時的）な存在として扱われ、再起動のたびにランダムなホスト名とIPアドレスが割り当てられます。このようなステートレスな設計は、データの永続性やマスター・スレーブ間の固定的な通信が必要なワークロードにおいて、重大な運用上の制約となります。本稿では、これらの課題を解決するStatefulSetの内部構造と、Headless ServiceおよびVolumeClaimTemplatesを用いた実装手法について技術的分析を行います。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Statefulset on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/statefulset/</link><description>Recent content in Statefulset on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/statefulset/index.xml" rel="self" type="application/rss+xml"/><item><title>StatefulSet で Pod 名は同じなのにデータが違う場合</title><link>https://klifehack.com/p/k8s-statefulset-architecture-storage/</link><pubDate>Tue, 23 Jun 2026 10:11:29 +0900</pubDate><guid>https://klifehack.com/p/k8s-statefulset-architecture-storage/</guid><description>&lt;p&gt;再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。&lt;/p&gt;
 &lt;h2 id="1-statefulsetとdeploymentの構造的相違"&gt;1. StatefulSetとDeploymentの構造的相違
 &lt;/h2&gt;&lt;p&gt;StatefulSetは、ポッドの「順序性」と「一意性」を保証するために設計されています。Deploymentとの主な違いは以下の通りです。&lt;/p&gt;
 &lt;ul&gt;
@@ -34,7 +33,8 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;matchLabels&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-sfs01&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;serviceName&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;sfs-service01&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;template&lt;/span&gt;: &lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-sfs01&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
@@ -52,10 +52,10 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;resources&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;requests&lt;/span&gt;:
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;storage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5Mi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;p&gt;StatefulSetの運用において最も頻繁に遭遇する問題は、スケーリング時の &lt;b&gt;PVCのPending状態&lt;/b&gt; です。手動でPersistentVolume（PV）を管理している環境において、&lt;code&gt;replicas&lt;/code&gt; を増やした際、対応する &lt;code&gt;storageClassName&lt;/code&gt; を持つ利用可能なPVが不足していると、新しいポッドは &lt;code&gt;Pending&lt;/code&gt; のまま起動しません。⚠️&lt;/p&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;p&gt;StatefulSetの運用において最も頻繁に遭遇する問題は、スケーリング時の &lt;b&gt;PVCのPending状態&lt;/b&gt; です。手動でPersistentVolume（PV）を管理している環境において、&lt;code&gt;replicas&lt;/code&gt; を増やした際、対応する &lt;code&gt;storageClassName&lt;/code&gt; を持つ利用可能なPVが不足していると、新しいポッドは &lt;code&gt;Pending&lt;/code&gt; のまま起動しません。&lt;/p&gt;
 &lt;p&gt;また、StatefulSetを削除してもPVCは自動削除されないため、ディスク容量の枯渇を招く可能性があります。不要になったデータは、StatefulSetの削除後に手動で &lt;code&gt;kubectl delete pvc&lt;/code&gt; を実行してクリーンアップする必要があります。&lt;/p&gt;
-&lt;h2 id="operational-verifications"&gt;Operational Verifications
+&lt;h2 id="動作確認の例"&gt;動作確認の例
 &lt;/h2&gt;&lt;p&gt;デプロイ後のリソース状態およびネットワーク疎通の確認ログを以下に示します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# リソースの起動確認
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;% kubectl get pod -o wide
@@ -74,5 +74,9 @@
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: nginx/1.25.x
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="lessons-learned"&gt;Lessons Learned
-&lt;/h2&gt;&lt;p&gt;StatefulSetの導入は、単なるポッドの管理を超え、インフラ層におけるストレージのライフサイクル管理とネットワークトポロジの固定化を意味します。特にデータベースのコンテナ化においては、&lt;code&gt;volumeClaimTemplates&lt;/code&gt; によるデータの局所性確保と、Headless Serviceによる安定したエンドポイントの提供が、システムの信頼性を左右する決定的な要因となります。💡 運用設計においては、ポッドの異常終了時におけるPVCの再アタッチ時間や、スケーリング時のPV供給能力を事前に検証しておくことが推奨されます。&lt;/none&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/k8s-config-persistence-strategy/" &gt;Pod を作り直した後、設定とデータはどこに残るか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

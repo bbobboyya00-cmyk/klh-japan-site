@@ -1,19 +1,17 @@
 ---
-title: "LogwatchとPostfixを用いたシステムログ集約と定期配送の設計"
 slug: "logwatch-postfix-log-monitoring-setup"
 date: 2026-10-13T10:14:11+09:00
 draft: false
-lastmod: 2026-12-19T07:35:00+09:00
 image: ""
-description: "Ubuntu 24.04環境におけるLogwatchとPostfixを用いたログ監視の実装手順。設定ファイルの記述、cron連携、Postfixの配送トラブルシュートまでを整理します。"
 categories: ["Linux System Admin"]
-tags: ["logwatch", "postfix", "syslog", "cron", "sshd"]
 author: "K-Life Hack"
+title: "Logwatch のレポートが届かない。生成と配送を分けて調べる"
+description: "まず同じ集計期間のレポートを端末内で確認します。内容があるなら Postfix のキュー ID と配送結果を追い、ログ全文をメールで再送する前に宛先を点検します。"
+tags: ["logwatch", "postfix", "syslog"]
+lastmod: 2026-12-19T18:15:00+09:00
 ---
 
-インフラストラクチャの台数増加に伴い、各ノードに散在する認証ログやパケット破棄ログを手動で巡回確認する運用は、オペレーションミスの原因となります。集中ログ収集基盤を導入する前段階や、単体ホストの保全性を迅速に担保するアプローチとして、ログ要約ツールによる定期レポートの自動配送は標準的な監査手法の一つです。
-
-本稿では、Ubuntu 24.04 LTS環境をベースに、Logwatchによるログ解析およびPostfixを経由した通知パイプラインの構築手順と、運用時に直面する設定上の摩擦要因について整理します。
+まず同じ集計期間のレポートを端末内で確認します。内容があるなら Postfix のキュー ID と配送結果を追い、ログ全文をメールで再送する前に宛先を点検します。
 
 ## アーキテクチャと動作要件
 
@@ -99,7 +97,7 @@ Output = mail
 Format = text
 Encode = none
 MailTo = admin@example.com
-MailFrom = logwatch@yourserver.com
+MailFrom = logwatch@example.com
 Detail = High
 Range = yesterday
 
@@ -135,13 +133,13 @@ sudo logwatch --output mail --mailto admin@example.com --detail high --range tod
 0 8 * * * /usr/sbin/logwatch --output mail --mailto admin@example.com --detail high --range yesterday
 ```
 
-## Troubleshooting
+## 問題の切り分け
 
 Logwatchの導入およびPostfixとの連携において発生しやすい障害事象と、その切り分け手順を以下に示します。
 
 ### 1. メールが外部宛先に到達せずキューに滞留する
 
-⚠️ <b>原因</b>: クラウドプロバイダやISPによるOutbound Port 25 Blocking（OP25B）、またはPostfixのDNS解決・リレー設定の不備。
+<b>原因</b>: クラウドプロバイダやISPによるOutbound Port 25 Blocking（OP25B）、またはPostfixのDNS解決・リレー設定の不備。
 
 確認コマンド:
 
@@ -154,7 +152,7 @@ sudo journalctl -u postfix -n 50 --no-pager
 
 ### 2. ログファイルのパーミッション拒否（Permission Denied）
 
-⚠️ <b>原因</b>: `/var/log` 配下のファイルが特定のグループ（`adm` や `systemd-journal` など）に制限されており、cron実行ユーザー権限で参照できないケース。
+<b>原因</b>: `/var/log` 配下のファイルが特定のグループ（`adm` や `systemd-journal` など）に制限されており、cron実行ユーザー権限で参照できないケース。
 
 対応手順: 実行権限の確認とログディレクトリの権限グループ照合を行います。
 
@@ -164,9 +162,9 @@ ls -l /var/log/auth.log
 
 cronジョブを一般ユーザーで設定している場合は、必ずrootのcrontab（`sudo crontab -e`）または `/etc/cron.daily/` に配置されていることを確認してください。
 
-## Operational Verification
+## 動作確認の例
 
-🛠️ 各種デーモンおよびプロセスの正常動作確認、ネットワークリスナーの検査プロトコルは以下の通りです。
+各種デーモンおよびプロセスの正常動作確認、ネットワークリスナーの検査プロトコルは以下の通りです。
 
 ```bash
 sudo systemctl status postfix --no-pager
@@ -193,6 +191,11 @@ tcp   LISTEN 0      100            [::1]:25           [::]:*    users:(("master"
 
 上記のようにPostfixのマスタープロセスがループバックアドレス（127.0.0.1）でリッスンしており、Logwatch実行時にエラーなくパイプラインが終了していれば、日次の監視基盤は正常に稼働しています。
 
-## Operational Notes
+## 運用時の注意点
 
-💡 Logwatchは軽量かつ依存関係が少ないため、最小構成のLinuxサーバーにおける基本的なセキュリティ監査および死活状況の把握に適しています。ただし、ホスト数が増加した環境では個別のメールレポートを人が判読する負荷が急激に増大します。サーバ群の規模に応じて、LogwatchのHTML出力を集約スクリプトで統合するか、あるいはSyslogプロトコルを用いた集中ログ基盤（Fluentbit、OpenTelemetry、Vector等）への移行を検討する必要があります。
+Logwatchは軽量かつ依存関係が少ないため、最小構成のLinuxサーバーにおける基本的なセキュリティ監査および死活状況の把握に適しています。ただし、ホスト数が増加した環境では個別のメールレポートを人が判読する負荷が急激に増大します。サーバ群の規模に応じて、LogwatchのHTML出力を集約スクリプトで統合するか、あるいはSyslogプロトコルを用いた集中ログ基盤（Fluentbit、OpenTelemetry、Vector等）への移行を検討する必要があります。
+
+## 関連資料
+
+- [manpages.debian.org · postqueue.1.en](https://manpages.debian.org/stable/postfix/postqueue.1.en.html)
+- [Prometheus が firing なのに通知メールが届かない場合](/p/prometheus-alertmanager-smtp-routing/)

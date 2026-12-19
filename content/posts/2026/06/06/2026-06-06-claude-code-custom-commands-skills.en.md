@@ -2,7 +2,7 @@
 title: "Workflow Automation Using Custom Commands and Skills in Claude Code"
 slug: "claude-code-custom-commands-skills"
 date: 2026-06-06T14:12:53+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains how to build and operate custom slash commands and autonomous Skills to automate repetitive prompt inputs in Claude Code."
 categories: ["DevOps Logistics"]

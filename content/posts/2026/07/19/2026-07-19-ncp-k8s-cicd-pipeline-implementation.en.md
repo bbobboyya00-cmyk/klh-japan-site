@@ -2,7 +2,7 @@
 title: "Building and Optimizing Kubernetes CI/CD Pipelines with NCP Developer Tools"
 slug: "ncp-k8s-cicd-pipeline-implementation"
 date: 2026-07-19T10:06:10+09:00
-draft: false
+draft: true
 image: ""
 description: "This article explains how to build a CI/CD pipeline that integrates Naver Cloud Platform's SourceCommit, SourceBuild, SourceDeploy, and SourcePipeline to achieve automated deployment to NKS environments, covering build acceleration and approval flow design."
 categories: ["DevOps Logistics"]

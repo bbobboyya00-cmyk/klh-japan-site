@@ -2,7 +2,7 @@
 title: "Apache mod_proxyからNginx Proxy Managerへのリバースプロキシ移行手順"
 slug: "apache-to-npm-migration-guide"
 date: 2026-06-11T14:17:26+09:00
-draft: false
+draft: true
 image: ""
 description: "Rocky Linux環境におけるApache mod_proxyのセットアップと、Dockerを利用したNginx Proxy Managerへの移行プロセスを詳述します。SELinux設定やポート競合の回避策を含みます。"
 categories: ["Linux System Admin"]
