@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Next.js on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/next.js/</link><description>Recent content in Next.js on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/next.js/index.xml" rel="self" type="application/rss+xml"/><item><title>Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す</title><link>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</link><pubDate>Wed, 10 Jun 2026 14:07:51 +0900</pubDate><guid>https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/</guid><description>&lt;p&gt;ボタンのラベルを変えただけなのに、毎回 npm ci から始まる。レジストリを増やす前に、ビルドログで最初にキャッシュを使えなかったステップを探します。&lt;/p&gt;
+&lt;h2 id="ファイルを渡す順番で何が変わるか"&gt;ファイルを渡す順番で何が変わるか
+&lt;/h2&gt;&lt;p&gt;次は単一の npm プロジェクトで、同じベースイメージと作業ディレクトリを使う場合の比較です。A と B は Dockerfile の抜粋を示す記号です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A COPY . .
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; RUN npm ci
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; RUN npm run build
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;B COPY package.json package-lock.json ./
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; RUN npm ci
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; COPY . .
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; RUN npm run build
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;A では画面の変更も先頭の COPY の入力です。B ではソースを後から渡すため、依存ファイルが変わらなければインストール層を再利用できる余地があります。ただし、ワークスペースの定義やインストール時のスクリプトが別ファイルを読む場合、B のままでは必要な入力が足りません。&lt;/p&gt;
+&lt;h2 id="3-回のビルドで切り分ける"&gt;3 回のビルドで切り分ける
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;条件&lt;/th&gt;
+ &lt;th&gt;ログで確認する点&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;同じコミットを再実行&lt;/td&gt;
+ &lt;td&gt;依存関係の層に CACHED が付くか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;画面の文字だけ変更&lt;/td&gt;
+ &lt;td&gt;npm ci を再利用し、画面のビルドだけが進むか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;依存関係とロックファイルを更新&lt;/td&gt;
+ &lt;td&gt;npm ci がやり直されるか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;ログは Buildx の &amp;ndash;progress=plain で比較します。ローカルの node_modules と .next は、意図的に使う場合を除き .dockerignore に含めておきます。&lt;/p&gt;
+&lt;h2 id="新しいランナーでだけ遅い場合"&gt;新しいランナーでだけ遅い場合
+&lt;/h2&gt;&lt;p&gt;前回の cache-to と今回の cache-from が同じキャッシュ参照を使っているか、読み込みに失敗していないかを見ます。イメージの出力先とキャッシュの保存先は分けます。中間ステージも必要なら mode=max を比較対象に加えます。最後に読み込み、ビルド、書き出しを別々に計り、短縮した処理時間が転送時間で相殺されていないかを確認します。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/build/cache/optimize/" target="_blank" rel="noopener"
+ &gt;Docker · Optimize cache usage&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/build/cache/backends/registry/" target="_blank" rel="noopener"
+ &gt;Docker · Registry cache&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

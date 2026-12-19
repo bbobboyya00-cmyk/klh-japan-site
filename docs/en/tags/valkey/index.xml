@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Valkey on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/valkey/</link><description>Recent content in Valkey on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 17:55:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/valkey/index.xml" rel="self" type="application/rss+xml"/><item><title>Valkey migration: why a faster median can hide slower requests</title><link>https://klifehack.com/en/p/valkey-migration-performance-tuning/</link><pubDate>Sat, 23 May 2026 09:55:55 +0900</pubDate><guid>https://klifehack.com/en/p/valkey-migration-performance-tuning/</guid><description>&lt;p&gt;A dashboard shows a lower median after migration, yet users report long pauses. Start by separating the slowest requests from the rest of the workload.&lt;/p&gt;
+&lt;h2 id="two-slow-requests-out-of-100"&gt;Two slow requests out of 100
+&lt;/h2&gt;&lt;p&gt;Run this example with Python 3. The inputs are invented milliseconds for a calculation exercise, not measurements of either server.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; math &lt;span style="color:#f92672"&gt;import&lt;/span&gt; ceil
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;percentile&lt;/span&gt;(values, p):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ordered &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sorted(values)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; ordered[ceil(p &lt;span style="color:#f92672"&gt;*&lt;/span&gt; len(ordered)) &lt;span style="color:#f92672"&gt;-&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;before &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;] &lt;span style="color:#f92672"&gt;*&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;100&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;after &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;] &lt;span style="color:#f92672"&gt;*&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;98&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; [&lt;span style="color:#ae81ff"&gt;45&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; sample &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (before, after):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(&lt;span style="color:#e6db74"&gt;&amp;#34;p50&amp;#34;&lt;/span&gt;, percentile(sample, &lt;span style="color:#ae81ff"&gt;.50&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;p99&amp;#34;&lt;/span&gt;, percentile(sample, &lt;span style="color:#ae81ff"&gt;.99&lt;/span&gt;), &lt;span style="color:#e6db74"&gt;&amp;#34;max&amp;#34;&lt;/span&gt;, max(sample))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;p50 3 p99 3 max 3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;p50 1 p99 45 max 80
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The 99th sorted observation is 45 ms. The last is 80 ms. Change 80 to 800 and this nearest-rank p99 stays the same. Change 45 to 1 and p99 falls to 1. If your graph differs, check its interpolation method and aggregation window.&lt;/p&gt;
+&lt;h2 id="make-the-comparison-repeatable"&gt;Make the comparison repeatable
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;Keep the key count, value sizes and read/write mix constant. Separate hits from misses. Track application time spent waiting for the database on misses.&lt;/li&gt;
+&lt;li&gt;Use the same client, connection count and pipeline depth. Keep warm-up samples separate.&lt;/li&gt;
+&lt;li&gt;Count timeouts and retries alongside successes. Excluding abandoned requests can make the successful sample look faster.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="follow-the-slow-interval"&gt;Follow the slow interval
+&lt;/h2&gt;&lt;p&gt;If only application latency rises, inspect pool wait time and miss handling. If direct requests also slow down, compare load and persistence events in the same interval. Repeat with one changed variable before assigning a cause.&lt;/p&gt;
+&lt;h2 id="references"&gt;References
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://valkey.io/topics/benchmark/" target="_blank" rel="noopener"
+ &gt;Valkey · Benchmarking tool&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>
