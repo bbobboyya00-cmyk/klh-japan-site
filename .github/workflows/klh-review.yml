@@ -1,0 +1,47 @@
+name: Check topic coverage and bilingual revisions
+on:
+  push:
+    branches: [klh-stage-f9a8c1a]
+    paths: ['.github/workflows/klh-review.yml']
+permissions:
+  contents: write
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - run: |
+          set -euo pipefail
+          echo 'cb0f3795f02d3ccb01baff929b99d401e8481a361c521b1e5597d0c504b1f268  review5.patch.gz' | sha256sum -c -
+          gzip -dc review5.patch.gz > "$RUNNER_TEMP/topics.patch"
+          git switch --detach f9a8c1a29fa94f0cbeb7507a0bbf134c3e1c7912
+          git apply --index --whitespace=nowarn "$RUNNER_TEMP/topics.patch"
+          python3 tools/check_articles.py
+          curl -fsSL --retry 3 https://github.com/gohugoio/hugo/releases/download/v0.157.0/hugo_extended_0.157.0_linux-amd64.tar.gz -o "$RUNNER_TEMP/hugo.tgz"
+          echo "5b2fdfe4646a48ee98107035024fd6640299bff31c4486c259eeeb9f4c822492  $RUNNER_TEMP/hugo.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/hugo.tgz" -C "$RUNNER_TEMP" hugo
+          "$RUNNER_TEMP/hugo" --minify --cleanDestinationDir --printPathWarnings --panicOnWarning
+          git diff --exit-code -- docs/ads.txt docs/CNAME
+          python3 - <<'PY'
+          import json,subprocess,xml.etree.ElementTree as ET
+          from pathlib import Path
+          assert len(ET.parse('docs/sitemap.xml').findall('.//{*}loc')) == 2
+          for lang,base in [('ja','docs'),('en','docs/en')]:
+              p=base+'/index.json'
+              old={x['permalink'] for x in json.loads(subprocess.check_output(['git','show','HEAD:'+p]))}
+              new={x['permalink'] for x in json.loads(Path(p).read_text())}
+              assert new == old and len(new)==99
+              posts={x for x in new if '/p/' in x}
+              guide=Path(base+'/categories/index.html').read_text()
+              assert len(posts)==95 and guide.count('<details>') == 16
+              assert len(list(Path(base+'/tags').glob('*/index.xml')))==48
+              assert all(Path('docs'+x+'index.html').exists() and x in guide for x in posts)
+              assert posts=={n.text.removeprefix('https://klifehack.com') for n in ET.parse('docs/'+lang+'/sitemap.xml').findall('.//{*}loc') if '/p/' in n.text}
+          assert all(Path(f).exists() for f in subprocess.check_output(['git','ls-tree','-r','--name-only','HEAD','docs'],text=True).splitlines() if f.endswith('/index.html'))
+          PY
+          git add -A docs
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Group 95 guides by problem, revise 24 bilingual articles and fix sitemap generation'
+          git push origin HEAD:refs/heads/klh-topics-f9a8c1a
