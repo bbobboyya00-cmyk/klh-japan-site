@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Ubuntu の Certbot 更新予約を二重に登録しないための確認"
 description: "Apache の証明書を更新したいとき、最初に確認するのは更新プログラムを誰が起動しているかです。追加の cron を書く前に既存の予約を調べます。"
-tags: ["Apache", "Certbot", "Ubuntu"]
+tags: ["Cron", "Certbot", "Apache", "TLS"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/ubuntu/", "/tags/ubuntu/page/1/"]
 ---
 
 Apache の証明書を更新したいとき、最初に確認するのは更新プログラムを誰が起動しているかです。追加の cron を書く前に既存の予約を調べます。

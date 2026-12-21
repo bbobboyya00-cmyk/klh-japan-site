@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "When an auditd record exists locally but not at the receiver"
 description: "Trace one synthetic event identifier through local audit storage, the forwarding queue and the receiver. Timestamps alone can confuse duplicate delivery with loss."
-tags: ["auditd", "rsyslog", "linux-security"]
-aliases: ["/p/linux-process-security-log-analysis/"]
+tags: ["Linux", "Monitoring", "Logging"]
+aliases: ["/p/linux-process-security-log-analysis/", "/tags/auditd/", "/tags/auditd/page/1/", "/tags/rsyslog/", "/tags/rsyslog/page/1/", "/tags/linux-security/", "/tags/linux-security/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

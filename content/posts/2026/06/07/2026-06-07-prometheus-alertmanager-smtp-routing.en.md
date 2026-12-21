@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Prometheus is firing but the email is missing"
 description: "Follow one label set from firing time through Alertmanager receipt, grouping delay and mail delivery. Trace the first notification before adjusting repeat intervals."
-tags: ["prometheus", "alertmanager", "smtp-configuration"]
+tags: ["Prometheus", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/alertmanager/", "/tags/alertmanager/page/1/", "/tags/smtp-configuration/", "/tags/smtp-configuration/page/1/"]
 ---
 
 Follow one label set from firing time through Alertmanager receipt, grouping delay and mail delivery. Trace the first notification before adjusting repeat intervals.

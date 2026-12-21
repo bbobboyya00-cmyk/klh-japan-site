@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Compare restored bytes with a known marker in a disposable test repository."
 categories: ["Linux System Admin"]
-tags: ["restic", "backup"]
+tags: ["Backup"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T06:00:00+09:00
+aliases: ["/tags/restic/", "/tags/restic/page/1/"]
 ---
 
 A successful backup tells you little about the path you will need during recovery. This walkthrough tests a read from an append-only rest-server repository.

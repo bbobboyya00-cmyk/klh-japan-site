@@ -7,225 +7,50 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Why an H2 table disappears after a Spring Boot restart"
 description: "Inspect the JDBC URL and then the JPA initialization policy. A file-backed database can still lose rows when startup recreates its tables. Test only on disposable data."
-tags: ["spring-data-jpa", "lombok", "h2-database"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["SQL", "Storage", "Spring-Boot", "Database"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/spring-data-jpa/", "/tags/spring-data-jpa/page/1/", "/tags/lombok/", "/tags/lombok/page/1/", "/tags/h2-database/", "/tags/h2-database/page/1/"]
 ---
 
-Inspect the JDBC URL and then the JPA initialization policy. A file-backed database can still lose rows when startup recreates its tables. Test only on disposable data.
+When a table vanishes after a restart, two explanations call for different fixes. The app may have opened another database, or it may have rebuilt the schema in the original one. First remove Hibernate from the experiment.
 
-> Logs and figures below illustrate how to interpret the output. Values vary by environment.
+## Reopen the URL in another JVM
 
-## H2 Database Characteristics and Operating Modes
+This test used OpenJDK 21 and H2 2.3.232. Put that H2 JAR in an empty test directory as `h2.jar` and run the following in Bash. The blank password for `sa` is only for these disposable local databases.
 
-During the development, testing, and prototyping phases, setting up production databases (such as PostgreSQL or Oracle) in a local environment increases infrastructure overhead. To address this challenge, <b>H2 Database</b>, a lightweight Java-based open-source relational database, is widely used.
-
-Because the H2 database operates as a lightweight JAR file embedded within the application runtime, it requires no installation hassle. Two operating modes are provided: "Embedded Mode," where the database runs within the same JVM as the application, and "Server Mode," where it runs as an independent process and allows simultaneous connections from multiple external applications. It also features an in-memory capability ideal for fast integration testing where data does not need to be retained beyond the application's execution lifecycle, as well as a Web Console feature to manipulate the database via a browser. By default, it is accessible from the following URL:
-
-```text
-http://localhost:8081/h2-console
-```
-
-## Evolution of Database Access: From JDBC to JPA
-
-Before ORM frameworks became widespread, Java applications communicated with databases using <b>Java Database Connectivity (JDBC)</b>. With JDBC, it was necessary to manually manage low-level database resources, construct SQL strings, and map result sets to Java objects.
-
-```java
-Connection conn = null;
-PreparedStatement pstmt = null;
-ResultSet rs = null;
-try {
-    conn = DriverManager.getConnection(URL, USER, PASSWORD);
-    String sql = "SELECT id, name, email FROM students WHERE id = ?";
-    pstmt = conn.prepareStatement(sql);
-    pstmt.setLong(1, 1L);
-    rs = pstmt.executeQuery();
-    if (rs.next()) {
-        Student student = new Student();
-        student.setId(rs.getLong("id"));
-        student.setName(rs.getString("name"));
-        student.setEmail(rs.getString("email"));
-    }
-} catch (SQLException e) {
-    e.printStackTrace();
-} finally {
-    if (rs != null) try { rs.close(); } catch (SQLException e) {}
-    if (pstmt != null) try { pstmt.close(); } catch (SQLException e) {}
-    if (conn != null) try { conn.close(); } catch (SQLException e) {}
-}
-```
-
-The main challenges of JDBC include the fact that non-essential boilerplate code—such as establishing connections, handling exceptions, and releasing resources—comprises the majority of the code; SQL queries are hardcoded as strings, meaning no compile-time type checking is performed; and the task of extracting values from a <code>ResultSet</code> and manually mapping them to domain objects is highly prone to errors like typos.
-
-JPA abstracts these low-level JDBC operations. Instead of writing imperative SQL, developers use annotations to declare mappings on domain objects. The JPA provider (primarily Hibernate) automatically generates and executes the appropriate SQL at runtime.
-
-```java
-@PersistenceContext
-private EntityManager em;
-
-public Student findStudent(Long id) {
-    return em.find(Student.class, id);
-}
-
-public void saveStudent(Student student) {
-    em.persist(student);
-}
-```
-
-By introducing JPA, common CRUD operations are abstracted, and the Java class structure is automatically converted into a relational schema, thereby resolving the impedance mismatch.
-
-## Dependency Definition and Environment Setup
-
-This is a configuration example of a Gradle build definition file for using JPA and the H2 database in a Spring Boot application.
-
-```groovy
-dependencies {
-    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    runtimeOnly 'com.h2database:h2'
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
-}
-```
-
-## Entity Mapping Specifications with Jakarta Persistence (JPA)
-
-Entities are lightweight domain objects mapped to database tables. Since Spring Boot 3.x, the persistence specification has migrated from the traditional Java EE namespace (<code>javax.persistence.*</code>) to the Jakarta EE namespace (<code>jakarta.persistence.*</code>).
-
-A key JPA mapping annotation is <code>@Entity</code>, which indicates that the target class is a JPA entity and is mapped to a database table. By default, the class name becomes the table name, but it can be explicitly specified using the <code>@Table</code> annotation.
-
-```java
-@Entity
-@Table(name = "students")
-public class Student {
-    // ...
-}
-```
-
-All JPA entities must define a primary key (PK) to uniquely identify records. <code>@Id</code> designates a field as the primary key, and <code>@GeneratedValue</code> configures the primary key generation strategy. Specifying <code>GenerationType.IDENTITY</code> delegates generation to the database's auto-increment feature.
-
-Additionally, the mapping between fields and database columns can be customized using the <code>@Column</code> annotation.
-
-```java
-@Column(name = "email", nullable = false, length = 50, unique = true)
-private String email;
-```
-
-Setting <code>nullable</code> to <code>false</code> applies a <code>NOT NULL</code> constraint to the generated DDL. <code>length</code> defines the maximum length of a string column, and <code>unique</code> applies a unique constraint to the column.
-
-## Lombok Integration and Anti-Patterns in Entity Design
-
-In standard Java encapsulation patterns, fields are set to <code>private</code>, and public Getters/Setters are provided. Additionally, JPA requires a default constructor for instantiation via reflection. Writing these manually bloats the code, so Lombok is introduced to automatically generate them at compile time.
-
-```java
-@Entity
-@Table(name = "students")
-@Getter
-@Setter
-@NoArgsConstructor
-public class Student {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    @Column(nullable = false, length = 50)
-    private String name;
-
-    @Column(nullable = false, length = 50, unique = true)
-    private String email;
-}
-```
-
-<b>Critical Warning: Avoiding @Data in JPA Entities</b>
-
-While Lombok's <code>@Data</code> annotation is convenient because it applies <code>@Getter</code>, <code>@Setter</code>, <code>@ToString</code>, <code>@EqualsAndHashCode</code>, and <code>@RequiredArgsConstructor</code> all at once, its application to JPA entities should be avoided.
-
-<code>@ToString</code> and <code>@EqualsAndHashCode</code> evaluate all fields within the class. If bidirectional associations (such as <code>@OneToMany</code> and <code>@ManyToOne</code>) exist between entities, calling <code>toString()</code> or <code>hashCode()</code> triggers mutual references, ultimately causing a <code>StackOverflowError</code>. For this reason, it is recommended to explicitly declare <code>@Getter</code>, <code>@Setter</code>, and <code>@NoArgsConstructor</code> individually on entity classes.
-
-## Automatic DDL Generation (ddl-auto) and Application Configuration
-
-In Spring Boot, database connections, the H2 console, and Hibernate's DDL generation behavior can be controlled via <code>application.yaml</code>.
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
-```
-
-The configuration values for <code>spring.jpa.hibernate.ddl-auto</code> and their safety in production environments are as follows:
-
-| Option | Description | Safety in Production |
-| :--- | :--- | :--- |
-| `create` | Drops existing tables and creates new tables upon startup. | <b>Extremely Dangerous</b> (Data Loss) |
-| `create-drop` | Similar to `create`, but drops all tables when the application terminates. | <b>Extremely Dangerous</b> (Data Loss) |
-| `update` | Detects changes in entities and alters the table structure. Existing data and columns are not deleted. | <b>Dangerous</b> (Causes table locks or inconsistencies) |
-| `validate` | Validates the database schema against entity definitions and halts startup if there are mismatches. | <b>Safe</b> (Recommended for Production) |
-| `none` | Does not perform automatic generation. | <b>Safe</b> (Recommended for Production) |
-
-While <code>create</code> or <code>update</code> are convenient in local development environments, to prevent unexpected data loss in production environments, always set it to <code>validate</code> or <code>none</code>, and manage the schema using dedicated migration tools such as Flyway or Liquibase.
-
-## API Verification and CORS Avoidance
-
-To verify the operation of the constructed persistence layer and REST API, use an API client such as Postman.
+The reader adds `IFEXISTS=TRUE` so a typo cannot silently create a fresh database. The first read is expected to fail. The script reports that failure and continues to the file test.
 
 ```bash
-curl -X POST http://localhost:8081/api/students \
-  -H "Content-Type: application/json" \
-  -d '{"name": "John Doe", "email": "john.doe@example.com"}'
-```
-
-When using the browser version of Postman, requests to the local server (<code>localhost</code>) may be blocked by CORS restrictions due to the Same-Origin Policy. In this case, installing and running the <b>Postman Agent</b> on your local machine bypasses browser restrictions and routes requests directly to the local Spring Boot server.
-
-The main HTTP request verification steps are as follows:
-
-1. <b>Data Registration (POST)</b>
-   URL: <code>http://localhost:8081/api/students</code>
-   Headers: <code>Content-Type: application/json</code>
-   Body (raw JSON):
-
-```json
-{
-  "name": "John Doe",
-  "email": "john.doe@example.com"
+set -eu
+d=$(mktemp -d)
+probe() {
+  java -cp ./h2.jar org.h2.tools.Shell -url "$1" -user sa -password '' -sql "$2"
 }
+for url in 'jdbc:h2:mem:lab' "jdbc:h2:file:$d/lab"; do
+  probe "$url" 'CREATE TABLE sample(id INT PRIMARY KEY); INSERT INTO sample VALUES(7);'
+  if ! probe "$url;IFEXISTS=TRUE" 'SELECT id FROM sample;'; then
+    echo "read failed: $url" >&2
+  fi
+done
 ```
 
-2. <b>Data Retrieval (GET)</b>
-   URL: <code>http://localhost:8081/api/students</code>
-   Verify that the registered data is returned as a JSON array.
+| URL component | Read from a new JVM | Meaning |
+| --- | --- | --- |
+| `mem:lab` | `Database "mem:lab" not found`, 90146 | The first JVM has exited |
+| `file:…/lab` | One row with ID 7 | The file retained the row |
 
-## Configuration Notes
+`DB_CLOSE_DELAY=-1` can keep an in-memory database alive after the last connection closes within a JVM. It cannot preserve memory across JVM exits.
 
-To maintain a robust data persistence layer, apply the following checklist as your design criteria.
+## If the file test passes but Spring Boot loses the table
 
-<b>Required Entity Components</b>
-- <code>@Entity</code> must be applied at the class level.
-- A primary key definition using <code>@Id</code> must exist.
-- A default constructor complying with JPA specifications (<code>@NoArgsConstructor</code>) must be defined.
+1. Compare the active profile and effective `spring.datasource.url`. Record the working directory for a relative path. Remove credentials before sharing a URL.
+2. On a disposable copy, inspect DDL at startup and shutdown. The `create` and `create-drop` modes of `spring.jpa.hibernate.ddl-auto` can recreate tables even in the same file.
+3. Check `schema.sql`, migrations and seed routines. If only rows disappeared, look for deletes during initialization and verify the active schema.
 
-<b>Lombok Application Criteria</b>
-- Avoid using <code>@Data</code>, and apply <code>@Getter</code> and <code>@Setter</code> individually.
-- If bidirectional associations exist, the design must prevent <code>StackOverflowError</code> caused by circular references.
+These observations cover H2 alone. Before changing the app configuration, back up the database and compare row counts across restarts on a copy.
 
-<b>Database Schema Management</b>
-- Column constraints (<code>nullable</code>, <code>length</code>) must be explicitly specified with <code>@Column</code>.
-- The production <code>ddl-auto</code> configuration must be set to <code>validate</code> or <code>none</code>.
+## References and next steps
 
-## Further reading
-
-- [docs.spring.io · data initialization](https://docs.spring.io/spring-boot/how-to/data-initialization.html)
+- [H2 · Database URLs](https://www.h2database.com/html/features.html)
+- [Spring Boot · Database initialization](https://docs.spring.io/spring-boot/how-to/data-initialization.html)
 - [Does PGlite keep data after a Node.js process exits?](/en/p/pglite-wasm-nodejs-integration/)

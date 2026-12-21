@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "StatefulSet で Pod 名は同じなのにデータが違う場合"
 description: "再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。"
-tags: ["kubernetes", "statefulset", "headless-service"]
+tags: ["Kubernetes", "Storage", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/statefulset/", "/tags/statefulset/page/1/", "/tags/headless-service/", "/tags/headless-service/page/1/"]
 ---
 
 再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。

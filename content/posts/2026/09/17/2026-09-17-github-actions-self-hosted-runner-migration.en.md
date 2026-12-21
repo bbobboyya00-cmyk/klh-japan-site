@@ -7,8 +7,8 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Check a replacement self-hosted runner before moving builds"
 description: "Before retiring a runner, isolate its replacement with a manual job. Separate scheduling failures from build failures."
-tags: ["GitHub-Actions", "runner"]
-aliases: ["/p/aws-lightsail-github-actions-selfhosted-runner-cd/", "/p/aws-lightsail-github-actions-selfhosted-runner-cd/"]
+tags: ["GitHub-Actions", "CI"]
+aliases: ["/p/aws-lightsail-github-actions-selfhosted-runner-cd/", "/tags/runner/", "/tags/runner/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

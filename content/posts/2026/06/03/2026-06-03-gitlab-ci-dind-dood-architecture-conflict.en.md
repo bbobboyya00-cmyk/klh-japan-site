@@ -7,95 +7,42 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Conflicting Docker endpoints in a GitLab runner"
 description: "Identify the intended daemon before changing the runner. Access to a host socket conveys substantial privileges. Compare designs in isolation and keep untrusted jobs off the host daemon."
-tags: ["gitlab-ci", "docker-in-docker", "dood"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Docker", "GitLab-CI", "CI"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/docker-in-docker/", "/tags/docker-in-docker/page/1/", "/tags/dood/", "/tags/dood/page/1/"]
 ---
 
-Identify the intended daemon before changing the runner. Access to a host socket conveys substantial privileges. Compare designs in isolation and keep untrusted jobs off the host daemon.
+A GitLab Docker executor can start a job successfully even when the Docker client inside the job cannot reach its own daemon. Record which connection creates the job and which one receives its build requests.
 
-> A read-only socket mount does not make Docker API operations read-only. Restrict this example to trusted isolated environments.
+## Match observations to configuration
 
-## Reconfirming Docker's Client-Server Model
+Use an isolated test runner. Verify that the configured endpoint is trusted first. These read-only checks run inside the job and avoid dumping environment values and certificates. Redact context names before sharing output.
 
-To understand the differences between DinD and DooD, it is necessary to recognize that Docker is a client-server architecture. Docker commands are separated into the following two components:
-
-- <b>Docker CLI (Client):</b> The interface that receives user commands and sends them to the server.
-- <b>dockerd (Daemon/Server):</b> The background process that actually executes image builds, volume management, and container orchestration.
-
-When running Docker inside a container, "where the Docker Daemon exists" is the core of the architecture.
-
-## Structure and Characteristics of Docker-in-Docker (DinD)
-
-DinD is a method of running a completely independent Docker Daemon inside a container.
-
-### Mechanism
-
-A dedicated "service" container runs the DinD image and initializes its own isolated Docker Daemon. The build container's CLI typically connects to this internal daemon via a network socket such as <b>tcp://docker:2375</b>.
-
-### Necessity of Privileged Mode
-
-To operate DinD, <b>privileged = true</b> must be enabled in the GitLab Runner configuration. This is because the internal daemon requires high-level access to kernel features, such as creating cgroups and managing network namespaces.
-
-### Pros and Cons
-
-- <b>Pros:</b> Suitable for multi-tenant environments as it is completely isolated from the host environment and other build jobs.
-- <b>Cons:</b> High overhead and a tendency for performance degradation because a new daemon is started for each job. It also carries security risks associated with the use of privileged mode.
-
-## Structure and Characteristics of Docker-out-of-Docker (DooD)
-
-DooD is a method where the CLI inside the container communicates directly with the host machine's Docker Daemon.
-
-### Mechanism
-
-Achieved by mounting the host's Docker socket file (/var/run/docker.sock) into the container.
-
-### Configuration Example
-
-```toml
-[runners.docker]
-  volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/cache"]
+```bash
+for key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH; do
+  if printenv "$key" >/dev/null; then echo "$key is set"; fi
+done
+if test -S /var/run/docker.sock; then echo "local socket exists"; fi
+docker context show
+docker version --format '{{.Client.Version}} -> {{.Server.Version}}'
 ```
 
-Also, specify environment variables in .gitlab-ci.yml.
+| Observation | Next check |
+| --- | --- |
+| No CLI | Whether the job image contains the client |
+| Socket exists but a different host fails | Explicit command options, `DOCKER_CONTEXT` and `DOCKER_HOST` |
+| Service name cannot resolve | DinD service and network alias |
+| Certificate error | TLS mode and certificate sharing between client and service |
 
-```yaml
-variables:
-  DOCKER_HOST: unix:///var/run/docker.sock
-```
+## A successful connection can still reach the wrong daemon
 
-### Pros and Cons
+Sharing the host socket can affect other jobs on the same daemon. A read-only socket mount does not restrict the operations accepted by the API. Docker-in-Docker uses a separate daemon in a service with its own startup and certificate requirements.
 
-- <b>Pros:</b> Faster and simpler to implement than DinD because no additional daemon startup is required.
-- <b>Cons:</b> Zero isolation. Since the container shares the host's daemon, it can manipulate all images and containers on the host. Mounting docker.sock is essentially synonymous with granting host root privileges to the container, making the risk of container escape extremely high.
+Avoid mixing both techniques or broadening privileges to make the error disappear. On an isolated copy, remove one conflicting setting at a time. Verify the target against the runner owner’s design before resuming builds.
 
-## Comparison of Security Hierarchies
+## References and next steps
 
-The security strength of each method is as follows (higher security toward the bottom).
-
-1. <b>DooD:</b> Lowest. Allows host-level root access via socket mounting.
-2. <b>DinD:</b> Moderate. Isolated from the host, but requires privileged mode, which could become an attack vector to the host if the container is compromised.
-3. <b>BuildKit (rootless):</b> Highest. A modern standard approach that operates daemonless without requiring privileged access or socket mounting.
-
-## Technical Constraint: Mutual Exclusivity of DinD and DooD
-
-As an important engineering note, DinD and DooD cannot be used together within a single GitLab Runner configuration. Attempting to mix them will cause jobs to fail due to the following logical breakdown:
-
-1. If a volume mount for /var/run/docker.sock is described in the GitLab Runner's config.toml, this mount is applied to all containers (including service containers) generated by that runner.
-2. When the DinD service container starts, it attempts to initialize a Docker Daemon inside itself.
-3. The DinD daemon attempts to create its own socket at /var/run/docker.sock, but a socket mounted from the host already exists at that location.
-4. The system returns a <mark>"device or resource busy"</mark> error, and the DinD daemon fails to start.
-
-Therefore, when using DinD, the /var/run/docker.sock mount must be explicitly excluded from config.toml. The design principle is to have a runner dedicated to a single method.
-
-## Operational Notes
-
-Criteria for selecting an implementation strategy are as follows:
-
-- <b>Multi-tenant / High Security Requirements:</b> Select DinD to ensure isolation between jobs.
-- <b>Single User / Speed Priority:</b> Select DooD to minimize overhead.
-- <b>Modern CI/CD Environments:</b> Consider adopting <b>BuildKit (rootless)</b>. BuildKit supports multi-architecture builds and native secret management without requiring privileged mode, achieving both performance and security.
-
-## Further reading
-
-- [docs.gitlab.com](https://docs.gitlab.com/ci/docker/using_docker_build/)
+- [GitLab · Docker builds](https://docs.gitlab.com/ci/docker/using_docker_build/)
+- [Docker · CLI environment](https://docs.docker.com/reference/cli/docker/)
 - [Where an offline GitLab pipeline stops pulling from Harbor](/en/p/airgap-gitlab-ci-harbor-pipeline/)
+- [Testing the lifetime of a BuildKit secret with dummy data](/en/p/docker-buildx-bake-secrets-management/)

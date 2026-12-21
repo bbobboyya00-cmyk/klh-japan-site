@@ -3,12 +3,13 @@ slug: "multi-cloud-bgp-transit-gateway"
 date: 2026-10-07T10:25:41+09:00
 draft: false
 image: ""
-categories: ["DevOps Logistics"]
+categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Transit Gateway を通る通信で戻り経路がないとき"
 description: "送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。"
-tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking"]
+tags: ["AWS", "Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/bgp-routing/", "/tags/bgp-routing/page/1/", "/tags/transit-gateway/", "/tags/transit-gateway/page/1/", "/tags/multi-cloud-networking/", "/tags/multi-cloud-networking/page/1/"]
 ---
 
 送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。

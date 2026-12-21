@@ -1,151 +1,52 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/apache/</link><description>Recent content in Apache on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/apache/index.xml" rel="self" type="application/rss+xml"/><item><title>Apache のログに NGINX の IP しか出ないとき</title><link>https://klifehack.com/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;接続元と転送されたアドレスを分けて記録します。信頼する中継元を限定し、直接接続した利用者が指定したヘッダーを本人確認に使わないようにします。&lt;/p&gt;
-
- &lt;blockquote&gt;
- &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
-
- &lt;/blockquote&gt;
-&lt;h2 id="システムトポロジと設計仕様"&gt;システムトポロジと設計仕様
-&lt;/h2&gt;&lt;p&gt;エッジプロキシとバックエンドWebサーバは同一のプライベートセグメント（&lt;code&gt;192.168.20.0/24&lt;/code&gt;）内で通信を行います。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;エッジプロキシノード&lt;/b&gt;&lt;/li&gt;
-&lt;li&gt;OS: Rocky Linux 9&lt;/li&gt;
-&lt;li&gt;内部IP: &lt;code&gt;192.168.20.11&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;役割: Port 80/443リスナー、TLS終端、HTTP/2ネゴシエーション、ヘッダー書き換え&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;バックエンドノード&lt;/b&gt;&lt;/li&gt;
-&lt;li&gt;OS: CentOS 7 (legacy)&lt;/li&gt;
-&lt;li&gt;内部IP: &lt;code&gt;192.168.20.12&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;役割: Apache (&lt;code&gt;httpd&lt;/code&gt;)、PHPランタイム、平文HTTP（Port 80）でのリクエスト処理&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;ドメイン解決&lt;/b&gt;: 対象FQDN（&lt;code&gt;edge.example.com&lt;/code&gt;）はエッジプロキシのIPに紐付けられます。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="バックエンドwebサーバのベースライン構築-centos-7-legacy"&gt;バックエンドWebサーバのベースライン構築 (CentOS 7 (legacy))
-&lt;/h2&gt;&lt;p&gt;バックエンドノード（&lt;code&gt;192.168.20.12&lt;/code&gt;）では、外部からの直接HTTPS接続は遮断し、Nginxからの内部転送のみを受け付けます。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# パッケージ導入と動作確認用スクリプトの配置&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;yum install -y httpd php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;lt;?php phpinfo(); ?&amp;gt;&amp;#34;&lt;/span&gt; &amp;gt; /var/www/html/phpinfo.php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# サービスの有効化と起動&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable httpd
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start httpd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="エッジリバースプロキシおよびssl終端設定-rocky-linux-9"&gt;エッジリバースプロキシおよびSSL終端設定 (Rocky Linux 9)
-&lt;/h2&gt;&lt;p&gt;Rocky Linux 9ノード（&lt;code&gt;192.168.20.11&lt;/code&gt;）にNginxを導入し、暗号化処理、TLSプロトコル制限、リクエストサイズ制約、バックエンドへのリバースプロキシパラメータを構成します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf install -y nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;VirtualHost設定ファイル（&lt;code&gt;/etc/nginx/conf.d/edge.example.com.conf&lt;/code&gt;）を作成し、以下のディレクティブを定義します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTP リスナー - HTTPSへの正規化リダイレクト
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;return&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;301&lt;/span&gt; &lt;span style="color:#e6db74"&gt;https://&lt;/span&gt;$host$request_uri;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTPS リスナー - SSL終端およびプロキシ転送
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;443&lt;/span&gt; &lt;span style="color:#e6db74"&gt;ssl&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http2&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# SSL証明書パス
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_certificate&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/etc/letsencrypt/live/example.com/fullchain.pem&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_certificate_key&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/etc/letsencrypt/live/example.com/privkey.pem&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 暗号化スイート・プロトコル制限
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_protocols&lt;/span&gt; &lt;span style="color:#e6db74"&gt;TLSv1.2&lt;/span&gt; &lt;span style="color:#e6db74"&gt;TLSv1.3&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# ペイロード制限の拡張（デフォルト1MBから引き上げ、HTTP 413を防止）
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;50m&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://192.168.20.12:80&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;設定の構文チェックを実行後、デーモンを再読み込みします。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -t
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable nginx
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ディレクティブ設計の意図"&gt;ディレクティブ設計の意図
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;ssl_protocols TLSv1.2 TLSv1.3;&lt;/code&gt;: 既知の脆弱性を持つSSLv3、TLS 1.0、TLS 1.1を明示的に無効化し、前方秘匿性（Forward Secrecy）を維持します。&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;client_max_body_size 50m;&lt;/code&gt;: ファイルアップロード時にデフォルト値（1MB）による&lt;code&gt;HTTP 413 Request Entity Too Large&lt;/code&gt;が発生することを防ぐためのバッファ制限緩和です。&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;&lt;/code&gt;: クライアント本来の接続元IPアドレスをHTTPヘッダーチェーンへ追記し、ダウンストリームへ透過させます。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="mod_remoteipによる実ipアドレスの復元-apache"&gt;mod_remoteipによる実IPアドレスの復元 (Apache)
-&lt;/h2&gt;&lt;p&gt;リバースプロキシを介した通信では、Apacheのアクセスログに記録される接続元IPがプロキシサーバ（&lt;code&gt;192.168.20.11&lt;/code&gt;）のアドレスになってしまいます。アクセス解析や監査ログの正確性を担保するため、Apacheの&lt;code&gt;mod_remoteip&lt;/code&gt;モジュールを使用して実IPアドレスを抽出・適用します。&lt;/p&gt;
-&lt;h3 id="1-モジュールの読み込み確認"&gt;1. モジュールの読み込み確認
-&lt;/h3&gt;&lt;p&gt;CentOS 7 (legacy)のApache 2.4系では、&lt;code&gt;mod_remoteip&lt;/code&gt;が標準で同梱されています。設定ファイル内で読み込まれているか確認します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LoadModule remoteip_module modules/mod_remoteip.so
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-httpdconfの設定変更"&gt;2. httpd.confの設定変更
-&lt;/h3&gt;&lt;p&gt;&lt;code&gt;/etc/httpd/conf/httpd.conf&lt;/code&gt;にプロキシの信頼設定およびログフォーマットの調整を追加します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Remote IP Configuration&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/apache/</link><description>Recent content in Apache on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/apache/index.xml" rel="self" type="application/rss+xml"/><item><title>Apache のログに NGINX の IP しか出ないとき</title><link>https://klifehack.com/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;Apache のログに同じ IP が並ぶとき、まず「接続した相手」と「プロキシが伝えたクライアント」を別の欄に記録します。アクセスが集中したのか、全リクエストで手前のプロキシを数えているのかを区別できます。&lt;/p&gt;
+&lt;h2 id="信頼する相手を1台に限定する"&gt;信頼する相手を1台に限定する
+&lt;/h2&gt;&lt;p&gt;検証用の構成はクライアント、NGINX、Apache 2.4 の順です。NGINX が直接外部接続を受け、Apache への接続はこのプロキシだけに限定済みとします。上流に CDN がある構成や、クライアントにプライベートアドレスを使う構成では同じ前提が成立しません。&lt;/p&gt;
+&lt;p&gt;以下は設定の抜粋です。&lt;code&gt;192.0.2.10&lt;/code&gt; は説明用アドレスなので Apache から見た実際のプロキシに置き換えます。書き込み可能な専用のログ保存先を指定してください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the existing NGINX location
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the Apache virtual host with mod_remoteip loaded&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPHeader X-Forwarded-For
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPInternalProxy &lt;span style="color:#ae81ff"&gt;192.168.20.11&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Log Format Adjustments (%h から %a への変更)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;%a %l %u %t \&amp;#34;%r\&amp;#34; %&amp;gt;s %b \&amp;#34;%{Referer}i\&amp;#34; \&amp;#34;%{User-Agent}i\&amp;#34;&amp;#34;&lt;/span&gt; combined
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;%a %l %u %t \&amp;#34;%r\&amp;#34; %&amp;gt;s %b&amp;#34;&lt;/span&gt; common
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;RemoteIPInternalProxy&lt;/code&gt;にエッジプロキシの内部IP（&lt;code&gt;192.168.20.11&lt;/code&gt;）を明示的に登録することで、当該プロキシから渡された&lt;code&gt;X-Forwarded-For&lt;/code&gt;のみを信頼し、外部の悪意あるヘッダー偽装（IP Spoofing）を破棄します。また、LogFormatのディレクティブを直接のTCP接続元である&lt;code&gt;%h&lt;/code&gt;から、解決されたクライアントIPを示す&lt;code&gt;%a&lt;/code&gt;へ変更します。&lt;/p&gt;
-&lt;p&gt;設定適用後、Apacheサービスを再起動します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl restart httpd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
-&lt;/h2&gt;&lt;p&gt;リバースプロキシ構成の初期導入時に頻発する注意点と確認手順です。&lt;/p&gt;
-&lt;h3 id="1-http-502-bad-gateway-が返却される"&gt;1. HTTP 502 Bad Gateway が返却される
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: エッジプロキシ（Rocky 9）上のSELinuxポリシーにより、Nginxによる外部ネットワーク接続が拒否されている、またはバックエンド（&lt;code&gt;192.168.20.12:80&lt;/code&gt;）でポートがリッスンされていないケースがあります。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;確認手順&lt;/b&gt;:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SELinuxによるHTTPネットワーク接続許可フラグの確認&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;getsebool httpd_can_network_connect
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 無効（off）の場合は有効化&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="2-apache側で実ipが反映されずプロキシipが表示され続ける"&gt;2. Apache側で実IPが反映されず、プロキシIPが表示され続ける
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;原因&lt;/b&gt;: &lt;code&gt;RemoteIPInternalProxy&lt;/code&gt;のIP定義ミス、または中間ヘッダー名が&lt;code&gt;X-Forwarded-For&lt;/code&gt;と一致していない場合があります。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;確認手順&lt;/b&gt;: PHPの環境変数出力（&lt;code&gt;phpinfo.php&lt;/code&gt;）を通じて、&lt;code&gt;$_SERVER['HTTP_X_FORWARDED_FOR']&lt;/code&gt;の値がバックエンドへ正確に届いているかをブラウザまたは&lt;code&gt;curl&lt;/code&gt;で検証します。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="システム動作検証ログ"&gt;システム動作検証ログ
-&lt;/h2&gt;&lt;p&gt;すべてのサービスが稼働した状態におけるプロトコル検証ログです。&lt;/p&gt;
-&lt;h3 id="プロキシノードのリスナーおよび転送テスト"&gt;プロキシノードのリスナーおよび転送テスト
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# ss -tulpn | grep -E &amp;#39;:(80|443)&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=6))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=7))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# curl -I -k https://edge.example.com/phpinfo.php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: nginx/1.20.1
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Sun, 11 Oct 2026 04:12:05 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/html; charset=UTF-8
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="バックエンドノードのアクセスログ検証"&gt;バックエンドノードのアクセスログ検証
-&lt;/h3&gt;&lt;p&gt;クライアント（例: パブリックIP &lt;code&gt;203.0.113.45&lt;/code&gt;）からアクセスした際の&lt;code&gt;/var/log/httpd/access_log&lt;/code&gt;出力結果です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@backend-node ~]# tail -n 1 /var/log/httpd/access_log
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;203.0.113.45 - - [11/Oct/2026:13:12:05 +0900] &amp;#34;GET /phpinfo.php HTTP/1.0&amp;#34; 200 45124 &amp;#34;-&amp;#34; &amp;#34;curl/7.88.1&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;接続元の実IPアドレス（&lt;code&gt;203.0.113.45&lt;/code&gt;）が先頭フィールド（&lt;code&gt;%a&lt;/code&gt;）に正常に記録されていることが確認できます。&lt;/p&gt;
-&lt;h2 id="設定時の注意点"&gt;設定時の注意点
-&lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;バックエンドクラスタへの拡張&lt;/b&gt;: 単一ホストへの転送から冗長構成へ移行する場合、Nginx側で&lt;code&gt;upstream&lt;/code&gt;ブロックを定義し、ヘルスチェックおよびバランシングアルゴリズムを設定します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;upstream&lt;/span&gt; &lt;span style="color:#e6db74"&gt;backend_cluster&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server&lt;/span&gt; 192.168.20.12:&lt;span style="color:#ae81ff"&gt;80&lt;/span&gt; &lt;span style="color:#e6db74"&gt;max_fails=3&lt;/span&gt; &lt;span style="color:#e6db74"&gt;fail_timeout=10s&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 追加のバックエンドノードを順次定義
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;セキュリティレイヤの統合&lt;/b&gt;: エッジプロキシ層にWAF（Web Application Firewall）を組み込むことで、バックエンドへの到達前に悪意のあるリクエストパラメータやインジェクション攻撃を走査・遮断する構成への発展が可能です。&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="関連資料"&gt;関連資料
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPTrustedProxy &lt;span style="color:#ae81ff"&gt;192.0.2.10&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;peer=%{c}a client=%a status=%&amp;gt;s&amp;#34;&lt;/span&gt; peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CustomLog logs/peercheck.log peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;NGINX ではクライアントが送った同名ヘッダーを上書きします。既存の &lt;code&gt;proxy_set_header&lt;/code&gt; の継承にも注意し、同じ階層で必要な Host 等の設定を維持します。&lt;/p&gt;
+&lt;h2 id="1件のリクエストで読む2列"&gt;1件のリクエストで読む2列
+&lt;/h2&gt;&lt;p&gt;設定を反映する前に &lt;code&gt;nginx -t&lt;/code&gt; と &lt;code&gt;apachectl configtest&lt;/code&gt; で全体を検査します。検証環境で通常のリクエストを送り、次の例と比較します。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;peer&lt;/th&gt;
+ &lt;th&gt;client&lt;/th&gt;
+ &lt;th&gt;読み方&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;198.51.100.24&lt;/td&gt;
+ &lt;td&gt;接続元と転送されたアドレスを区別できている&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;ヘッダー、信頼対象、実際の経路を再確認&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;想定外の値&lt;/td&gt;
+ &lt;td&gt;任意&lt;/td&gt;
+ &lt;td&gt;まず別の中継や直接接続の有無を確認&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;%{c}a&lt;/code&gt; は接続相手、&lt;code&gt;%a&lt;/code&gt; はモジュール処理後のアドレスです。&lt;code&gt;Require ip&lt;/code&gt; の判定にも影響するため、反映前後でアクセス制御が意図どおりか確認します。検証後は一時ログを外し、個人を特定できる値は共有しません。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
 &lt;/h2&gt;&lt;ul&gt;
 &lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html" target="_blank" rel="noopener"
- &gt;httpd.apache.org · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+ &gt;Apache · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header" target="_blank" rel="noopener"
+ &gt;NGINX · proxy_set_header&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/" &gt;NGINX の転送後に Host が内部名になるとき&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/nginx-reverse-proxy-apache-rocky-linux/" &gt;Rocky Linux で NGINX と Apache が同じポートを使う場合&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item><item><title>Apache 経由で Tomcat のログイン後だけ 404 になる場合</title><link>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</link><pubDate>Wed, 23 Sep 2026 10:20:37 +0900</pubDate><guid>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</guid><description>&lt;p&gt;トップ画面が開くのにログイン後だけ失敗するときは、最初の転送と次のリダイレクトを別のリクエストとして追います。&lt;/p&gt;
 &lt;h2 id="転送先を一つの例で確認する"&gt;転送先を一つの例で確認する
 &lt;/h2&gt;&lt;p&gt;Apache と Tomcat が同じホストで動く例です。設定全体ではなく、二つのパスの対応だけを示します。&lt;/p&gt;
@@ -157,7 +58,164 @@
 &lt;p&gt;HTML 内のリンクやスクリプトが /service/ に戻しているなら、アプリの公開ベース URL を確認します。レスポンスヘッダーの書き換えだけでは本文中のリンクは変わりません。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_proxy.html" target="_blank" rel="noopener"
  &gt;httpd.apache.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/" &gt;NGINX の転送後に Host が内部名になるとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Ubuntu の Certbot 更新予約を二重に登録しないための確認</title><link>https://klifehack.com/p/ubuntu-letsencrypt-apache-ssl/</link><pubDate>Sun, 07 Jun 2026 10:06:29 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-letsencrypt-apache-ssl/</guid><description>&lt;p&gt;Apache の証明書を更新したいとき、最初に確認するのは更新プログラムを誰が起動しているかです。追加の cron を書く前に既存の予約を調べます。&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/" &gt;NGINX の転送後に Host が内部名になるとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Rocky Linux で NGINX と Apache が同じポートを使う場合</title><link>https://klifehack.com/p/nginx-reverse-proxy-apache-rocky-linux/</link><pubDate>Mon, 07 Sep 2026 10:03:58 +0900</pubDate><guid>https://klifehack.com/p/nginx-reverse-proxy-apache-rocky-linux/</guid><description>&lt;p&gt;最初に待受アドレスとポートの組を記録します。外部からの入口と同じホスト内の転送先を分け、Apache を直接公開する必要があるか確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;p&gt;本稿では、Rocky Linux 9環境を対象に、既存のApache HTTP Server（httpd）をバックエンド（ポート8080）へ移行し、フロントエンドにNginx（ポート80）をリバースプロキシとして導入・連携するアーキテクチャの構築手順および運用時の注意点を整理します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt; +----------------------------------------------+
+ | Rocky Linux 9 |
+ | |
+[ Client ] ------&amp;gt;| [ Port 80: Nginx ] |
+ (Browser) HTTP | | |
+ | | proxy_pass (Internal Forwarding) |
+ | v |
+ | [ Port 8080: Apache HTTP Server ] |
+ | | |
+ | +--&amp;gt; VirtualHost: site-a.example.com |
+ +----------------------------------------------+
+&lt;/code&gt;&lt;/pre&gt;&lt;hr&gt;
+&lt;h2 id="1-apache-ポート移行tcp-80---8080"&gt;1. Apache ポート移行（TCP 80 -&amp;gt; 8080）
+&lt;/h2&gt;&lt;p&gt;デフォルト状態でNginxとApacheを同一OSインスタンス上で稼働させる場合、標準HTTPポート（TCP 80）のバインド競合（&lt;code&gt;EADDRINUSE: Address already in use&lt;/code&gt;）が発生します。外部トラフィックをNginxで終端するため、Apache側のリッスンポートを8080へ変更します。&lt;/p&gt;
+&lt;h3 id="11-グローバルリッスン設定の変更"&gt;1.1 グローバルリッスン設定の変更
+&lt;/h3&gt;&lt;p&gt;Apacheのメイン設定ファイル &lt;code&gt;/etc/httpd/conf/httpd.conf&lt;/code&gt; を編集します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/httpd/conf/httpd.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 変更前: Listen 80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Listen &lt;span style="color:#ae81ff"&gt;127.0.0.1&lt;/span&gt;:8080
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="12-バーチャルホスト設定の同期"&gt;1.2 バーチャルホスト設定の同期
+&lt;/h3&gt;&lt;p&gt;既存のVirtualHost定義（例: &lt;code&gt;/etc/httpd/conf.d/site-a.conf&lt;/code&gt;）もポート8080を明示的に指定するように更新します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/httpd/conf.d/site-a.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;VirtualHost&lt;/span&gt; &lt;span style="color:#e6db74"&gt;127.0.0.1:8080&lt;/span&gt;&lt;span style="color:#f92672"&gt;&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ServerName site-a.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ServerAlias www.site-a.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; DocumentRoot &lt;span style="color:#e6db74"&gt;/var/www/site-a&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;lt;Directory&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;/var/www/site-a&amp;#34;&lt;/span&gt;&lt;span style="color:#f92672"&gt;&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; AllowOverride &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Require &lt;span style="color:#66d9ef"&gt;all&lt;/span&gt; granted
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;lt;/Directory&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ErrorLog logs/site-a_error.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CustomLog logs/site-a_access.log combined
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;/VirtualHost&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="13-サービス再起動とポートバインド検証"&gt;1.3 サービス再起動とポートバインド検証
+&lt;/h3&gt;&lt;p&gt;設定反映のため &lt;code&gt;httpd&lt;/code&gt; サービスを再起動し、ポート8080でリッスンしていることを確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep httpd
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;出力例:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 127.0.0.1:8080 *:* users:((&amp;#34;httpd&amp;#34;,pid=1234,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="2-nginxのインストールとリバースプロキシ設定"&gt;2. Nginxのインストールとリバースプロキシ設定
+&lt;/h2&gt;&lt;h3 id="21-パッケージ導入と自動起動設定"&gt;2.1 パッケージ導入と自動起動設定
+&lt;/h3&gt;&lt;p&gt;Rocky Linux 9の公式リポジトリよりNginxをインストールします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf install -y nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl start nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="22-リバースプロキシブロックの構築"&gt;2.2 リバースプロキシブロックの構築
+&lt;/h3&gt;&lt;p&gt;Nginx設定ディレクトリ配下にプロキシ設定ファイル &lt;code&gt;/etc/nginx/conf.d/proxy.conf&lt;/code&gt; を作成します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/nginx/conf.d/proxy.conf
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;site-a.example.com&lt;/span&gt; &lt;span style="color:#e6db74"&gt;www.site-a.example.com&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://127.0.0.1:8080&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# クライアント情報の伝搬
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;各ディレクティブの役割:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;proxy_pass http://127.0.0.1:8080;&lt;/code&gt;: 受信したリクエストをローカルのApache（ポート8080）へ中継します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header Host $host;&lt;/code&gt;: クライアントが要求したオリジナルのHostヘッダーを維持し、Apache側のVirtualHost判定を正しく機能させます。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Real-IP $remote_addr;&lt;/code&gt;: クライアントの送信元IPアドレスをバックエンドへ明示的に伝達します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;&lt;/code&gt;: プロキシ経由のクライアントIPアドレスリストを追記します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-Proto $scheme;&lt;/code&gt;: 元のリクエストプロトコル（httpまたはhttps）を伝搬します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="3-selinuxポリシー調整と設定適用"&gt;3. SELinuxポリシー調整と設定適用
+&lt;/h2&gt;&lt;p&gt;Rocky Linux 9ではSELinuxがデフォルトで有効化（Enforcing）されており、Webサーバープロセスから外部・内部ネットワークソケットへのアウトバウンド通信が制限されています。この制限を解除しない場合、NginxからApacheへの通信が遮断され &lt;code&gt;502 Bad Gateway&lt;/code&gt; が発生します。&lt;/p&gt;
+&lt;h3 id="31-ネットワークリレーの永続的許可"&gt;3.1 ネットワークリレーの永続的許可
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;setsebool&lt;/code&gt; コマンドで &lt;code&gt;httpd_can_network_connect&lt;/code&gt; を有効化します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-構文チェックとサービスリロード"&gt;3.2 構文チェックとサービスリロード
+&lt;/h3&gt;&lt;p&gt;設定ファイルの文法を確認後、サービスをリロードします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-動作検証プロトコル"&gt;4. 動作検証プロトコル
+&lt;/h2&gt;&lt;p&gt;正常にプロキシが機能しているか、ポートバインドおよびHTTPヘッダーレスポンスを確認します。&lt;/p&gt;
+&lt;h3 id="41-ポートバインド状態の確認"&gt;4.1 ポートバインド状態の確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep -E &lt;span style="color:#e6db74"&gt;&amp;#39;80|8080&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;出力例:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=5678,fd=6))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 127.0.0.1:8080 *:* users:((&amp;#34;httpd&amp;#34;,pid=1234,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-httpレスポンスの疎通確認"&gt;4.2 HTTPレスポンスの疎通確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -I -H &lt;span style="color:#e6db74"&gt;&amp;#34;Host: site-a.example.com&amp;#34;&lt;/span&gt; http://127.0.0.1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;出力例:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: nginx/1.20.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Mon, 07 Sep 2026 09:00:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html; charset=UTF-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Connection: keep-alive
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="5-問題の切り分け"&gt;5. 問題の切り分け
+&lt;/h2&gt;&lt;h3 id="51-nginx起動失敗-job-for-nginxservice-failed"&gt;5.1 Nginx起動失敗 (&lt;code&gt;Job for nginx.service failed&lt;/code&gt;)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: Apacheがポート80を占有したままNginxを起動した場合に発生。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;確認・復旧手順&lt;/b&gt;:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 80番ポートを占有しているプロセスの特定&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep :80
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# httpdの設定を確認後、再起動して80番を解放&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl start nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="52-502-bad-gateway-エラー"&gt;5.2 502 Bad Gateway エラー
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;原因1&lt;/b&gt;: バックエンドのApacheが停止している、または指定ポート（8080）で応答していない。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;原因2&lt;/b&gt;: SELinuxによってNginxから内部ポートへの接続が拒否されている。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;確認・復旧手順&lt;/b&gt;:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Apacheの稼働確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl status httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# SELinux Boolean状態の確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo getsebool httpd_can_network_connect
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# off の場合は以下を実行&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Nginxエラーログの詳細確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo tail -n &lt;span style="color:#ae81ff"&gt;20&lt;/span&gt; /var/log/nginx/error.log
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="6-運用時の注意点"&gt;6. 運用時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;ヘッダー透過性の維持&lt;/b&gt;: プロキシを挟む構成では、Apache側のアクセスログに記録されるIPが &lt;code&gt;127.0.0.1&lt;/code&gt; に置き換わらないよう、Apache側で &lt;code&gt;remoteip_module&lt;/code&gt;（&lt;code&gt;RemoteIPHeader X-Forwarded-For&lt;/code&gt;）の導入を検討してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;構成の拡張性&lt;/b&gt;: Nginxをフロントエンドに集約することで、将来的なTLS終端（Let&amp;rsquo;s Encrypt / Certbot連携）や静的コンテンツの直接配信、Rate Limiting設定を容易に拡張できます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/bind.html" target="_blank" rel="noopener"
+ &gt;httpd.apache.org · bind&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/apache-tomcat-mod-proxy-integration/" &gt;Apache 経由で Tomcat のログイン後だけ 404 になる場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Ubuntu の Certbot 更新予約を二重に登録しないための確認</title><link>https://klifehack.com/p/ubuntu-letsencrypt-apache-ssl/</link><pubDate>Sun, 07 Jun 2026 10:06:29 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-letsencrypt-apache-ssl/</guid><description>&lt;p&gt;Apache の証明書を更新したいとき、最初に確認するのは更新プログラムを誰が起動しているかです。追加の cron を書く前に既存の予約を調べます。&lt;/p&gt;
 &lt;h2 id="タイマーと実行履歴を分けて見る"&gt;タイマーと実行履歴を分けて見る
 &lt;/h2&gt;&lt;p&gt;systemd を使う構成の例です。最初に表示されたユニット名に合わせて後続の名前を変更してください。Snap 版などでは名称が異なります。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl list-timers --all | grep -i certbot

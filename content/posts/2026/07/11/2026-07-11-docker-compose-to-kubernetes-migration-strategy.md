@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Compose から Kubernetes へ移す前に、DB 停止時の挙動を決める"
 description: "DB の一時停止で全 Pod が同時に再起動すると、復旧時に接続が集中します。移行時に二つの判定を分けて設計します。"
-tags: ["Docker", "Kubernetes"]
+tags: ["Docker", "Docker-Compose", "Kubernetes"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

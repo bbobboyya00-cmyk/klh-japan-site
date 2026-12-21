@@ -7,7 +7,7 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "When a JWT authorizer accepts GET but rejects POST"
 description: "A token that can list orders may not authorize order creation. Compare route scopes on an API Gateway HTTP API."
-tags: ["AWS", "API-Gateway", "JWT"]
+tags: ["API-Gateway", "JWT", "AWS", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

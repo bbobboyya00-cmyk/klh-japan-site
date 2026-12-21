@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Process on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/process/</link><description>Recent content in Process on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/process/index.xml" rel="self" type="application/rss+xml"/><item><title>cron が二重に動いたら？ flock の終了コード 75 を使って見分ける</title><link>https://klifehack.com/p/cron-flock-overlap-exit-code/</link><pubDate>Sat, 19 Dec 2026 07:00:00 +0900</pubDate><guid>https://klifehack.com/p/cron-flock-overlap-exit-code/</guid><description>&lt;p&gt;5分ごとのビルドに8分かかると、前の処理が終わる前に次の処理が始まります。最新の状態を作り直すだけなら、重なった回を1回見送る方法があります。各回の処理が必要なら、キューに保存する方が適しています。&lt;/p&gt;
+&lt;h2 id="競合を確実に作る"&gt;競合を確実に作る
+&lt;/h2&gt;&lt;p&gt;Debian 13、util-linux 2.41.5 で次のコードをファイルに保存し、&lt;code&gt;sh lock.sh&lt;/code&gt; で実行しました。サブシェルがファイル記述子9でロックを持っている間と、サブシェルを抜けた後に同じ関数を呼びます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dir&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trap &lt;span style="color:#e6db74"&gt;&amp;#39;rm -rf &amp;#34;$dir&amp;#34;&amp;#39;&lt;/span&gt; EXIT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;lock&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$dir&lt;span style="color:#e6db74"&gt;/run.lock&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;try_job&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; flock -n -E &lt;span style="color:#ae81ff"&gt;75&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$lock&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo run&amp;#39;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; printf &lt;span style="color:#e6db74"&gt;&amp;#39;exit=%s\n&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; flock -x &lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; try_job
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;)&lt;/span&gt; 9&amp;gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$lock&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;try_job
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=75
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;run
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初の呼び出しは &lt;code&gt;-n&lt;/code&gt; 指定のため待ちません。競合時に返す値として &lt;code&gt;-E 75&lt;/code&gt; を選んだので、75 が出て &lt;code&gt;run&lt;/code&gt; は出ません。2回目は同じファイルが残っているのに実行されます。ファイルがあることと、プロセスがロックを保持していることは別です。&lt;/p&gt;
+&lt;h2 id="定期処理に組み込むときの違い"&gt;定期処理に組み込むときの違い
+&lt;/h2&gt;&lt;p&gt;実験では一時ディレクトリを使いました。本番ではすべての起動元が同じファイルを開く必要があります。以下はジョブ用ユーザーに書き込み権限がある専用ディレクトリを用意した場合の例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;*/5 * * * * /usr/bin/flock -n -E 75 /home/k/run/build.lock /home/k/bin/build
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実行中にロックファイルを消すと、次の起動が別のファイルを開いてしまいます。競合時の対策として削除しないでください。手動実行も同じラッパーを通します。&lt;/p&gt;
+&lt;h2 id="75-が出ても競合とは限らない"&gt;75 が出ても競合とは限らない
+&lt;/h2&gt;&lt;p&gt;子コマンドが自分で75を返すと区別できません。ビルド処理の先頭で開始を記録し、終了コードと組み合わせて判断します。複数ホストやネットワークファイルシステムでは同じ結果を前提にせず、利用環境で確認してください。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://klifehack.com/p/linux-crontab-schedule-troubleshooting/" &gt;定時実行でコマンドが見つからない場合&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/flock.1.html" target="_blank" rel="noopener"
+ &gt;flock(1) · util-linux&lt;/a&gt;&lt;/p&gt;</description></item><item><title>nohup で起動した処理のログが見つからないとき</title><link>https://klifehack.com/p/linux-nohup-sighup-process-persistence/</link><pubDate>Thu, 01 Oct 2026 10:14:28 +0900</pubDate><guid>https://klifehack.com/p/linux-nohup-sighup-process-persistence/</guid><description>&lt;p&gt;&lt;code&gt;nohup.out&lt;/code&gt; がない場合は、まず起動コマンドで &lt;code&gt;&amp;gt;&lt;/code&gt; と &lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; が並ぶ順序を確認します。すでにファイルを指定した出力は、GNU nohup が端末向けの出力として扱う対象から外れます。&lt;/p&gt;
+&lt;h2 id="2行だけ書くプロセスで試す"&gt;2行だけ書くプロセスで試す
+&lt;/h2&gt;&lt;p&gt;Bash 5.2.37、GNU coreutils 9.7 で確認しました。以下を &lt;code&gt;logs.sh&lt;/code&gt; に保存し、&lt;code&gt;bash logs.sh&lt;/code&gt; で実行します。作業場所を変えるので、対話中のシェルに直接貼り付けないでください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nohup sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo out; echo err &amp;gt;&amp;amp;2&amp;#39;&lt;/span&gt; &amp;lt;/dev/null &amp;gt;both.log 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &amp;amp;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;first&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;wait &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$first&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt; nohup sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo out; echo err &amp;gt;&amp;amp;2&amp;#39;&lt;/span&gt; &amp;lt;/dev/null 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &amp;gt;only.log &lt;span style="color:#f92672"&gt;)&lt;/span&gt; &amp;gt;original.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; f in both.log only.log original.log; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;[&lt;/span&gt;$f&lt;span style="color:#e6db74"&gt;]&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cat &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$f&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;1回目はバックグラウンドで実行し、&lt;code&gt;wait&lt;/code&gt; で終了後に読みます。2回目は、もともとの標準出力を括弧の外で &lt;code&gt;original.log&lt;/code&gt; に接続し、行き先の差を見えるようにしました。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[both.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;err
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[only.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[original.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;err
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="標準エラーがどこで分かれたか"&gt;標準エラーがどこで分かれたか
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;指定順&lt;/th&gt;
+ &lt;th&gt;&lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; を処理した瞬間の出力先&lt;/th&gt;
+ &lt;th&gt;エラーの保存先&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;&amp;gt;both.log 2&amp;gt;&amp;amp;1&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;both.log&lt;/td&gt;
+ &lt;td&gt;both.log&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;2&amp;gt;&amp;amp;1 &amp;gt;only.log&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;original.log&lt;/td&gt;
+ &lt;td&gt;original.log&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; はその時点の標準出力を複製します。後で標準出力を変更しても、複製先は追従しません。端末に直接つないだ場合は nohup 自身の端末判定も働くので、この実験では両方をファイルに固定しました。&lt;/p&gt;
+&lt;h2 id="実際のジョブを再実行する前に"&gt;実際のジョブを再実行する前に
+&lt;/h2&gt;&lt;p&gt;Linux で対象がまだ動いていれば、自分のプロセスの PID を確認して &lt;code&gt;readlink /proc/PID/fd/1&lt;/code&gt; と &lt;code&gt;readlink /proc/PID/fd/2&lt;/code&gt; を比較します。&lt;code&gt;pipe:&lt;/code&gt; ならログ収集側を確認します。ファイル名の末尾が &lt;code&gt;(deleted)&lt;/code&gt; なら、ローテーション後も古いファイルを開いている可能性があります。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;&amp;gt;&lt;/code&gt; は既存ファイルを切り詰めます。証拠を残すには再起動前に現在のログを保全し、追記したい場合は &lt;code&gt;&amp;gt;&amp;gt;&lt;/code&gt; を検討します。nohup 自体に再起動機能はありません。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/bash.1.html" target="_blank" rel="noopener"
+ &gt;Bash · REDIRECTION&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/nohup.1.html" target="_blank" rel="noopener"
+ &gt;GNU coreutils · nohup&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/crontab-ssh-script-silent-failure/" &gt;cron で入力ファイルだけ見つからないときの作業ディレクトリ&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>cron でだけ command not found が出るときの PATH の調べ方</title><link>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</link><pubDate>Sat, 19 Sep 2026 10:12:59 +0900</pubDate><guid>https://klifehack.com/p/linux-crontab-schedule-troubleshooting/</guid><description>&lt;p&gt;端末では動くのに、定時実行で &lt;code&gt;not found&lt;/code&gt; と出たら、最初に調べるのは「どのディレクトリからコマンドを探したか」です。時刻の指定を直しても、起動済みのシェルがコマンドを見つけられない問題は残ります。&lt;/p&gt;
+&lt;h2 id="cron-の設定を変えずに再現する"&gt;cron の設定を変えずに再現する
+&lt;/h2&gt;&lt;p&gt;下のコードをファイルに保存して &lt;code&gt;sh&lt;/code&gt; で実行します。Debian 13 の一時環境で確認しました。cron デーモン自体は起動せず、環境変数を空にしたシェルで検索パスだけを変えています。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sh" data-lang="sh"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trap &lt;span style="color:#e6db74"&gt;&amp;#39;rm -rf &amp;#34;$d&amp;#34;&amp;#39;&lt;/span&gt; EXIT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/bin&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;printf &lt;span style="color:#e6db74"&gt;&amp;#39;%s\n&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;#!/bin/sh&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;echo built&amp;#39;&lt;/span&gt; &amp;gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/bin/build-note&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;chmod &lt;span style="color:#ae81ff"&gt;700&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/bin/build-note&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; p in /usr/bin:/bin &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/bin:/usr/bin:/bin&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; env -i PATH&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$p&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; /bin/sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;build-note&amp;#39;&lt;/span&gt; 2&amp;gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/error&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;exit=&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cat &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/error&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=127
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;/bin/sh: 1: build-note: not found
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;built
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;exit=0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初は検索先に一時ディレクトリがないため、シェルが 127 を返します。2回目は同じファイルを見つけて正常に終了します。この間、実行権限は変えていません。&lt;/p&gt;
+&lt;h2 id="実際のジョブで確かめる"&gt;実際のジョブで確かめる
+&lt;/h2&gt;&lt;p&gt;ユーザー用の &lt;code&gt;crontab -e&lt;/code&gt; では、例えば次の行は毎日 03:15 に起動します。パスは実際の配置に合わせてください。ログの保存先に書き込めることも先に確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 3 * * * /home/k/bin/build-note &amp;gt;&amp;gt; /home/k/build-note.log 2&amp;gt;&amp;amp;1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;ログに 127 が出る場合は、スクリプト内部で呼ぶコマンドも確認します。親だけを絶対パスにしても子の検索先は変わりません。&lt;/li&gt;
+&lt;li&gt;実行記録がない場合は、登録したユーザーと日時を確認します。システム用の /etc/crontab には時刻とコマンドの間にユーザー欄が必要です。&lt;/li&gt;
+&lt;li&gt;入力ファイルだけが見つからない場合は、作業ディレクトリを確認します。PATH はデータファイルの相対パスを解決しません。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/cron/crontab.5.en.html" target="_blank" rel="noopener"
+ &gt;Debian の crontab(5)&lt;/a&gt; · &lt;a class="link" href="https://klifehack.com/p/crontab-ssh-script-silent-failure/" &gt;SSH と定時実行の違い&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Django の 502 を調べる。NGINX と Gunicorn は同じ場所を見ているか</title><link>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</link><pubDate>Tue, 07 Jul 2026 10:33:05 +0900</pubDate><guid>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</guid><description>&lt;p&gt;Django の設定を変更する前に、NGINX が接続するポートやソケットが実際に存在するか確認します。&lt;/p&gt;
+&lt;h2 id="待受の種類を確認する"&gt;待受の種類を確認する
+&lt;/h2&gt;&lt;p&gt;同じホストで systemd を使用する例です。サービス名は実際のユニットに合わせます。管理権限がある環境で設定構文を確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl is-active gunicorn
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -ltn
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -lx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="エラーログの内容で次を決める"&gt;エラーログの内容で次を決める
+&lt;/h2&gt;&lt;p&gt;Connection refused なら接続先の IP とポートを TCP の一覧と照合します。別コンテナの場合は localhost がどちらを指すかにも注意します。&lt;/p&gt;
+&lt;p&gt;Unix ソケットで No such file が出る場合はパスを、Permission denied なら親ディレクトリの検索権限とソケットのグループを調べます。ホーム全体の権限を緩めないようにします。&lt;/p&gt;
+&lt;p&gt;接続後にアプリが 500 を返す場合は、同じ時刻のアプリログを確認します。開発サーバーやデバッグ画面を外部公開して調べる必要はありません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.djangoproject.com/en/stable/howto/deployment/checklist/" target="_blank" rel="noopener"
+ &gt;docs.djangoproject.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/" &gt;Kong に届くパスは /items と /api/items のどちらか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Celery Beat の定期処理が二度届くとき</title><link>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。&lt;/p&gt;
+&lt;h2 id="1-celery-beatとcelery-workerの協調アーキテクチャ"&gt;1. Celery BeatとCelery Workerの協調アーキテクチャ
+&lt;/h2&gt;&lt;p&gt;Celeryにおけるスケジューリング機能は、タスクの「スケジュール管理（トリガー）」と「実行」を物理的・論理的に分離した設計になっています。これを実現するために、&lt;b&gt;Celery Beat&lt;/b&gt;と&lt;b&gt;Celery Worker&lt;/b&gt;という2つの異なるコンポーネントが協調して動作します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------+
+| Celery Beat |
+| (スケジューラプロセス: スケジュールを監視し、タスク信号を送信) |
++-------------------------------+---------------------------------+
+ |
+ | (タスクメッセージのパブリッシュ)
+ v
++-----------------------------------------------------------------+
+| Message Broker |
+| (Redis, RabbitMQ など) |
++-------------------------------+---------------------------------+
+ |
+ | (タスクメッセージのコンシューム)
+ v
++-----------------------------------------------------------------+
+| Celery Worker |
+| (実際のタスクロジックを非同期で実行) |
++-----------------------------------------------------------------+
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="celery-beatスケジューラ"&gt;Celery Beat（スケジューラ）
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;役割&lt;/b&gt;: スケジュール管理に特化した単一のデーモンプロセスです。設定された時間やインターバルに達した際に、タスクを実行するためのメッセージをメッセージブローカーに送信します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;永続化と状態管理&lt;/b&gt;: デフォルトでは &lt;code&gt;celerybeat-schedule&lt;/code&gt; というローカルデータベースファイル（通常はshelve形式）を使用して、各タスクの最終実行日時を記録します。これにより、プロセスが再起動した際にも、未実行のタスクや重複実行を正確に判定できます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;動的スケジューリング&lt;/b&gt;: 静的な設定ファイルだけでなく、&lt;code&gt;django-celery-beat&lt;/code&gt; や &lt;code&gt;redbeat&lt;/code&gt; などの拡張ライブラリを使用することで、データベースやRedisから動的にスケジュールを読み込み、プロセスを再起動することなくスケジュールを変更することが可能です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="celery-workerワーカー"&gt;Celery Worker（ワーカー）
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;役割&lt;/b&gt;: メッセージブローカーをポーリングし、キューに格納されたタスクメッセージを取得して実際のPython関数を実行します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;スケーラビリティ&lt;/b&gt;: ワーカーはスケジューラから完全に分離されているため、処理負荷に応じてワーカーノードを水平方向にスケールアウトさせることが容易です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="2-スケジュール定義とタイムゾーンの設定"&gt;2. スケジュール定義とタイムゾーンの設定
+&lt;/h2&gt;&lt;p&gt;Celeryでは、シンプルな秒単位のインターバル指定から、Unixのcron互換の高度なスケジュール指定まで柔軟に対応しています。実務における代表的なスケジュール設定の構成は次の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; celery &lt;span style="color:#f92672"&gt;import&lt;/span&gt; Celery
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; celery.schedules &lt;span style="color:#f92672"&gt;import&lt;/span&gt; crontab
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Celeryアプリケーションの初期化&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app &lt;span style="color:#f92672"&gt;=&lt;/span&gt; Celery(&lt;span style="color:#e6db74"&gt;&amp;#39;tasks&amp;#39;&lt;/span&gt;, broker&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;redis://localhost:6379/0&amp;#39;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# スケジュール構成の定義&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app&lt;span style="color:#f92672"&gt;.&lt;/span&gt;conf&lt;span style="color:#f92672"&gt;.&lt;/span&gt;beat_schedule &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 例1: 毎週月曜日の午前9:00に週次レポートを生成・送信&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;send-weekly-report-monday-morning&amp;#39;&lt;/span&gt;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;task&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;tasks.send_weekly_report&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;schedule&amp;#39;&lt;/span&gt;: crontab(hour&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;, minute&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;, day_of_week&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;args&amp;#39;&lt;/span&gt;: (),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 例2: 毎日深夜0:00にデータベースのバックアップを実行&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;daily-midnight-data-backup&amp;#39;&lt;/span&gt;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;task&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;tasks.execute_database_backup&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;schedule&amp;#39;&lt;/span&gt;: crontab(hour&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;, minute&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;args&amp;#39;&lt;/span&gt;: (),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 例3: 15分（900秒）間隔で保留中のメールを送信&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;periodic-email-dispatch&amp;#39;&lt;/span&gt;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;task&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;tasks.dispatch_pending_emails&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;schedule&amp;#39;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;900.0&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;args&amp;#39;&lt;/span&gt;: (),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# スケジュールのズレを防ぐためのタイムゾーン設定&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app&lt;span style="color:#f92672"&gt;.&lt;/span&gt;conf&lt;span style="color:#f92672"&gt;.&lt;/span&gt;timezone &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;Asia/Tokyo&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;タイムゾーン設定（&lt;code&gt;timezone&lt;/code&gt;）を明示的に指定しない場合、協定世界時（UTC）や実行環境のシステムクロックに依存するため、意図しない時間帯にタスクが実行される原因となります。必ず明示的に定義する必要があります。&lt;/p&gt;
+&lt;h2 id="3-コンテナ環境におけるライフサイクル制御とスケーリング"&gt;3. コンテナ環境におけるライフサイクル制御とスケーリング
+&lt;/h2&gt;&lt;p&gt;KubernetesやECSなどのコンテナオーケストレーション環境でCeleryを運用する場合、ローリングアップデートやコンテナのスケールイン・アウト時におけるタスクのライフサイクル制御が極めて重要になります。&lt;/p&gt;
+&lt;h3 id="celery-beatのシングルトン制約"&gt;Celery Beatのシングルトン制約
+&lt;/h3&gt;&lt;p&gt;Celery Beatは、&lt;b&gt;同一のスケジュールに対して重複してメッセージを送信しないよう、必ず単一のインスタンス（シングルトン）として動作させる必要があります&lt;/b&gt;。冗長化のためにBeatプロセスを複数起動すると、同一のスケジュールタスクが重複してトリガーされ、データの整合性が破損するリスクが生じます。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;対策&lt;/b&gt;: Kubernetesでデプロイする場合、&lt;code&gt;Deployment&lt;/code&gt; のレプリカ数を &lt;code&gt;1&lt;/code&gt; に制限するか、&lt;code&gt;StatefulSet&lt;/code&gt; を使用して厳密に単一のPodのみが動作するように制御します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="celery-workerの優雅なシャットダウンgraceful-shutdown"&gt;Celery Workerの優雅なシャットダウン（Graceful Shutdown）
+&lt;/h3&gt;&lt;p&gt;コンテナの入れ替え（ローリングアップデート）やオートスケーリングによるコンテナ破棄の際、実行中のタスクが強制終了されるのを防ぐ必要があります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;シグナルハンドリング&lt;/b&gt;: Celery Workerは &lt;code&gt;SIGTERM&lt;/code&gt; シグナルを受信すると、新しいタスクの受け入れを停止し、現在実行中のタスクが完了するまで待機します（Warm Shutdown）。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;コンテナ設定&lt;/b&gt;: コンテナオーケレーター側のシャットダウン猶予期間（Kubernetesの &lt;code&gt;terminationGracePeriodSeconds&lt;/code&gt; など）を、最も実行時間の長いタスクの処理時間よりも長く設定しておく必要があります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="4-リソース管理と負荷軽減対策"&gt;4. リソース管理と負荷軽減対策
+&lt;/h2&gt;&lt;p&gt;定期実行ジョブが増加すると、特定の時間帯にタスクの実行が集中し、データベースや外部APIなどの下流システムに過度な負荷がかかる可能性があります。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;実行頻度の最適化&lt;/b&gt;
+ビジネス要件を精査し、必要最小限の頻度でタスクを実行するように調整します。例えば、データの変更頻度が低いシステムに対して5分間隔で同期処理を行うのではなく、30分や1時間間隔に緩和することで、不要なCPUおよびI/Oリソースの消費を削減できます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;並行処理数の調整&lt;/b&gt;
+ワーカー起動時の &lt;code&gt;--concurrency&lt;/code&gt; オプション（または &lt;code&gt;-c&lt;/code&gt;）を使用して、同時に実行できるタスク数を制限します。リソースが限られた環境では、過剰な並行処理はコンテキストスイッチのオーバーヘッドやメモリ枯渇（OOM）を招きます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ジッター（ゆらぎ）の導入&lt;/b&gt;
+多数 of タスクが同時に起動するのを防ぐため、タスクの開始時刻にランダムな遅延（ジッター）を挿入する設計を検討してください。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="5-エラーハンドリングとリトライ戦略"&gt;5. エラーハンドリングとリトライ戦略
+&lt;/h2&gt;&lt;p&gt;ネットワークの一時的な瞬断やデータベースのタイムアウトなど、一時的な障害によってタスクが失敗した場合に備え、適切なリトライポリシーを定義します。指数バックオフ（Exponential Backoff）を導入することで、失敗直後の再試行による下流システムへの負荷集中を回避できます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@app.task&lt;/span&gt;(bind&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;, max_retries&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;, default_retry_delay&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;60&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;execute_database_backup&lt;/span&gt;(self):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# バックアップ処理ロジックをここに記述&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;pass&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;except&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;Exception&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;as&lt;/span&gt; exc:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 失敗回数に応じてリトライ間隔を段階的に延長（60秒、120秒、180秒...）&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;raise&lt;/span&gt; self&lt;span style="color:#f92672"&gt;.&lt;/span&gt;retry(exc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;exc, countdown&lt;span style="color:#f92672"&gt;=&lt;/span&gt;self&lt;span style="color:#f92672"&gt;.&lt;/span&gt;request&lt;span style="color:#f92672"&gt;.&lt;/span&gt;retries &lt;span style="color:#f92672"&gt;*&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;60&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="6-celery-beatとシステムcronの比較"&gt;6. Celery BeatとシステムCronの比較
+&lt;/h2&gt;&lt;p&gt;定期実行タスクを実装するにあたり、OS標準の &lt;code&gt;cron&lt;/code&gt; と Celery Beatのどちらを採用すべきかは、アーキテクチャの要件によって異なります。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;比較項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Celery Beat&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;システムCron (&lt;code&gt;cron&lt;/code&gt;)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;実行モデル&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;非同期、分散タスクキューによる実行&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;同期、ローカルシステムプロセスによる実行&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;アーキテクチャ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;デカップリング（Scheduler -&amp;gt; Broker -&amp;gt; Workers）&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;密結合（同一ホスト上でスケジュールと実行を行う）&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;スケーラビリティ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;高い（タスクをクラスタ内の任意のワーカーに分散可能）&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;単一ホストのリソース制限に依存する&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;適したユースケース&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;マイクロサービス、コンテナ環境、分散システム&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;単一サーバー内のシステムメンテナンス、ログローテーション&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;構成の複雑さ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;メッセージブローカーと専用プロセスの管理が必要&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;OS標準機能のため、追加のインフラ構成が不要&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;動的制御&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;データベース連携による動的なスケジュール変更が可能&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;設定ファイルの直接書き換えが必要&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="設定時の注意点"&gt;設定時の注意点
+&lt;/h2&gt;&lt;p&gt;本番環境でCeleryによるジョブスケジューリングを安定して運用するために、以下のチェックリストを確認してください。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;プロセスの分離&lt;/b&gt;: 本番環境では、スケジューラ（Beat）とワーカー（Worker）を必ず別々のプロセス（またはコンテナ）として起動しているか。
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ワーカープロセスの起動&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;celery -A tasks worker --loglevel&lt;span style="color:#f92672"&gt;=&lt;/span&gt;info
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# スケジューラプロセスの起動（単一インスタンスで実行すること）&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;celery -A tasks beat --loglevel&lt;span style="color:#f92672"&gt;=&lt;/span&gt;info
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;タイムゾーンの一致&lt;/b&gt;: &lt;code&gt;app.conf.timezone&lt;/code&gt; が正しく設定され、データベースやOSのタイムゾーンと整合性が取れているか。&lt;/li&gt;
+&lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;ブローカーの接続監視&lt;/b&gt;: メッセージブローカー（Redis/RabbitMQ）への接続瞬断時に、再接続が自動で行われる設定になっているか。&lt;/li&gt;
+&lt;li&gt;&lt;input disabled="" type="checkbox"&gt; &lt;b&gt;デッドレターキューの検討&lt;/b&gt;: 繰り返し失敗するタスクを隔離し、他の定期実行タスクのブロッキングを防ぐ設計がなされているか。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html" target="_blank" rel="noopener"
+ &gt;docs.celeryq.dev · periodic tasks&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/realtime-data-aggregation-redis-pipeline/" &gt;再配信で集計がずれる。Redis に書く前にイベント ID を確認する&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる"
 description: "ビルド時だけ必要な値が次のステップにも残るかを、内容を表示せずに確認します。実際の認証情報は使いません。"
-tags: ["Docker", "BuildKit", "secrets"]
+tags: ["Docker", "BuildKit"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/secrets/", "/tags/secrets/page/1/"]
 ---
 
 ビルド時だけ必要な値が次のステップにも残るかを、内容を表示せずに確認します。実際の認証情報は使いません。

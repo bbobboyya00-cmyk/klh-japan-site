@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Uptime Kuma can reach other sites but misses yours"
 description: "Compare name resolution from the monitor with your browser. In particular, localhost points at the monitor itself. Test history persistence separately after recreation."
-tags: ["uptime-kuma", "docker", "synthetic-monitoring"]
+tags: ["Docker", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/uptime-kuma/", "/tags/uptime-kuma/page/1/", "/tags/synthetic-monitoring/", "/tags/synthetic-monitoring/page/1/"]
 ---
 
 Compare name resolution from the monitor with your browser. In particular, localhost points at the monitor itself. Test history persistence separately after recreation.

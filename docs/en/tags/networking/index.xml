@@ -1,4 +1,144 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Networking on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/networking/</link><description>Recent content in Networking on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/networking/index.xml" rel="self" type="application/rss+xml"/><item><title>Three observations before capturing network traffic</title><link>https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/</link><pubDate>Thu, 29 Oct 2026 10:51:10 +0900</pubDate><guid>https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/</guid><description>&lt;p&gt;Start a latency investigation with a time window, host and interface. Several useful observations require no packet payloads.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Networking on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/networking/</link><description>Recent content in Networking on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/networking/index.xml" rel="self" type="application/rss+xml"/><item><title>Caddy on a Mac works locally but not from outside</title><link>https://klifehack.com/en/p/macbook-docker-caddy-tls-reverse-proxy/</link><pubDate>Thu, 05 Nov 2026 10:44:20 +0900</pubDate><guid>https://klifehack.com/en/p/macbook-docker-caddy-tls-reverse-proxy/</guid><description>&lt;p&gt;Compare address resolution and response from inside and outside the LAN. If failures track Mac sleep periods, check host availability before requesting another certificate.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="architecture-configuration-and-traffic-flow"&gt;Architecture Configuration and Traffic Flow
+&lt;/h2&gt;&lt;p&gt;Requests to public domains are routed to the application layer inside the container in the following order:&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Client Browser]
+ │
+ ▼
+[Public DNS Resolution] (Gabia A Record)
+ │
+ ▼
+[Public WAN IP] (ISP Router / Gateway)
+ │
+ ▼
+[Port Forwarding] (External 80/443 -&amp;gt; MacBook LAN IP)
+ │
+ ▼
+[MacBook Host OS] (Home Server)
+ │
+ ▼
+[Caddy Reverse Proxy Container] (Port 80 / 443 / 443 UDP)
+ │
+ ▼
+[Application Container] (Bridge Network: custom-proxy)
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="1-network-infrastructure-and-port-forwarding"&gt;1. Network Infrastructure and Port Forwarding
+&lt;/h2&gt;&lt;p&gt;The MacBook within the local network is assigned a private IPv4 address via DHCP. To allow external traffic to reach the MacBook, port forwarding must be configured on the ISP router (gateway).&lt;/p&gt;
+&lt;h3 id="checking-public-wan-ip-and-double-nat"&gt;Checking Public WAN IP and Double NAT
+&lt;/h3&gt;&lt;p&gt;Run the following command in the MacBook terminal to obtain the externally exposed public IPv4 address:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl ifconfig.me
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Log into the router management interface and verify that the displayed WAN IP address matches the output of &lt;code&gt;curl ifconfig.me&lt;/code&gt;.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Double NAT Note&lt;/b&gt;: If the router&amp;rsquo;s WAN IP differs from the &lt;code&gt;ifconfig.me&lt;/code&gt; result, a Double NAT topology exists where an upstream modem or router is present. In this scenario, external packets will not reach the MacBook unless port forwarding is also configured on the upstream gateway.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="router-port-forwarding-rules"&gt;Router Port Forwarding Rules
+&lt;/h3&gt;&lt;p&gt;Add the following forwarding rules in the router management interface:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;HTTP&lt;/b&gt;: External Port &lt;code&gt;80&lt;/code&gt; -&amp;gt; MacBook Private IP / Internal Port &lt;code&gt;80&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;HTTPS&lt;/b&gt;: External Port &lt;code&gt;443&lt;/code&gt; -&amp;gt; MacBook Private IP / Internal Port &lt;code&gt;443&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4 id="necessity-of-opening-port-80"&gt;Necessity of Opening Port 80
+&lt;/h4&gt;&lt;p&gt;Even if the application exclusively uses HTTPS (443), port &lt;code&gt;80&lt;/code&gt; must remain open. Caddy automatically retrieves TLS certificates from Let&amp;rsquo;s Encrypt / ZeroSSL using the ACME (Automated Certificate Management Environment) protocol. This is required because the Certificate Authority accesses port &lt;code&gt;80&lt;/code&gt; of the domain during the HTTP-01 challenge verification process.&lt;/p&gt;
+&lt;h2 id="2-dns-record-configuration-and-propagation-verification"&gt;2. DNS Record Configuration and Propagation Verification
+&lt;/h2&gt;&lt;p&gt;Configure an A record pointing to the obtained public IPv4 address from the management console of your public DNS service (such as Gabia).&lt;/p&gt;
+&lt;h3 id="dns-records-to-configure"&gt;DNS Records to Configure
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;Host &lt;code&gt;@&lt;/code&gt; / Type &lt;code&gt;A&lt;/code&gt; / Value &lt;code&gt;[Public IPv4 Address]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;Host &lt;code&gt;www&lt;/code&gt; / Type &lt;code&gt;A&lt;/code&gt; / Value &lt;code&gt;[Public IPv4 Address]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;Host &lt;code&gt;*&lt;/code&gt; / Type &lt;code&gt;A&lt;/code&gt; / Value &lt;code&gt;[Public IPv4 Address]&lt;/code&gt; (Wildcard for subdomains)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="verification-of-dns-propagation"&gt;Verification of DNS Propagation
+&lt;/h3&gt;&lt;p&gt;Verify whether the configured records have propagated correctly using the &lt;code&gt;dig&lt;/code&gt; utility:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Query using the local default DNS&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig +short app.example.com A
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Directly query Cloudflare&amp;#39;s public DNS (1.1.1.1)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;If &lt;code&gt;NXDOMAIN&lt;/code&gt; or &lt;code&gt;SERVFAIL&lt;/code&gt; is returned, DNS record propagation is not complete. Wait until the response matches the router&amp;rsquo;s public IP address.&lt;/p&gt;
+&lt;h2 id="3-reverse-proxy-configuration-with-docker-and-caddy"&gt;3. Reverse Proxy Configuration with Docker and Caddy
+&lt;/h2&gt;&lt;p&gt;While Nginx requires combining &lt;code&gt;certbot&lt;/code&gt; or external timers for TLS certificate acquisition and auto-renewal, Caddy handles certificate requests, verification, and automated renewal natively as a single unit.&lt;/p&gt;
+&lt;h3 id="definition-of-docker-composeyml"&gt;Definition of `docker-compose.yml
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;caddy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy:2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy-server&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;restart&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;unless-stopped&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;80:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443/udp&amp;#34;&lt;/span&gt; &lt;span style="color:#75715e"&gt;# For HTTP/3 (QUIC) support&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./Caddyfile:/etc/caddy/Caddyfile:ro&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/caddy:/data&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/config:/config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;custom-proxy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;external&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="infrastructure-configuration-notes"&gt;Infrastructure Configuration Notes
+&lt;/h4&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;External Network (&lt;code&gt;external: true&lt;/code&gt;)&lt;/b&gt;:
+By manually pre-creating the &lt;code&gt;custom-proxy&lt;/code&gt; network via CLI, backend containers spawned from other independent &lt;code&gt;docker-compose.yml&lt;/code&gt; projects can also join the same proxy network.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker network create custom-proxy
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;TLS Data Persistence (&lt;code&gt;./data/caddy&lt;/code&gt;)&lt;/b&gt;:
+Obtained certificates, private keys, and ACME account information are saved in the &lt;code&gt;/data&lt;/code&gt; volume. Deleting this directory forces new certificate issuance upon every container restart, creating a risk of hitting Let&amp;rsquo;s Encrypt duplicate issuance Rate Limits and causing temporary service unavailability.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id="caddyfile-creation-and-routing-configuration"&gt;&lt;code&gt;Caddyfile&lt;/code&gt; Creation and Routing Configuration
+&lt;/h3&gt;&lt;p&gt;Create a test &lt;code&gt;Caddyfile&lt;/code&gt; to verify proxy operations:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;respond&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;Home Server is running!&amp;#34;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;200&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Start the container:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker-compose up -d
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;When forwarding to a backend application container in a production environment, configure the &lt;code&gt;reverse_proxy&lt;/code&gt; directive as follows:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;reverse_proxy&lt;/span&gt; my-app:&lt;span style="color:#ae81ff"&gt;3000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;With this setup, HTTP/HTTPS access to &lt;code&gt;app.example.com&lt;/code&gt; is automatically proxied to port &lt;code&gt;3000&lt;/code&gt; of the &lt;code&gt;my-app&lt;/code&gt; container on the internal Docker network &lt;code&gt;custom-proxy&lt;/code&gt;.&lt;/p&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;h3 id="1-connection-failure-due-to-hairpin-nat-nat-loopback"&gt;1. Connection Failure due to Hairpin NAT (NAT Loopback)
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;Symptom&lt;/b&gt;: Access via the domain works normally from external networks (such as mobile cellular connections), but accessing &lt;code&gt;https://app.example.com&lt;/code&gt; from a device within the same LAN results in a timeout or connection error.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Cause&lt;/b&gt;: If a commercial router does not support Hairpin NAT (NAT Loopback), packets sent by clients inside the LAN to the router&amp;rsquo;s own public IP cannot be looped back and forwarded internally, causing the packets to be dropped.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Resolution and Countermeasures&lt;/b&gt;:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Always perform connection testing from an external network (mobile data communication or tethering).&lt;/li&gt;
+&lt;li&gt;For access within the LAN, bypass this issue by implementing a split-DNS configuration where a local DNS server (such as Pi-hole) or hosts file resolves the domain name directly to the MacBook&amp;rsquo;s private IP address.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-system-operational-status-and-verification-logs"&gt;2. System Operational Status and Verification Logs
+&lt;/h3&gt;&lt;p&gt;The following are example output results for network socket status, Docker container status, DNS response, and HTTP response after system deployment:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --format &amp;#34;table {{.Names}}	{{.Status}}	{{.Ports}}&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAMES STATUS PORTS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;caddy-server Up 12 minutes 0.0.0.0:80-&amp;gt;80/tcp, 0.0.0.0:443-&amp;gt;443/tcp, 0.0.0.0:443-&amp;gt;443/udp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep -E &amp;#39;:(80|443)&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;203.0.113.42
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I https://app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: Caddy
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/plain; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Thu, 05 Nov 2026 10:15:30 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://caddyserver.com/docs/automatic-https" target="_blank" rel="noopener"
+ &gt;caddyserver.com · automatic https&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/aws-ec2-certbot-ssl-setup/" &gt;Certbot renewed on EC2, but visitors still see the old certificate&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Three observations before capturing network traffic</title><link>https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/</link><pubDate>Thu, 29 Oct 2026 10:51:10 +0900</pubDate><guid>https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/</guid><description>&lt;p&gt;Start a latency investigation with a time window, host and interface. Several useful observations require no packet payloads.&lt;/p&gt;
 &lt;h2 id="compare-linux-snapshots"&gt;Compare Linux snapshots
 &lt;/h2&gt;&lt;p&gt;Run these iproute2 commands on the same host at baseline and during the incident. Keep container and host network namespaces separate.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip -s link show
@@ -10,4 +150,546 @@
 &lt;p&gt;A missing listener points toward service history. If delays start after connection, inspect application timing. Account for clock offsets before correlating machines.&lt;/p&gt;
 &lt;p&gt;Further reading · &lt;a class="link" href="https://man7.org/linux/man-pages/man8/ss.8.html" target="_blank" rel="noopener"
  &gt;man7.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;Ping works but HTTPS is slow: subtract the curl timings&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;Ping works but HTTPS is slow: subtract the curl timings&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Ping works but HTTPS is slow: subtract the curl timings</title><link>https://klifehack.com/en/p/ping-ok-tcp-connection-failed-troubleshooting/</link><pubDate>Fri, 09 Oct 2026 10:46:33 +0900</pubDate><guid>https://klifehack.com/en/p/ping-ok-tcp-connection-failed-troubleshooting/</guid><description>&lt;p&gt;A ping response cannot tell you how long an HTTPS request spent resolving a name, connecting or waiting for data. Split one request into intervals.&lt;/p&gt;
+&lt;h2 id="collect-timings-without-saving-the-body"&gt;Collect timings without saving the body
+&lt;/h2&gt;&lt;p&gt;Substitute an authorized public test endpoint. Use a fresh connection without proxies or redirects and compare runs from the same client.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -sS -o /dev/null --max-time &lt;span style="color:#ae81ff"&gt;10&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -w &lt;span style="color:#e6db74"&gt;&amp;#39;dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} status=%{http_code}\n&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; https://example.com/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="example-values-of-002-006-015-and-065-seconds"&gt;Example values of 0.02, 0.06, 0.15 and 0.65 seconds
+&lt;/h2&gt;&lt;p&gt;Each reading is cumulative. In this illustrative trace, DNS takes 0.02 seconds, connecting adds 0.04 and completing TLS adds 0.09.&lt;/p&gt;
+&lt;p&gt;The remaining delay to first byte is 0.50 seconds. It includes network time, so compare it with server-side duration before blaming application code.&lt;/p&gt;
+&lt;p&gt;Later timings may be zero after a failed connection. In that case skip subtraction and record the curl error and last completed stage.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener"
+ &gt;curl.se&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/" &gt;Three observations before capturing network traffic&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Trace a missing return path across a transit gateway</title><link>https://klifehack.com/en/p/multi-cloud-bgp-transit-gateway/</link><pubDate>Wed, 07 Oct 2026 10:25:43 +0900</pubDate><guid>https://klifehack.com/en/p/multi-cloud-bgp-transit-gateway/</guid><description>&lt;p&gt;Pick one source and destination prefix. Draw the reverse path independently and distinguish an attachment’s route table association from the tables receiving its propagated routes.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-challenges-and-solutions-in-multi-cloud-networking"&gt;1. Challenges and Solutions in Multi-Cloud Networking
+&lt;/h2&gt;&lt;h3 id="a-network-management-complexity"&gt;A. Network Management Complexity
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Challenge:&lt;/b&gt; As cloud footprints expand, managing individual route tables across numerous AWS VPCs and Azure VNets becomes fragmented. This &amp;ldquo;routing spaghetti&amp;rdquo; leads to issues in centralized policy enforcement, security auditing, and increased Mean Time to Recovery (MTTR) during outages.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Solution:&lt;/b&gt; Introduce a hub-and-spoke network topology. Leveraging a centralized transit hub such as AWS Transit Gateway consolidates routing logic and centralizes cross-platform traffic control.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="b-integration-of-dynamic-bgp-routing-and-transit-gateways"&gt;B. Integration of Dynamic BGP Routing and Transit Gateways
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Challenge:&lt;/b&gt; Static routing cannot adapt dynamically to link failures, requiring manual intervention to reroute traffic and causing significant downtime.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Solution:&lt;/b&gt; Integrate dynamic BGP routing with transit gateways. BGP enables real-time route propagation and path selection across multi-cloud boundaries. Establishing BGP sessions between AWS TGW, Azure ExpressRoute Gateway, and GCP Cloud Router enables dynamic learning of optimal paths, achieving automatic path redundancy and rapid failover.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="c-utilization-of-dedicated-connections-cross-cloud-direct-connect"&gt;C. Utilization of Dedicated Connections (Cross-Cloud Direct Connect)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Challenge:&lt;/b&gt; VPN connections over the public internet are susceptible to internet congestion, packet loss, jitter, and security vulnerabilities.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Solution:&lt;/b&gt; Interconnect AWS Direct Connect, Azure ExpressRoute, and GCP Dedicated Interconnect through colocation facilities (e.g., Equinix, Megaport), completely bypassing the public internet. This ensures high bandwidth (1 Gbps to 100 Gbps), low latency, and enhanced data privacy.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="2-comparative-analysis-legacy-configuration-as-is-vs-next-generation-configuration-to-be"&gt;2. Comparative Analysis: Legacy Configuration (AS-IS) vs. Next-Generation Configuration (TO-BE)
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Comparison Item&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Legacy Static Routing &amp;amp; VPN (AS-IS)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Modern Multi-Cloud Design (TO-BE)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Network Topology&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Complex full-mesh connections (inter-VPC/VNet). Operational costs grow exponentially as node count increases.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Simple &lt;b&gt;hub-and-spoke&lt;/b&gt; configuration centered around cloud-native hubs such as AWS Transit Gateway.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Routing Flexibility&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Requires manual updates to static route tables. Switchover delays occur during link failures.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Real-time path computation, route propagation, and automated failover powered by dynamic BGP routing.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Bandwidth &amp;amp; Stability&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Relies on IPSec VPN over the public internet. Packet loss and latency spikes occur during traffic surges.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Dedicated private lines (Direct Connect / ExpressRoute) bypass the internet to guarantee stable bandwidth.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Scalability&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Adding new regions or cloud providers requires redesigning network topology and security groups.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Modular design. New VPCs/VNets can be attached to the existing transit hub without affecting current traffic.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr&gt;
+&lt;h2 id="3-technical-specifications-and-example-implementation"&gt;3. Technical Specifications and Example Implementation
+&lt;/h2&gt;&lt;p&gt;The following configuration establishes dynamic BGP peering with AWS Transit Gateway and Azure ExpressRoute on an on-premises or colocation router using FRRouting (FRR).&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;! FRRouting Configuration for Multi-Cloud BGP Peering
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;router bgp 65001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bgp router-id 192.168.1.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; no bgp default ipv4-unicast
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; coalesce-time 1000
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ! AWS Transit Gateway Peers
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 remote-as 64512
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 description AWS-TGW-Primary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 remote-as 64512
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 description AWS-TGW-Secondary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ! Azure ExpressRoute Gateway Peer
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 remote-as 12076
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 description Azure-ExpressRoute-Gateway
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; address-family ipv4 unicast
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; network 10.100.0.0/16
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 route-map AWS-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 route-map AWS-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 route-map AWS-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 route-map AWS-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 route-map AZURE-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 route-map AZURE-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit-address-family
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list LOCAL-SUBNETS permit 10.100.0.0/16
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list AWS-ALLOWED-IN permit 172.16.0.0/12 ge 12 le 24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list AZURE-ALLOWED-IN permit 10.200.0.0/16 ge 16 le 24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AWS-OUT permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list LOCAL-SUBNETS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AWS-IN permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list AWS-ALLOWED-IN
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AZURE-OUT permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list LOCAL-SUBNETS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; set as-path prepend 65001 65001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AZURE-IN permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list AZURE-ALLOWED-IN
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
+&lt;/h2&gt;&lt;h3 id="a-bgp-asn-conflicts-and-overlaps"&gt;A. BGP ASN Conflicts and Overlaps
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Issue:&lt;/b&gt; When designing private ASNs (64512–65534) in a multi-cloud environment, assigning duplicate ASNs across different cloud providers or on-premises sites causes routes to be rejected due to BGP loop prevention mechanism (AS-Path loop detection), leading to connectivity loss.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Mitigation:&lt;/b&gt; Create a centralized ASN management registry spanning all clouds and on-premises environments to eliminate duplicates. Clearly separate ASNs between AWS TGW (default: 64512) and on-premises (e.g., 65001).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="b-route-leaks-and-routing-loops"&gt;B. Route Leaks and Routing Loops
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Issue:&lt;/b&gt; Re-advertising routes learned from AWS directly to Azure without filtering causes unintended inter-cloud transit traffic, leading to line congestion and routing loops.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Mitigation:&lt;/b&gt; Strictly apply prefix lists (&lt;code&gt;prefix-list&lt;/code&gt;) and route maps (&lt;code&gt;route-map&lt;/code&gt;) on edge routers. Implement rigorous inbound and outbound filtering so that only local organization-owned prefixes are advertised and routes learned from other clouds are not re-advertised.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="c-asymmetric-routing"&gt;C. Asymmetric Routing
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Issue:&lt;/b&gt; When asymmetric routing occurs—such as outbound traffic traveling via AWS Direct Connect while return traffic travels via Azure ExpressRoute—packets are dropped by stateful firewalls.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Mitigation:&lt;/b&gt; Use BGP &lt;code&gt;AS-Path Prepending&lt;/code&gt; to intentionally extend the AS path length of backup routes, explicitly controlling the primary path. Additionally, adjust &lt;code&gt;Local Preference&lt;/code&gt; as necessary to pin the outbound traffic path.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="5-operational-verification-commands-and-status-checks"&gt;5. Operational Verification Commands and Status Checks
+&lt;/h2&gt;&lt;p&gt;Execution of verification commands validates whether dynamic BGP routing functions correctly across the interconnected network.&lt;/p&gt;
+&lt;h3 id="verifying-bgp-neighbor-connection-status"&gt;Verifying BGP Neighbor Connection Status
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# show ip bgp summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;IPv4 Unicast Summary:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BGP router identifier 192.168.1.1, local AS number 65001 vrf default
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BGP table version 4
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RIB entries 7, using 1344 bytes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Peers 3, using 61 KiB
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Neighbor V AS MsgRcvd MsgSent TblVer InQ OutQ Up/Down State/PfxRcd PfxSnt
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;169.254.100.1 4 64512 1420 1425 0 0 0 23:14:05 5 1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;169.254.100.5 4 64512 1418 1422 0 0 0 23:12:10 5 1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;10.0.0.2 4 12076 980 985 0 0 0 08:45:12 8 1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="verifying-learned-bgp-routes"&gt;Verifying Learned BGP Routes
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# show ip route bgp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Codes: K - kernel route, C - connected, S - static, R - RIP,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; B - BGP, O - OSPF, IA - OSPF inter area,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; V - VPNv4, NHRP - Next Hop Resolution Protocol
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;B&amp;gt;* 172.16.0.0/16 [20/0] via 169.254.100.1, eth1, weight 1, 23:14:10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; * via 169.254.100.5, eth2, weight 1, 23:12:15
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;B&amp;gt;* 10.200.0.0/16 [20/0] via 10.0.0.2, eth3, weight 1, 08:45:17
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="verifying-symmetry-via-path-tracing"&gt;Verifying Symmetry via Path Tracing
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ traceroute 172.16.10.100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;traceroute to 172.16.10.100 (172.16.10.100), 30 hops max, 60 byte packets
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 1 192.168.1.254 (192.168.1.254) 0.421 ms 0.388 ms 0.352 ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2 169.254.100.1 (169.254.100.1) 2.114 ms 2.085 ms 2.051 ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 3 172.16.10.100 (172.16.10.100) 3.452 ms 3.411 ms 3.389 ms
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="6-operational-notes"&gt;6. Operational Notes
+&lt;/h2&gt;&lt;p&gt;Implementing dynamic routing in a multi-cloud environment serves not only to ensure connectivity, but also acts as the foundation for operational simplification and automated failure recovery. Optimizing BGP keepalive timers and hold times (e.g., in conjunction with Bidirectional Forwarding Detection (BFD)) enables sub-second fast failover in the event of a physical link failure. Standardizing prefix filtering and enforcing strict AS path control to maintain a predictable, resilient multi-cloud network is the key to ensuring the reliability of the entire infrastructure.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · tgw route tables&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/bgp-session-troubleshooting-fsm-analysis/" &gt;BGP is Established but the route is missing&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Trace reply traffic through an AWS network ACL and a Cisco ACL</title><link>https://klifehack.com/en/p/acl-packet-filtering-mechanics-cisco-aws/</link><pubDate>Thu, 03 Sep 2026 10:17:21 +0900</pubDate><guid>https://klifehack.com/en/p/acl-packet-filtering-mechanics-cisco-aws/</guid><description>&lt;p&gt;The destination of an HTTPS request may be 443 while its reply targets a client port. Reverse the endpoint pairs on paper before reading directional rules.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="acl-processing-pipeline-and-evaluation-logic"&gt;ACL Processing Pipeline and Evaluation Logic
+&lt;/h2&gt;&lt;p&gt;ACLs filter packets based on source IP, destination IP, protocol type (such as IP, TCP, UDP, ICMP), and source/destination port numbers. The evaluation process operates according to the following three principles:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Top-Down Processing:&lt;/b&gt; Rules are evaluated sequentially starting from the top entry of the list (or the lowest sequence number).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;First Match Termination:&lt;/b&gt; Once a packet matches a rule&amp;rsquo;s criteria, the configured action (&lt;code&gt;permit&lt;/code&gt; or &lt;code&gt;deny&lt;/code&gt;) is executed immediately, and subsequent rule evaluations terminate at that point.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Implicit Deny Any:&lt;/b&gt; An unwritten deny rule (&lt;code&gt;deny ip any any&lt;/code&gt;) exists at the very end of the list. Any packet that does not match any entry is automatically dropped.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ Inbound Packet ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 1: Evaluate Condition │──(Match)──► [ Execute Action: Permit / Deny ] ──► (End Evaluation)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (No Match)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 2: Evaluate Condition │──(Match)──► [ Execute Action: Permit / Deny ] ──► (End Evaluation)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (No Match)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; :
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (No Match)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Implicit Deny Any (End) │───────────► [ Packet Dropped (Drop) ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="network-layer-acl-classification-and-placement-principles"&gt;Network Layer ACL Classification and Placement Principles
+&lt;/h2&gt;&lt;p&gt;ACLs in Cisco network architecture are broadly classified into Standard ACLs and Extended ACLs.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Attribute / Type&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Standard ACL&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Extended ACL&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Evaluation Target&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Source IP address only&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Source/Destination IP address, protocol, port number&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Control Granularity&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Coarse filtering on a per-source basis&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Fine-grained control per protocol and port&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Number Ranges&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;1–99&lt;/code&gt;, &lt;code&gt;1300–1999&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;100–199&lt;/code&gt;, &lt;code&gt;2000–2699&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Recommended Placement&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Place close to destination:&lt;/b&gt; Because filtering evaluates only the source, placing it near the source risks blocking legitimate traffic destined for other targets.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Place close to source:&lt;/b&gt; Because both source and destination are evaluated, dropping unnecessary traffic close to the source prevents wasting transit link bandwidth.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3 id="bitwise-evaluation-of-wildcard-masks"&gt;Bitwise Evaluation of Wildcard Masks
+&lt;/h3&gt;&lt;p&gt;ACLs use wildcard masks, which are the inverted form of subnet masks. In binary representation, &lt;code&gt;0&lt;/code&gt; requires an exact match for that bit, while &lt;code&gt;1&lt;/code&gt; is treated as a &amp;ldquo;don&amp;rsquo;t care&amp;rdquo; (any value).&lt;/p&gt;
+&lt;p&gt;For example, specifying the wildcard mask &lt;code&gt;0.0.0.255&lt;/code&gt; for subnet &lt;code&gt;192.168.1.0&lt;/code&gt; means the upper 24 bits (&lt;code&gt;192.168.1&lt;/code&gt;) are strictly compared while the lower 8 bits are ignored, thereby matching the entire address space from &lt;code&gt;192.168.1.0&lt;/code&gt; to &lt;code&gt;192.168.1.255&lt;/code&gt;.&lt;/p&gt;
+&lt;h2 id="filtering-in-cloud-environments-aws-nacls-vs-security-groups"&gt;Filtering in Cloud Environments: AWS NACLs vs. Security Groups
+&lt;/h2&gt;&lt;p&gt;In an AWS VPC environment, packet filtering is executed across two layers: the subnet boundary and the virtual machine boundary (ENI).&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Internet / VPC Traffic
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 1st Line of Defense: Network ACL (NACL) │ ◄── Subnet Boundary (Stateless)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 2nd Line of Defense: Security Group (SG)│ ◄── ENI / Host Boundary (Stateful)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Target Instance: Amazon EC2 │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Comparison Item&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Network ACL (NACL)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Security Group (SG)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Scope of Application&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Subnet boundary&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ENI (Elastic Network Interface) / Per-resource basis&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;State Tracking&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Stateless:&lt;/b&gt; Inbound and outbound are evaluated independently. Return traffic rules must be explicitly defined.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Stateful:&lt;/b&gt; Tracks connections. Return packets for allowed inbound traffic are automatically permitted.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Rule Evaluation Engine&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Top-down evaluation in numerical order (First Match).&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Aggregated evaluation across all rules. &lt;b&gt;Allow rules only&lt;/b&gt; can be defined (explicit deny is not supported).&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Role&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Coarse-grained traffic boundary control at the subnet level.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Fine-grained access control at the instance level.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;In a stateless NACL, even if an HTTP request from a client to a web server (inbound destination port 80) is permitted, communication will drop if the server&amp;rsquo;s response back to the client (outbound destination ephemeral ports) is not explicitly permitted in the outbound rules.&lt;/p&gt;
+&lt;h2 id="acl-implementation-procedures-in-cisco-ios"&gt;ACL Implementation Procedures in Cisco IOS
+&lt;/h2&gt;&lt;h3 id="standard-acl-configuration-and-interface-application"&gt;Standard ACL Configuration and Interface Application
+&lt;/h3&gt;&lt;p&gt;Example configuration of a standard ACL that permits traffic only from source subnet &lt;code&gt;192.168.10.0/24&lt;/code&gt;.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router# configure terminal
+Router(config)# access-list 10 permit 192.168.10.0 0.0.0.255
+Router(config)# access-list 10 deny any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 10 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;The &lt;code&gt;in&lt;/code&gt; parameter on an interface specifies that evaluation is performed before the router makes a routing decision upon receiving the packet. The &lt;code&gt;out&lt;/code&gt; parameter specifies evaluation immediately prior to transmission from the interface after routing is complete.&lt;/p&gt;
+&lt;h3 id="web-traffic-control-via-extended-acl"&gt;Web Traffic Control via Extended ACL
+&lt;/h3&gt;&lt;p&gt;Configuration permitting only HTTP (TCP/80) traffic originating from &lt;code&gt;192.168.10.0/24&lt;/code&gt; destined for web server &lt;code&gt;10.0.0.10&lt;/code&gt;.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# access-list 100 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq 80
+Router(config)# access-list 100 deny ip any any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 100 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="administrative-access-control-vty-lines"&gt;Administrative Access Control (VTY Lines)
+&lt;/h3&gt;&lt;p&gt;When restricting access to the router&amp;rsquo;s management plane (SSH/Telnet), use the &lt;code&gt;access-class&lt;/code&gt; command on virtual terminal lines rather than &lt;code&gt;ip access-group&lt;/code&gt; on interfaces.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# line vty 0 4
+Router(config-line)# access-class 10 in
+Router(config-line)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;h3 id="1-unintended-traffic-allowed-due-to-rule-shadowing"&gt;1. Unintended Traffic Allowed Due to Rule Shadowing
+&lt;/h3&gt;&lt;p&gt;Placing a broad permit rule above a more specific rule causes subsequent deny rules to be ignored.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Incorrect Configuration Example:&lt;/b&gt;&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Traffic from &lt;code&gt;192.168.1.100&lt;/code&gt; matches the first line &lt;code&gt;permit any&lt;/code&gt;, and the deny rule on the second line is never evaluated.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Remediation Procedure:&lt;/b&gt;
+Place more specific conditions (specific hosts or subnets) higher in the list.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-legitimate-traffic-blocked-by-implicit-deny"&gt;2. Legitimate Traffic Blocked by Implicit Deny
+&lt;/h3&gt;&lt;p&gt;Writing only a &lt;code&gt;deny&lt;/code&gt; rule to block a single host results in all other traffic being dropped by the implicit deny at the end.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;! Incorrect: All other traffic is implicitly dropped
+Router(config)# access-list 10 deny host 192.168.1.100
+
+! Fix: Explicitly permit non-blocked traffic
+Router(config)# access-list 10 permit any
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="verification-and-status-inspection-commands"&gt;Verification and Status Inspection Commands
+&lt;/h3&gt;&lt;p&gt;Check ACL binding status and match counters (hit counts) for each rule.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show access-lists
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Standard IP access list 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 deny 192.168.1.100 (15 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 permit any (1420 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Extended IP access list 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq www (8340 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 deny ip any any (120 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show ip interface gigabitEthernet 0/0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GigabitEthernet0/0 is up, line protocol is up
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Internet address is 192.168.10.1/24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Broadcast address is 255.255.255.255
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Address determined by setup command
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; MTU is 1500 bytes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Helper address is not set
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Directed broadcast forwarding is disabled
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Inbound access list is 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Outbound access list is not set
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;To unbind an ACL from an interface, execute &lt;code&gt;no ip access-group&lt;/code&gt; in interface configuration mode.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# no ip access-group 100 in
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;p&gt;When designing and operating ACLs, strictly adhere to the following principles:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Rule Ordering:&lt;/b&gt; Place specific entries evaluating exact IPs/ports at the top, and broad, generalized entries at the bottom.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;State Awareness:&lt;/b&gt; In stateless environments like cloud NACLs, outbound rules must explicitly permit the ephemeral port range (e.g., TCP 1024–65535) for return traffic.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Placement and Direction:&lt;/b&gt; Accurately define the interface perspective (&lt;code&gt;in&lt;/code&gt; / &lt;code&gt;out&lt;/code&gt;) as packets traverse the router; position standard ACLs close to the destination and extended ACLs close to the source.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · vpc network acls&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/linux-firewall-management-implementation-note/" &gt;Why did a firewalld rule disappear after restart?&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Does a large TIME_WAIT count explain EADDRNOTAVAIL?</title><link>https://klifehack.com/en/p/linux-tcp-time-wait-eaddrnotavail-optimization/</link><pubDate>Thu, 23 Jul 2026 10:11:53 +0900</pubDate><guid>https://klifehack.com/en/p/linux-tcp-time-wait-eaddrnotavail-optimization/</guid><description>&lt;p&gt;A high TIME_WAIT count alone is insufficient reason to change kernel settings. Identify the failing operation first.&lt;/p&gt;
+&lt;h2 id="inspect-the-application-network-namespace"&gt;Inspect the application network namespace
+&lt;/h2&gt;&lt;p&gt;These Linux commands show a summary, sample sockets, the ephemeral port range and assigned addresses. The sample is deliberately truncated.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -tan state time-wait | head
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat /proc/sys/net/ipv4/ip_local_port_range
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip -brief address
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="is-a-source-address-configured"&gt;Is a source address configured?
+&lt;/h2&gt;&lt;p&gt;For a failed explicit bind, look for that address inside the application environment. A host IP need not exist inside a container.&lt;/p&gt;
+&lt;p&gt;For automatic allocation on connect, compare new connections to the same destination, pool usage and failure times. The port range alone is not a global connection ceiling.&lt;/p&gt;
+&lt;p&gt;Test connection reuse under comparable load in staging. Count new connections and errors alongside waiting sockets.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://man7.org/linux/man-pages/man7/ip.7.html" target="_blank" rel="noopener"
+ &gt;man7.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/linux-network-diagnostics-packet-analysis/" &gt;Three observations before capturing network traffic&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Why api works and localhost fails inside Docker Compose</title><link>https://klifehack.com/en/p/docker-compose-networking-service-discovery/</link><pubDate>Fri, 19 Jun 2026 10:16:44 +0900</pubDate><guid>https://klifehack.com/en/p/docker-compose-networking-service-discovery/</guid><description>&lt;p&gt;In a normal Compose network, localhost points to the calling container. Try a service name without publishing any host ports.&lt;/p&gt;
+&lt;h2 id="set-up-a-disposable-network"&gt;Set up a disposable network
+&lt;/h2&gt;&lt;p&gt;Save this as compose.yaml in a new test directory. Use Compose v2 with access to the example images.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;alpine:3.20&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;command&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#34;sleep&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;300&amp;#34;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;api&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;back&lt;/span&gt;: {}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="compare-two-destinations-within-five-minutes"&gt;Compare two destinations within five minutes
+&lt;/h2&gt;&lt;p&gt;After &lt;code&gt;docker compose up -d&lt;/code&gt;, wait for api to start. Run &lt;code&gt;docker compose exec app wget -qO- http://api/&lt;/code&gt; and look for the NGINX page.&lt;/p&gt;
+&lt;p&gt;Repeat with http://localhost/. The app container only runs sleep, so it cannot serve that page. Check network membership if name lookup fails.&lt;/p&gt;
+&lt;p&gt;The app exits after five minutes. Run &lt;code&gt;docker compose down&lt;/code&gt; from the same disposable project to clean up its containers and network.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://docs.docker.com/compose/how-tos/networking/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/nginx-reverse-proxy-docker-multi-tier/" &gt;When NGINX can reach the frontend but not the API in Docker&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Why did a firewalld rule disappear after restart?</title><link>https://klifehack.com/en/p/linux-firewall-management-implementation-note/</link><pubDate>Sat, 06 Jun 2026 18:07:48 +0900</pubDate><guid>https://klifehack.com/en/p/linux-firewall-management-implementation-note/</guid><description>&lt;p&gt;If a service disappears after restart, identify its zone and compare both configuration views before modifying anything.&lt;/p&gt;
+&lt;h2 id="start-with-the-receiving-interface"&gt;Start with the receiving interface
+&lt;/h2&gt;&lt;p&gt;These commands assume firewalld on Linux. Substitute the appropriate zone from the second command for public.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --state
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --get-active-zones
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --permanent --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="which-view-contains-the-entry"&gt;Which view contains the entry?
+&lt;/h2&gt;&lt;p&gt;An entry present only in the normal listing may be runtime-only. A permanent-only entry may not yet be effective.&lt;/p&gt;
+&lt;p&gt;Even with matching entries, verify source-based zone selection and service definitions. Looking only at ports misses named services.&lt;/p&gt;
+&lt;p&gt;For a UFW-managed machine start with ufw status verbose. Identify the manager before making changes and arrange recovery access before any remote reload.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://firewalld.org/documentation/man-pages/firewall-cmd.html" target="_blank" rel="noopener"
+ &gt;firewalld.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/acl-packet-filtering-mechanics-cisco-aws/" &gt;Trace reply traffic through an AWS network ACL and a Cisco ACL&lt;/a&gt;&lt;/p&gt;</description></item><item><title>BGP is Established but the route is missing</title><link>https://klifehack.com/en/p/bgp-session-troubleshooting-fsm-analysis/</link><pubDate>Thu, 04 Jun 2026 14:24:45 +0900</pubDate><guid>https://klifehack.com/en/p/bgp-session-troubleshooting-fsm-analysis/</guid><description>&lt;p&gt;A session can be up without installing the desired route. Follow one prefix across the control plane and routing table.&lt;/p&gt;
+&lt;h2 id="three-views-in-frrouting"&gt;Three views in FRRouting
+&lt;/h2&gt;&lt;p&gt;Use vtysh in the intended VRF and IPv4 unicast context. Narrow large routing tables to the prefix being investigated.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show bgp summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show bgp ipv4 unicast summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show ip route
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="a-count-is-only-a-starting-point"&gt;A count is only a starting point
+&lt;/h2&gt;&lt;p&gt;For a session stuck in Active, verify peer address, source and TCP reachability. Missing ping replies alone do not prove a missing route.&lt;/p&gt;
+&lt;p&gt;With an established session and zero accepted prefixes, check address-family activation, peer advertisements and import policy.&lt;/p&gt;
+&lt;p&gt;For a received prefix, inspect next-hop reachability and selection flags, then compare competing routes from other protocols. These observations require no session reset.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://docs.frrouting.org/en/latest/bgp.html" target="_blank" rel="noopener"
+ &gt;docs.frrouting.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/multi-cloud-bgp-transit-gateway/" &gt;Trace a missing return path across a transit gateway&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Tracing an offline SSM agent in a private subnet</title><link>https://klifehack.com/en/p/aws-ssm-vpc-endpoint-architecture-analysis/</link><pubDate>Wed, 27 May 2026 10:40:20 +0900</pubDate><guid>https://klifehack.com/en/p/aws-ssm-vpc-endpoint-architecture-analysis/</guid><description>&lt;p&gt;Separate regional service names, private DNS results, endpoint connectivity and instance permissions. Resolving a name cannot establish authorization.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-basic-concepts-and-design-philosophy-of-vpc-endpoints"&gt;1. Basic Concepts and Design Philosophy of VPC Endpoints
+&lt;/h2&gt;&lt;p&gt;AWS VPC endpoints are a network feature that enables resources within an Amazon Virtual Private Cloud (VPC) to connect privately to supported AWS services and VPC endpoint services without going through the public internet. With this architecture, traffic between the VPC and the service remains within the Amazon network, improving security and performance.&lt;/p&gt;
+&lt;p&gt;Typically, resources such as EC2 instances, ECS tasks, and Lambda functions deployed in private subnets use VPC endpoints to access services like AWS Systems Manager (SSM), Amazon S3, Amazon CloudWatch Logs, and Amazon ECR.&lt;/p&gt;
+&lt;h3 id="traffic-flow-logic"&gt;Traffic Flow Logic
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;Private Subnet Resource&lt;/code&gt; → &lt;code&gt;AWS Service API Call&lt;/code&gt; → &lt;code&gt;VPC Endpoint&lt;/code&gt; → &lt;code&gt;AWS Service&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;There are four components that must be accurately distinguished during implementation:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;VPC Endpoint&lt;/b&gt;: The private connection feature itself.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;VPC Endpoint Service Name&lt;/b&gt;: The specific AWS service identifier selected during creation (e.g., &lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt;).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Prefix List&lt;/b&gt;: A managed object containing a group of IP address ranges (CIDR blocks).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Endpoint Type&lt;/b&gt;: The underlying connection method (Interface type or Gateway type).&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="2-comparative-analysis-of-network-components"&gt;2. Comparative Analysis of Network Components
+&lt;/h2&gt;&lt;p&gt;VPC endpoints differ in purpose from other network features such as Transit Gateway, NAT Gateway, and EC2 Instance Connect. The primary differences are as follows:&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Category&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Purpose&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Representative Flow&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Key Decision Criteria&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;VPC Endpoint&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Private access to AWS services from internal resources&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → VPCE → AWS Service&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Used for accessing AWS services&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Transit Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Routing hub between VPCs, VPNs, and Direct Connect&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;VPC ↔ TGW ↔ VPC/On-premises&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Used for inter-network connectivity&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;NAT Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Outbound internet transmission from private resources&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → NAT → Internet&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Used for external transmission to the internet&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;EIC Endpoint&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;SSH/RDP access to EC2 without public IPs&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;User → EIC Endpoint → EC2&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Used as an access path to EC2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="3-strict-identification-of-service-names-and-prefix-lists"&gt;3. Strict Identification of Service Names and Prefix Lists
+&lt;/h2&gt;&lt;h3 id="3-1-vpc-endpoint-service-name-format"&gt;3-1. VPC Endpoint Service Name Format
+&lt;/h3&gt;&lt;p&gt;The service name is an identifier used to specify the AWS service to which the endpoint connects. For the Seoul region (ap-northeast-2), the standard format is &lt;code&gt;com.amazonaws.&amp;lt;region&amp;gt;.&amp;lt;service-code&amp;gt;&lt;/code&gt;.&lt;/service-code&gt;&lt;/region&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt; (SSM API)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssmmessages&lt;/code&gt; (Session Manager data channel)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;ul&gt;
+&lt;li&gt;Check ssm and ssmmessages. Support for ec2messages depends on region and agent version.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="3-2-prefix-lists"&gt;3-2. Prefix Lists
+&lt;/h3&gt;&lt;p&gt;Prefix lists are sets of CIDR blocks managed by IDs in the format &lt;code&gt;pl-xxxxxxxx&lt;/code&gt;. AWS-managed prefix lists can be referenced in security groups and route tables, but prefix lists do not exist for all VPC endpoint services. They primarily play an important role in Gateway-type endpoints such as S3 and DynamoDB.&lt;/p&gt;
+&lt;h2 id="4-structural-logic-by-endpoint-type"&gt;4. Structural Logic by Endpoint Type
+&lt;/h2&gt;&lt;h3 id="4-1-interface-endpoints-aws-privatelink"&gt;4-1. Interface Endpoints (AWS PrivateLink)
+&lt;/h3&gt;&lt;p&gt;Interface endpoints utilize AWS PrivateLink. Upon creation, an &lt;b&gt;Endpoint ENI&lt;/b&gt; (Elastic Network Interface) is generated within the specified subnet.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Logic&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;TCP 443&lt;/code&gt; → &lt;code&gt;Endpoint ENI&lt;/code&gt; → &lt;code&gt;AWS PrivateLink&lt;/code&gt; → &lt;code&gt;AWS Service&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Security&lt;/b&gt;: A security group must be attached to the Endpoint ENI to control inbound traffic.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="4-2-gateway-endpoints"&gt;4-2. Gateway Endpoints
+&lt;/h3&gt;&lt;p&gt;Gateway endpoints do not use ENIs or security groups. Instead, they function by directly modifying &lt;b&gt;route tables&lt;/b&gt;.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Mechanism&lt;/b&gt;: A route is added to the route table with the destination set to an AWS-managed prefix list (e.g., S3) and the target set to the VPC endpoint ID (&lt;code&gt;vpce-xxxxxxxx&lt;/code&gt;).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Logic&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;Route Table (Dest: S3 Prefix List, Target: VPCE)&lt;/code&gt; → &lt;code&gt;S3/DynamoDB&lt;/code&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="5-security-design-of-interface-endpoints-in-ssm-operations"&gt;5. Security Design of Interface Endpoints in SSM Operations
+&lt;/h2&gt;&lt;p&gt;Since services such as SSM, Logs, and Monitoring use the Interface type, security group configuration is essential.&lt;/p&gt;
+&lt;h3 id="security-group-standard-settings"&gt;Security Group Standard Settings
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Inbound Rules&lt;/b&gt;: Allow &lt;b&gt;TCP 443&lt;/b&gt; from the source (EC2 instance security group or internal CIDR).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Outbound Rules&lt;/b&gt;: Usually allow &amp;ldquo;All Traffic,&amp;rdquo; but can be restricted according to organizational policy.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;b&gt;Note&lt;/b&gt;: Private DNS must be enabled. This ensures that service URLs resolve to the private IP addresses of the Endpoint ENIs.&lt;/p&gt;
+&lt;h2 id="6-infrastructure-state-verification-procedures-via-cli"&gt;6. Infrastructure State Verification Procedures via CLI
+&lt;/h2&gt;&lt;p&gt;To confirm that the configuration is correct, perform verification using the following steps:&lt;/p&gt;
+&lt;h3 id="step-1-identify-vpc-endpoints"&gt;Step 1: Identify VPC Endpoints
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-vpc-endpoints --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-xxxxxxxx --query &lt;span style="color:#e6db74"&gt;&amp;#39;VpcEndpoints[*].{ID:VpcEndpointId,Service:ServiceName,Type:VpcEndpointType}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="step-2-confirm-security-group-rules"&gt;Step 2: Confirm Security Group Rules
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-security-group-rules --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;group-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;sg-xxxxxxxx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="step-3-confirm-dns-resolution"&gt;Step 3: Confirm DNS Resolution
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nslookup ssm.ap-northeast-2.amazonaws.com
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;If Private DNS is correctly configured, the result will return the private IP addresses of the Interface endpoint ENIs.&lt;/p&gt;
+&lt;h2 id="7-operational-notes"&gt;7. Operational Notes
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Interface Type&lt;/b&gt;: Ensure that the ENI, security group, and Private DNS are all correctly in place.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Gateway Type&lt;/b&gt;: Ensure that an entry exists in the route table with the prefix list as the destination.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · setup create vpc&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;Ping works but HTTPS is slow: subtract the curl timings&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

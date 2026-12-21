@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "When NGINX can reach the frontend but not the API in Docker"
 description: "Map published ports to container listeners. For the API upstream, match the service name and container port to a network shared with NGINX."
-tags: ["nginx", "docker-compose", "reverse-proxy"]
+tags: ["NGINX", "Docker", "Docker-Compose", "Reverse-Proxy"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

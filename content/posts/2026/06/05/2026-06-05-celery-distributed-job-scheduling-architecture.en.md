@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Diagnosing duplicate Celery Beat deliveries"
 description: "Compare task IDs and publisher identities for one scheduled time. Separate duplicate schedulers, broker redelivery and overlap with a still-running task."
-tags: ["celery", "celery-beat", "redis"]
+tags: ["Python", "Redis", "Process"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/celery/", "/tags/celery/page/1/", "/tags/celery-beat/", "/tags/celery-beat/page/1/"]
 ---
 
 Compare task IDs and publisher identities for one scheduled time. Separate duplicate schedulers, broker redelivery and overlap with a still-running task.

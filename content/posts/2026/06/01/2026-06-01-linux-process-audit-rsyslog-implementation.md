@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "auditd の記録が転送先にだけ届かない場合"
 description: "テスト用イベントの識別子を一つ選び、ローカルの監査記録、転送キュー、受信側の保存先を順に確認します。時刻だけで照合すると再送と欠落を取り違えます。"
-tags: ["auditd", "rsyslog", "linux-security"]
-aliases: ["/p/linux-process-security-log-analysis/"]
+tags: ["Linux", "Monitoring", "Logging"]
+aliases: ["/p/linux-process-security-log-analysis/", "/tags/auditd/", "/tags/auditd/page/1/", "/tags/rsyslog/", "/tags/rsyslog/page/1/", "/tags/linux-security/", "/tags/linux-security/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

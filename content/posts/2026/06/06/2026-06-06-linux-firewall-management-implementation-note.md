@@ -2,13 +2,13 @@
 slug: "linux-firewall-management-implementation-note"
 date: 2026-06-06T18:07:48+09:00
 draft: false
-aliases: ["/p/linux-firewall-management-systems-analysis/"]
+aliases: ["/p/linux-firewall-management-systems-analysis/", "/tags/firewall/", "/tags/firewall/page/1/"]
 image: ""
 categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "firewalld の設定が再起動後に変わる。実行時と永続設定の比較"
 description: "昨日は利用できたサービスが再起動後に使えない場合、設定を変更する前に対象のゾーンと二つの設定を比較します。"
-tags: ["Linux", "firewall"]
+tags: ["Linux", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

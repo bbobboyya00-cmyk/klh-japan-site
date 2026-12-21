@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "React の画面を開き直すと SSE の受信が重なる場合"
 description: "同じ通知が二度表示されたら、サーバーから二度送られたのか、古い画面の接続が残ったのかを区別します。"
-tags: ["React", "SSE"]
+tags: ["React", "HTTP", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/sse/", "/tags/sse/page/1/"]
 ---
 
 同じ通知が二度表示されたら、サーバーから二度送られたのか、古い画面の接続が残ったのかを区別します。

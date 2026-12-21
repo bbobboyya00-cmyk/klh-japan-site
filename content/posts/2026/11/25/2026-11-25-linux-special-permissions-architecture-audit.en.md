@@ -8,7 +8,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Reading s, S, t and T in Linux directory permissions"
 description: "An uppercase S in a directory listing combines two pieces of information. Inspect the special bit and search permission independently without changing files."
-tags: ["Linux", "permissions"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

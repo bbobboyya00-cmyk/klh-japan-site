@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "A numeric group appears in ls output. Is the group really gone?"
 description: "After migration, a file may display group 12345. Separate its stored identity from name resolution before changing ownership."
-tags: ["Linux", "GID"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/gid/", "/tags/gid/page/1/"]
 ---
 
 After migration, a file may display group 12345. Separate its stored identity from name resolution before changing ownership.

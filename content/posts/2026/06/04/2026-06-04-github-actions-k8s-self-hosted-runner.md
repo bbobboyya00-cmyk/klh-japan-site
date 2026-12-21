@@ -7,8 +7,8 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "GitHub Actions だけが Kubernetes に接続できないとき"
 description: "手元の端末とランナーで同じ操作をしても、参照する設定と経路は別です。ジョブが始まらない場合と、開始後に kubectl が失敗する場合を切り分けます。"
-tags: ["GitHub-Actions", "Kubernetes"]
-aliases: ["/p/github-actions-self-hosted-k8s-cicd/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/"]
+tags: ["Kubernetes", "GitHub-Actions", "CI", "Access-Control"]
+aliases: ["/p/github-actions-self-hosted-k8s-cicd/", "/p/github-actions-windows-runner-kubernetes/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Same StatefulSet pod name, different data"
 description: "Match the ordinal, claim name and bound volume. A stable pod name alone cannot establish that the intended volume is mounted at the expected path."
-tags: ["kubernetes", "statefulset", "headless-service"]
+tags: ["Kubernetes", "Storage", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/statefulset/", "/tags/statefulset/page/1/", "/tags/headless-service/", "/tags/headless-service/page/1/"]
 ---
 
 Match the ordinal, claim name and bound volume. A stable pod name alone cannot establish that the intended volume is mounted at the expected path.

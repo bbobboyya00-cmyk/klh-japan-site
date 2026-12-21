@@ -1,0 +1,349 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Access-Control on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/access-control/</link><description>Recent content in Access-Control on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/access-control/index.xml" rel="self" type="application/rss+xml"/><item><title>Keycloak でログインできても Pod のログだけ読めないとき</title><link>https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/</link><pubDate>Sun, 15 Nov 2026 11:52:03 +0900</pubDate><guid>https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/</guid><description>&lt;p&gt;Pod 一覧を見られる人がログを読めない場合、認証のやり直しより先に、要求しているリソースと操作を比較します。&lt;/p&gt;
+&lt;h2 id="同じ利用者同じ名前空間で比較する"&gt;同じ利用者、同じ名前空間で比較する
+&lt;/h2&gt;&lt;p&gt;対象の利用者として、サブリソース指定に対応した kubectl で実行します。管理者の設定に切り替えると再現条件が変わります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get pods -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i list pods -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get pods --subresource&lt;span style="color:#f92672"&gt;=&lt;/span&gt;log -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="yesyesno-の読み方"&gt;yes、yes、no の読み方
+&lt;/h2&gt;&lt;p&gt;最後だけ no なら、pods と pods/log の違いが手掛かりです。ログに機密情報が含まれることもあるため、意図的な制限かを担当者に確認します。&lt;/p&gt;
+&lt;p&gt;全項目が no の場合は、名前空間と RoleBinding の対象、認証側が渡すグループ名と接頭辞を照合します。トークン全文を共有する必要はありません。&lt;/p&gt;
+&lt;p&gt;認証エラーで判定自体が返らないときは、有効なコンテキストとログイン状態を先に確認します。権限を広げて解決しようとすると原因の切り分けが難しくなります。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-secret-management-pod-environment/" &gt;Kubernetes Secret 更新後に環境変数が古いままになる理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Kubernetes Secret 更新後に環境変数が古いままになる理由</title><link>https://klifehack.com/p/k8s-secret-management-pod-environment/</link><pubDate>Fri, 23 Oct 2026 10:30:20 +0900</pubDate><guid>https://klifehack.com/p/k8s-secret-management-pod-environment/</guid><description>&lt;p&gt;Secret を変更した時刻と、値を読み込んだコンテナの起動時刻を比較します。まず、環境変数として渡しているのかファイルとして渡しているのかを確認します。&lt;/p&gt;
+&lt;h2 id="値を出さずに参照名を確認する"&gt;値を出さずに参照名を確認する
+&lt;/h2&gt;&lt;p&gt;読み取り権限がある検証環境での例です。2 行目は env の個別参照だけを表示します。名前や Pod は環境に合わせて変更します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get secret app-config -o name
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get pod web -o jsonpath&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;{.spec.containers[*].env[*].valueFrom.secretKeyRef.name}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="結果が空だったら"&gt;結果が空だったら
+&lt;/h2&gt;&lt;p&gt;envFrom とボリュームの設定も確認します。空の出力だけで参照がないとは判断できません。&lt;/p&gt;
+&lt;p&gt;環境変数は起動時に渡されるため、既存コンテナには更新が届きません。検証用の新しいコンテナで接続結果を確かめてから、段階的な切り替えを計画します。&lt;/p&gt;
+&lt;p&gt;通常のボリュームでは更新に時間差があり、アプリ側の再読み込みも必要な場合があります。subPath のマウントは自動更新の対象外です。値そのものをログに残さず、疎通結果を比較します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/concepts/configuration/secret/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-config-persistence-strategy/" &gt;Pod を作り直した後、設定とデータはどこに残るか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>AWS の通信制御と Cisco ACL で戻りの通信を追う</title><link>https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/</link><pubDate>Thu, 03 Sep 2026 10:17:20 +0900</pubDate><guid>https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/</guid><description>&lt;p&gt;HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。&lt;/p&gt;
+&lt;h2 id="aclの処理パイプラインと評価ロジック"&gt;ACLの処理パイプラインと評価ロジック
+&lt;/h2&gt;&lt;p&gt;ACLは、送信元IP、宛先IP、プロトコル種別（IP, TCP, UDP, ICMPなど）、送信元および宛先ポート番号を基準としてパケットをフィルタリングします。その評価処理は以下の3つの原則に基づいて実行されます。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;トップダウン評価（Top-Down Processing）:&lt;/b&gt; リストの上先頭エントリ（または小さいシーケンス番号）から順に評価されます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ファーストマッチによる処理確定（First Match Termination）:&lt;/b&gt; パケットが条件に一致した時点で、設定されたアクション（&lt;code&gt;permit&lt;/code&gt; または &lt;code&gt;deny&lt;/code&gt;）が実行され、以降のルール評価は即座に終了します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;暗黙の拒否（Implicit Deny Any）:&lt;/b&gt; リストの末尾には明示的に記述されない拒否ルール（&lt;code&gt;deny ip any any&lt;/code&gt;）が存在します。すべてのエントリに一致しなかったパケットは自動的に破棄されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ 受信パケット ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 1: 条件一致を判定 │──(一致)──► [ アクション実行: Permit / Deny ] ──► (評価終了)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 2: 条件一致を判定 │──(一致)──► [ アクション実行: Permit / Deny ] ──► (評価終了)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; :
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Implicit Deny Any (末尾) │───────────► [ パケット破棄 (Drop) ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="ネットワーク層aclの分類と配置原則"&gt;ネットワーク層ACLの分類と配置原則
+&lt;/h2&gt;&lt;p&gt;CiscoネットワークアーキテクチャにおけるACLは、標準ACLと拡張ACLに大別されます。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;属性 / 方式&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;標準ACL (Standard ACL)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;拡張ACL (Extended ACL)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;評価対象&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元IPアドレスのみ&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元/宛先IPアドレス、プロトコル、ポート番号&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;制御粒度&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元単位の大まかな遮断&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プロトコル・ポート単位の細粒度な制御&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;番号範囲&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;1–99&lt;/code&gt;, &lt;code&gt;1300–1999&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;100–199&lt;/code&gt;, &lt;code&gt;2000–2699&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;配置推奨位置&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;宛先付近に配置:&lt;/b&gt; 送信元のみで判定するため、送信元付近に置くと他宛先の正当な通信まで遮断するリスクがある。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;送信元付近に配置:&lt;/b&gt; 送信元と宛先の両方を判定できるため、送信元近くで不要トラフィックを破棄し、中継回線の帯域浪費を防ぐ。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3 id="ワイルドカードマスクのビット判定"&gt;ワイルドカードマスクのビット判定
+&lt;/h3&gt;&lt;p&gt;ACLではサブネットマスクの反転形式であるワイルドカードマスクが使用されます。2進数において &lt;code&gt;0&lt;/code&gt; は「そのビットが完全に一致すること」を要求し、&lt;code&gt;1&lt;/code&gt; は「無視（任意の値）」として扱われます。&lt;/p&gt;
+&lt;p&gt;例として、サブネット &lt;code&gt;192.168.1.0&lt;/code&gt; に対しワイルドカードマスク &lt;code&gt;0.0.0.255&lt;/code&gt; を指定した場合、上位24ビット（&lt;code&gt;192.168.1&lt;/code&gt;）が厳格に比較され、下位8ビットは無視されるため、&lt;code&gt;192.168.1.0&lt;/code&gt; から &lt;code&gt;192.168.1.255&lt;/code&gt; までのアドレス空間全体がマッチング対象となります。&lt;/p&gt;
+&lt;h2 id="クラウド環境におけるフィルタリングaws-naclとセキュリティグループ"&gt;クラウド環境におけるフィルタリング：AWS NACLとセキュリティグループ
+&lt;/h2&gt;&lt;p&gt;AWS VPC環境では、サブネット境界と仮想マシン境界（ENI）の2層でパケットフィルタリングが実行されます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Internet / VPC Traffic
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 第1防衛線: Network ACL (NACL) │ ◄── サブネット境界 (ステートレス)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 第2防衛線: Security Group (SG) │ ◄── ENI / ホスト境界 (ステートフル)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ ターゲットインスタンス: Amazon EC2 │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;比較項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;ネットワークACL (NACL)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;セキュリティグループ (SG)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;適用スコープ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;サブネット境界&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ENI (Elastic Network Interface) / リソース単位&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;状態追跡&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ステートレス:&lt;/b&gt; インバウンドとアウトバウンドを個別に評価。戻りトラフィック用ルールの定義が必須。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ステートフル:&lt;/b&gt; コネクションを追跡。許可されたインバウンド通信の戻りパケットは自動的に許可。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ルール評価エンジン&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;番号順によるトップダウン評価（ファーストマッチ）。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;全ルールを集約評価。&lt;b&gt;許可ルールのみ&lt;/b&gt;定義可能（明示的なDenyは不可）。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;役割&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;サブネット単位の粗いトラフィック境界制御。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;インスタンス単位の細粒度なアクセス制御。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;ステートレスなNACLでは、クライアントからWebサーバへのHTTPリクエスト（インバウンド宛先ポート80）を許可した場合でも、サーバからクライアントへのレスポンス（アウトバウンド宛先エフェメラルポート）がアウトバウンドルールで明示的に許可されていない場合、通信はドロップされます。&lt;/p&gt;
+&lt;h2 id="cisco-iosにおけるaclの実装手順"&gt;Cisco IOSにおけるACLの実装手順
+&lt;/h2&gt;&lt;h3 id="標準aclの設定とインターフェース適用"&gt;標準ACLの設定とインターフェース適用
+&lt;/h3&gt;&lt;p&gt;送信元サブネット &lt;code&gt;192.168.10.0/24&lt;/code&gt; からの通信のみを許可する標準ACLの定義例です。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router# configure terminal
+Router(config)# access-list 10 permit 192.168.10.0 0.0.0.255
+Router(config)# access-list 10 deny any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 10 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;インターフェースに対する &lt;code&gt;in&lt;/code&gt; パラメータは、ルータがパケットを受信しルーティング決定を行う前に評価を実行することを意味します。&lt;code&gt;out&lt;/code&gt; はルーティング完了後、インターフェースから送信される直前に評価します。&lt;/p&gt;
+&lt;h3 id="拡張aclによるwebトラフィック制御"&gt;拡張ACLによるWebトラフィック制御
+&lt;/h3&gt;&lt;p&gt;送信元 &lt;code&gt;192.168.10.0/24&lt;/code&gt; からWebサーバ &lt;code&gt;10.0.0.10&lt;/code&gt; 宛てのHTTP（TCP/80）トラフィックのみを許可する設定です。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# access-list 100 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq 80
+Router(config)# access-list 100 deny ip any any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 100 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="管理アクセス制御vtyライン"&gt;管理アクセス制御（VTYライン）
+&lt;/h3&gt;&lt;p&gt;ルータ自体の管理プレーン（SSH/Telnet）へのアクセスを制限する場合、インターフェース用の &lt;code&gt;ip access-group&lt;/code&gt; ではなく、仮想端末ライン上で &lt;code&gt;access-class&lt;/code&gt; コマンドを使用します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# line vty 0 4
+Router(config-line)# access-class 10 in
+Router(config-line)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-シャドーイングルールshadowingによる意図しない通信許可"&gt;1. シャドーイングルール（Shadowing）による意図しない通信許可
+&lt;/h3&gt;&lt;p&gt;広範な許可ルールを上位に配置すると、下位の遮断ルールが無視される事象が発生します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;誤った設定例:&lt;/b&gt;&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;192.168.1.100&lt;code&gt;からの通信は1行目の&lt;/code&gt;permit any` に一致し、2行目の拒否ルールは評価されません。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;修正手順:&lt;/b&gt;
+より具体的な条件（特定ホストやサブネット）を上位に記述します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-暗黙の拒否による正当なトラフィックの遮断"&gt;2. 暗黙の拒否による正当なトラフィックの遮断
+&lt;/h3&gt;&lt;p&gt;単一のホストを拒否する目的で &lt;code&gt;deny&lt;/code&gt; ルールのみを記述すると、末尾の暗黙の拒否によって全トラフィックが破棄されます。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;! 誤り: 他の全通信が暗黙的にドロップされる
+Router(config)# access-list 10 deny host 192.168.1.100
+
+! 修正: 遮断対象外の通信を明示的に許可
+Router(config)# access-list 10 permit any
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="検証とステータス確認コマンド"&gt;検証とステータス確認コマンド
+&lt;/h3&gt;&lt;p&gt;ACLの適用状況と各ルールのマッチカウンタ（ヒット数）を確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show access-lists
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Standard IP access list 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 deny 192.168.1.100 (15 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 permit any (1420 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Extended IP access list 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq www (8340 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 deny ip any any (120 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show ip interface gigabitEthernet 0/0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GigabitEthernet0/0 is up, line protocol is up
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Internet address is 192.168.10.1/24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Broadcast address is 255.255.255.255
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Address determined by setup command
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; MTU is 1500 bytes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Helper address is not set
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Directed broadcast forwarding is disabled
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Inbound access list is 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Outbound access list is not set
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;インターフェースからACLのバインドを解除する場合は、インターフェース設定モードで &lt;code&gt;no ip access-group&lt;/code&gt; を実行します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# no ip access-group 100 in
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="運用時の注意点"&gt;運用時の注意点
+&lt;/h2&gt;&lt;p&gt;ACLを設計・運用する際は、以下の原則を厳守する必要があります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;ルールの順序性:&lt;/b&gt; 特定のIP/ポートを評価する具体的なエントリを上位に、広範囲を対象とする一般的なエントリを下位に配置します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ステート性の把握:&lt;/b&gt; クラウドNACLなどのステートレス環境では、戻りパケット用のエフェメラルポート帯域（TCP 1024-65535など）をアウトバウンド側で許可する必要があります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;適用位置と方向:&lt;/b&gt; パケットがルータを通過する際のインターフェース視点（&lt;code&gt;in&lt;/code&gt; / &lt;code&gt;out&lt;/code&gt;）を正確に定義し、標準ACLは宛先近く、拡張ACLは送信元近くに配置します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · vpc network acls&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/linux-firewall-management-implementation-note/" &gt;firewalld の設定が再起動後に変わる。実行時と永続設定の比較&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>firewalld の設定が再起動後に変わる。実行時と永続設定の比較</title><link>https://klifehack.com/p/linux-firewall-management-implementation-note/</link><pubDate>Sat, 06 Jun 2026 18:07:48 +0900</pubDate><guid>https://klifehack.com/p/linux-firewall-management-implementation-note/</guid><description>&lt;p&gt;昨日は利用できたサービスが再起動後に使えない場合、設定を変更する前に対象のゾーンと二つの設定を比較します。&lt;/p&gt;
+&lt;h2 id="対象のインターフェースから始める"&gt;対象のインターフェースから始める
+&lt;/h2&gt;&lt;p&gt;firewalld を使う Linux が対象です。public は例なので、2 行目で確認した該当ゾーンに置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --state
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --get-active-zones
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --permanent --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どちらに定義があるか"&gt;どちらに定義があるか
+&lt;/h2&gt;&lt;p&gt;通常の表示だけにある項目は実行時だけの変更かもしれません。永続側だけなら、現時点では反映されていない可能性があります。&lt;/p&gt;
+&lt;p&gt;両方に記載があっても、接続元に応じたゾーンの選択やサービス定義の内容を確認します。ポート欄だけで判断するとサービス名による許可を見落とします。&lt;/p&gt;
+&lt;p&gt;UFW 管理の端末では ufw status verbose から始めます。複数の管理ツールを同時に変更せず、遠隔接続中の再読み込みは復旧経路の確認後に計画します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://firewalld.org/documentation/man-pages/firewall-cmd.html" target="_blank" rel="noopener"
+ &gt;firewalld.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/" &gt;AWS の通信制御と Cisco ACL で戻りの通信を追う&lt;/a&gt;&lt;/p&gt;</description></item><item><title>GitHub Actions だけが Kubernetes に接続できないとき</title><link>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</link><pubDate>Thu, 04 Jun 2026 18:02:34 +0900</pubDate><guid>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</guid><description>&lt;p&gt;手元の端末とランナーで同じ操作をしても、参照する設定と経路は別です。ジョブが始まらない場合と、開始後に kubectl が失敗する場合を切り分けます。&lt;/p&gt;
+&lt;h2 id="実行された環境を特定する"&gt;実行された環境を特定する
+&lt;/h2&gt;&lt;p&gt;待機中なら runs-on のラベル、ランナーグループの利用範囲、オンライン状態を確認します。実行中なら信頼できるジョブ内で次を確認します。staging は対象の名前空間に置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get deployments -n staging
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n staging get deployments
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最後に成功した段階から考える"&gt;最後に成功した段階から考える
+&lt;/h2&gt;&lt;p&gt;current-context の成功は設定を読めたことを示すだけです。名前解決や接続待ちで止まれば、ランナー側の DNS と API エンドポイントへの経路を確認します。&lt;/p&gt;
+&lt;p&gt;can-i が no なら主体、名前空間、操作を照合します。一覧取得は list 権限が必要です。get が yes でも一覧が拒否されたら can-i list deployments で比較します。&lt;/p&gt;
+&lt;p&gt;証明書の解析に失敗したら、改行の欠落や二重エンコードを配布元で点検します。Base64 は元に戻せる表現です。設定全文や復号した認証情報をログへ出力せず、証明書の検証も維持します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/" &gt;Keycloak でログインできても Pod のログだけ読めないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>プライベートサブネットの EC2 が SSM でオフラインになる場合</title><link>https://klifehack.com/p/aws-ssm-vpc-endpoint-architecture-analysis/</link><pubDate>Wed, 27 May 2026 10:40:20 +0900</pubDate><guid>https://klifehack.com/p/aws-ssm-vpc-endpoint-architecture-analysis/</guid><description>&lt;p&gt;対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。&lt;/p&gt;
+&lt;h2 id="1-vpcエンドポイントの基本概念と設計思想"&gt;1. VPCエンドポイントの基本概念と設計思想
+&lt;/h2&gt;&lt;p&gt;AWS VPCエンドポイントは、Amazon Virtual Private Cloud (VPC) 内のリソースが、パブリックインターネットを経由せずに、サポートされているAWSサービスやVPCエンドポイントサービスにプライベートに接続することを可能にするネットワーク機能です。このアーキテクチャにより、VPCとサービス間のトラフィックはAmazonネットワーク内に留まり、セキュリティとパフォーマンスが向上します。&lt;/p&gt;
+&lt;p&gt;通常、プライベートサブネット内に配置されたEC2インスタンス、ECSタスク、Lambda関数などのリソースは、AWS Systems Manager (SSM)、Amazon S3、Amazon CloudWatch Logs、Amazon ECRなどのサービスにアクセスするためにVPCエンドポイントを利用します。&lt;/p&gt;
+&lt;h3 id="トラフィックフローの論理"&gt;トラフィックフローの論理
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;プライベートサブネットリソース&lt;/code&gt; → &lt;code&gt;AWSサービスAPIコール&lt;/code&gt; → &lt;code&gt;VPCエンドポイント&lt;/code&gt; → &lt;code&gt;AWSサービス&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;実装において正確に区別すべき4つのコンポーネントは以下の通りです。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;VPCエンドポイント&lt;/b&gt;: プライベート接続機能そのもの。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;VPCエンドポイントサービス名&lt;/b&gt;: 作成時に選択する特定のAWSサービス識別子 (例: &lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt;)。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;プレフィックスリスト&lt;/b&gt;: IPアドレス範囲 (CIDRブロック) のグループを含む管理オブジェクト。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;エンドポイントタイプ&lt;/b&gt;: 基盤となる接続手法 (Interface型またはGateway型)。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="2-ネットワークコンポーネントの比較分析"&gt;2. ネットワークコンポーネントの比較分析
+&lt;/h2&gt;&lt;p&gt;VPCエンドポイントは、Transit Gateway、NAT Gateway、EC2 Instance Connectなど、他のネットワーク機能と目的が異なります。主要な差異は以下の通りです。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;カテゴリ&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;目的&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;代表的なフロー&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;主要な判断基準&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;VPCエンドポイント&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;内部リソースからのAWSサービスへのプライベートアクセス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → VPCE → AWS Service&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;AWSサービスへのアクセスに使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Transit Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;VPC、VPN、Direct Connect間のルーティングハブ&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;VPC ↔ TGW ↔ VPC/オンプレミス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ネットワーク間接続に使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;NAT Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プライベートリソースからのインターネット送信&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → NAT → Internet&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;インターネットへの外部送信に使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;EIC エンドポイント&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;パブリックIPなしでのEC2へのSSH/RDPアクセス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;User → EIC Endpoint → EC2&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2へのアクセスパスとして使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="3-サービス名とプレフィックスリストの厳密な識別"&gt;3. サービス名とプレフィックスリストの厳密な識別
+&lt;/h2&gt;&lt;h3 id="3-1-vpcエンドポイントサービス名の形式"&gt;3-1. VPCエンドポイントサービス名の形式
+&lt;/h3&gt;&lt;p&gt;サービス名は、エンドポイントが接続するAWSサービスを指定するための識別子です。ソウルリージョン (ap-northeast-2) の場合、標準的な形式は &lt;code&gt;com.amazonaws.&amp;lt;region&amp;gt;.&amp;lt;service-code&amp;gt;&lt;/code&gt; となります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt; (SSM API)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssmmessages&lt;/code&gt; (Session Managerデータチャネル)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;ul&gt;
+&lt;li&gt;ssm と ssmmessages を確認し、ec2messages は稼働リージョンとエージェントの版に応じて判断します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="3-2-プレフィックスリスト-prefix-lists"&gt;3-2. プレフィックスリスト (Prefix Lists)
+&lt;/h3&gt;&lt;p&gt;プレフィックスリストは、&lt;code&gt;pl-xxxxxxxx&lt;/code&gt; という形式のIDで管理されるCIDRブロックの集合です。AWS管理のプレフィックスリストは、セキュリティグループやルートテーブルで参照可能ですが、すべてのVPCエンドポイントサービスにプレフィックスリストが存在するわけではありません。主にS3やDynamoDBなどのGateway型エンドポイントで重要な役割を果たします。&lt;/p&gt;
+&lt;h2 id="4-エンドポイントタイプ別の構造的論理"&gt;4. エンドポイントタイプ別の構造的論理
+&lt;/h2&gt;&lt;h3 id="4-1-interface型エンドポイント-aws-privatelink"&gt;4-1. Interface型エンドポイント (AWS PrivateLink)
+&lt;/h3&gt;&lt;p&gt;Interface型エンドポイントは、AWS PrivateLinkを利用します。作成時、指定したサブネット内に&lt;b&gt;エンドポイントENI&lt;/b&gt; (Elastic Network Interface) が生成されます。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;論理&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;TCP 443&lt;/code&gt; → &lt;code&gt;エンドポイントENI&lt;/code&gt; → &lt;code&gt;AWS PrivateLink&lt;/code&gt; → &lt;code&gt;AWSサービス&lt;/code&gt;。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;セキュリティ&lt;/b&gt;: エンドポイントENIにはセキュリティグループをアタッチし、インバウンドトラフィックを制御する必要があります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="4-2-gateway型エンドポイント"&gt;4-2. Gateway型エンドポイント
+&lt;/h3&gt;&lt;p&gt;Gateway型エンドポイントは、ENIやセキュリティグループを使用しません。代わりに、&lt;b&gt;ルートテーブル&lt;/b&gt;を直接変更することで機能します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;メカニズム&lt;/b&gt;: 送信先をAWS管理プレフィックスリスト (例: S3)、ターゲットをVPCエンドポイントID (&lt;code&gt;vpce-xxxxxxxx&lt;/code&gt;) とするルートをルートテーブルに追加します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;論理&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;ルートテーブル (Dest: S3 Prefix List, Target: VPCE)&lt;/code&gt; → &lt;code&gt;S3/DynamoDB&lt;/code&gt;。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="5-ssm運用におけるインターフェースエンドポイントのセキュリティ設計"&gt;5. SSM運用におけるインターフェースエンドポイントのセキュリティ設計
+&lt;/h2&gt;&lt;p&gt;SSM、Logs、MonitoringなどのサービスはInterface型を使用するため、セキュリティグループの設定が不可欠です。&lt;/p&gt;
+&lt;h3 id="セキュリティグループの標準設定"&gt;セキュリティグループの標準設定
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;インバウンドルール&lt;/b&gt;: ソース (EC2インスタンスのセキュリティグループまたは内部CIDR) からの &lt;b&gt;TCP 443&lt;/b&gt; を許可します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;アウトバンドルール&lt;/b&gt;: 通常は「すべてのトラフィック」を許可しますが、組織のポリシーに応じて制限可能です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;b&gt;注意&lt;/b&gt;: プライベートDNS (Private DNS) を有効にする必要があります。これにより、サービスURLがエンドポイントENIのプライベートIPアドレスに解決されるようになります。&lt;/p&gt;
+&lt;h2 id="6-cliによるインフラ状態の検証手順"&gt;6. CLIによるインフラ状態の検証手順
+&lt;/h2&gt;&lt;p&gt;構成が正しく行われているかを確認するために、以下の手順で検証を実施します。&lt;/p&gt;
+&lt;h3 id="ステップ1-vpcエンドポイントの特定"&gt;ステップ1: VPCエンドポイントの特定
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-vpc-endpoints --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-xxxxxxxx --query &lt;span style="color:#e6db74"&gt;&amp;#39;VpcEndpoints[*].{ID:VpcEndpointId,Service:ServiceName,Type:VpcEndpointType}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ステップ2-セキュリティグループルールの確認"&gt;ステップ2: セキュリティグループルールの確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-security-group-rules --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;group-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;sg-xxxxxxxx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ステップ3-dns解決の確認"&gt;ステップ3: DNS解決の確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nslookup ssm.ap-northeast-2.amazonaws.com
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;プライベートDNSが正しく設定されている場合、結果はInterface型エンドポイントENIのプライベートIPアドレスを返します。&lt;/p&gt;
+&lt;h2 id="7-運用時の注意点"&gt;7. 運用時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Interface型&lt;/b&gt;: ENI、セキュリティグループ、プライベートDNSの3点が揃っていることを確認してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Gateway型&lt;/b&gt;: ルートテーブルにプレフィックスリストを宛先とするエントリが存在することを確認してください。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · setup create vpc&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;ping は通るのに HTTPS が遅い。curl の時間を引き算する&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

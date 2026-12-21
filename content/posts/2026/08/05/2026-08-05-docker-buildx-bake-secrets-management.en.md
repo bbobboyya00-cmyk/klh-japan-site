@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Testing the lifetime of a BuildKit secret with dummy data"
 description: "Check exactly when a mounted value is available without printing it. Use a dummy value instead of real credentials."
-tags: ["Docker", "BuildKit", "secrets"]
+tags: ["Docker", "BuildKit"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/secrets/", "/tags/secrets/page/1/"]
 ---
 
 Check exactly when a mounted value is available without printing it. Use a dummy value instead of real credentials.

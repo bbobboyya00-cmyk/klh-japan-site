@@ -1,0 +1,69 @@
+{{- $lang := .Site.Language.Lang -}}
+{{- $ja := eq $lang "ja" -}}
+{{- $directory := . -}}
+{{- $all := where .Site.RegularPages "Type" "posts" -}}
+{{- $links := newScratch -}}
+{{- range $all }}{{ $links.Set .Slug . }}{{ end -}}
+<header class="browse-head">
+  <h1>{{ .Title }}</h1>
+  <p>{{ if $ja }}{{ len $all }} 記事から、調べたい症状に近い項目を開いてください。{{ else }}Choose a symptom to explore {{ len $all }} guides.{{ end }}</p>
+  <nav aria-label="{{ .Title }}">
+    {{ range .Site.Data.topics }}
+      {{ $cat := $directory.Site.GetPage (printf "/categories/%s" .key) }}
+      <a href="#{{ .key }}">{{ $cat.Title }} <b>{{ len $cat.Pages }}</b></a>
+    {{ end }}
+  </nav>
+</header>
+{{ range .Site.Data.topics }}
+  {{ $cat := $directory.Site.GetPage (printf "/categories/%s" .key) }}
+  {{ $seen := newScratch }}
+  <section class="topic-group" id="{{ .key }}">
+    <header>
+      <h2>{{ $cat.Title }}</h2>
+      <a href="{{ $cat.RelPermalink }}">{{ if $ja }}新着順{{ else }}Latest first{{ end }} ↗</a>
+    </header>
+    {{ range .sections }}
+      {{ $members := slice }}
+      {{ range .slugs }}
+        {{ with $links.Get . }}
+          {{ if and (.GetTerms "categories") (eq (index (.GetTerms "categories") 0).RelPermalink $cat.RelPermalink) }}
+            {{ $members = $members | append . }}{{ $seen.Set .Slug true }}
+          {{ end }}
+        {{ end }}
+      {{ end }}
+      {{ if $members }}
+        <details>
+          <summary>{{ index . $lang }} <span>{{ len $members }}</span></summary>
+          <ul>{{ range $members }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>{{ end }}</ul>
+        </details>
+      {{ end }}
+    {{ end }}
+    {{ $other := slice }}
+    {{ range $cat.Pages }}{{ if not ($seen.Get .Slug) }}{{ $other = $other | append . }}{{ end }}{{ end }}
+    {{ if $other }}
+      <details>
+        <summary>{{ if $ja }}その他の記事{{ else }}Other guides{{ end }} <span>{{ len $other }}</span></summary>
+        <ul>{{ range $other }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>{{ end }}</ul>
+      </details>
+    {{ end }}
+  </section>
+{{ end }}
+<style>
+.browse-head,.topic-group{background:var(--card-background);box-shadow:var(--shadow-l1);padding:clamp(1.8rem,4vw,3.2rem);border-radius:var(--card-border-radius);color:var(--card-text-color-main);line-height:1.55;scroll-margin-top:2rem}
+.browse-head h1,.topic-group h2{margin:0;line-height:1.4}
+.browse-head h1{font-size:2.5rem}.topic-group h2{font-size:2rem}
+.browse-head p{margin:.75rem 0 1.5rem}
+.browse-head nav,.topic-group header{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.browse-head nav a{border:1px solid var(--card-separator-color);border-radius:.8rem;padding:.8rem 1rem;font-size:1.45rem}
+.browse-head b,.topic-group span{margin-left:.55rem;color:var(--card-text-color-secondary);font-weight:400;font-variant-numeric:tabular-nums}
+.topic-group header{justify-content:space-between;margin-bottom:1.3rem}
+.topic-group header a{font-size:1.45rem}
+.topic-group details{border-top:1px solid var(--card-separator-color)}
+.topic-group summary{padding:1.45rem .1rem;cursor:pointer;font-weight:600}
+.topic-group summary::marker{color:var(--accent-color);font-size:1.2rem}
+.topic-group details:last-child:not([open]) summary{padding-bottom:.3rem}
+.topic-group ul{list-style:none;padding:0 0 .8rem 1.9rem;margin:0}
+.topic-group li a{display:block;padding:.85rem .1rem;overflow-wrap:anywhere}
+.topic-group a,.browse-head a{color:var(--accent-color)}
+.topic-group a:hover,.browse-head a:hover,.topic-group summary:hover{text-decoration:underline;text-underline-offset:.3em}
+</style>

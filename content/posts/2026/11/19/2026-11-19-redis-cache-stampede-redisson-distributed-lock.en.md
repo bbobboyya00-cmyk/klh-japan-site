@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "When one expiring Redis key triggers a burst of database reads"
 description: "Count concurrent misses for one key separately from simultaneous expiry across many keys. Test a second cache lookup under the lock for the former and staggered expiry for the latter."
-tags: ["cache-stampede"]
+tags: ["Redis"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/cache-stampede/", "/tags/cache-stampede/page/1/"]
 ---
 
 Count concurrent misses for one key separately from simultaneous expiry across many keys. Test a second cache lookup under the lock for the former and staggered expiry for the latter.

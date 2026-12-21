@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "Reproduce a lock conflict and a successful retry in one shell script without waiting for cron."
 categories: ["Linux System Admin"]
-tags: ["cron", "flock", "Linux"]
+tags: ["Cron", "Linux", "Process"]
 author: "K-Life Hack"
+aliases: ["/tags/flock/", "/tags/flock/page/1/"]
 ---
 
 A five-minute schedule can overlap an eight-minute build. Skipping a run may be fine for a job that regenerates the latest state. If each run represents separate work, queue it instead.

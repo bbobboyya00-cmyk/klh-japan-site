@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Connecting Open WebUI to Ollama on the host"
 description: "A browser reaching the UI tests only the first hop. Check host resolution and the Ollama listener from the container’s perspective without exposing the service publicly."
-tags: ["ollama", "open-webui", "docker-container"]
+tags: ["Docker"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/ollama/", "/tags/ollama/page/1/", "/tags/open-webui/", "/tags/open-webui/page/1/", "/tags/docker-container/", "/tags/docker-container/page/1/"]
 ---
 
 A browser reaching the UI tests only the first hop. Check host resolution and the Ollama listener from the container’s perspective without exposing the service publicly.

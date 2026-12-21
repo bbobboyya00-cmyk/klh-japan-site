@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "Check service state, the selected configuration and the changed HTTP route before interrupting a running master."
 categories: ["Linux System Admin"]
-tags: ["Nginx", "systemd", "Linux"]
+tags: ["Linux", "NGINX"]
 author: "K-Life Hack"
+aliases: ["/tags/systemd/", "/tags/systemd/page/1/"]
 ---
 
 An upstream name fails to resolve during a configuration change, yet the site still responds. Restarting immediately can take down the process that is keeping the old routes available.

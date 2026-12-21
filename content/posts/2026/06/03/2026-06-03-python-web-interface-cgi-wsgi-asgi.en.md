@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Compare WSGI and ASGI by connection lifetime"
 description: "Compare a short HTTP response with a long-lived bidirectional connection. Consider protocol support and which resources remain occupied while waiting."
-tags: ["python", "wsgi", "asgi"]
+tags: ["Python", "HTTP", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/wsgi/", "/tags/wsgi/page/1/", "/tags/asgi/", "/tags/asgi/page/1/"]
 ---
 
 Compare a short HTTP response with a long-lived bidirectional connection. Consider protocol support and which resources remain occupied while waiting.

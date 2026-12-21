@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Trace an incomplete tool list with a two-page Python fixture and a repeated-cursor test."
 categories: ["Backend Architecture"]
-tags: ["MCP", "JSON", "pagination"]
+tags: ["HTTP", "JSON"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/mcp/", "/tags/mcp/page/1/", "/tags/pagination/", "/tags/pagination/page/1/"]
 ---
 
 Suppose lookup appears in a client but report never does. Compare what the client received with what the interface displayed. No tool execution is necessary.

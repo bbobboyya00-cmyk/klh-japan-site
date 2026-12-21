@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Kong に届くパスは /items と /api/items のどちらか"
 description: "NGINX の手前では /api/items なのに、Kong でルートが見つからない。末尾のスラッシュ一つで何が変わるか、転送前後のパスを紙に書いて確認できます。"
-tags: ["NGINX", "Kong"]
+tags: ["NGINX", "Reverse-Proxy", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/kong/", "/tags/kong/page/1/"]
 ---
 
 NGINX の手前では /api/items なのに、Kong でルートが見つからない。末尾のスラッシュ一つで何が変わるか、転送前後のパスを紙に書いて確認できます。

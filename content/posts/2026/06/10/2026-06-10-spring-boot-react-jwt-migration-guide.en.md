@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Test whether simultaneous requests share a failed refresh and whether the next operation can start a new one."
 categories: ["Backend Architecture"]
-tags: ["Spring-Security", "React", "JWT"]
+tags: ["JWT", "React", "Spring-Boot", "Authentication"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/spring-security/", "/tags/spring-security/page/1/"]
 ---
 
 A page loads the profile, notifications and preferences concurrently. All three return 401. Count refresh requests in the network panel before adjusting retry settings.

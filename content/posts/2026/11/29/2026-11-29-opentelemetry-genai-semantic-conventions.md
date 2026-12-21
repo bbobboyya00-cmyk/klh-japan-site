@@ -7,7 +7,7 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "生成 AI の呼び出しを本文なしで追跡するには"
 description: "再試行で遅くなった要求を一つ選びます。親の処理時間と各試行の時刻を比べ、入力文、応答本文、認証ヘッダーが収集されていないかをテストデータで点検します。"
-tags: ["OpenTelemetry", "Python"]
+tags: ["Python", "OpenTelemetry", "Monitoring", "Logging"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

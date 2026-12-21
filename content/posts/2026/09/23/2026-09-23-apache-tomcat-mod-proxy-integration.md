@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Apache 経由で Tomcat のログイン後だけ 404 になる場合"
 description: "トップ画面が開くのにログイン後だけ失敗するときは、最初の転送と次のリダイレクトを別のリクエストとして追います。"
-tags: ["Apache", "Tomcat"]
+tags: ["Reverse-Proxy", "Apache", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/tomcat/", "/tags/tomcat/page/1/"]
 ---
 
 トップ画面が開くのにログイン後だけ失敗するときは、最初の転送と次のリダイレクトを別のリクエストとして追います。

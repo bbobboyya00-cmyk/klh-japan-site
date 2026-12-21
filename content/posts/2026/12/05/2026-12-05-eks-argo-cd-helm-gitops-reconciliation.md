@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Argo CD が Synced でも新しいイメージが動かない理由"
 description: "Git の変更、Helm の描画結果、稼働中の imageID を並べます。タグを再利用すると、イメージを更新しても Pod テンプレートに差分が出ない場合があります。"
-tags: ["argocd", "helm", "eks"]
+tags: ["Git", "Helm", "Kubernetes"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/argocd/", "/tags/argocd/page/1/", "/tags/eks/", "/tags/eks/page/1/"]
 ---
 
 Git の変更、Helm の描画結果、稼働中の imageID を並べます。タグを再利用すると、イメージを更新しても Pod テンプレートに差分が出ない場合があります。

@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "When Traefik ignores a newly started container"
 description: "Compare container startup with router discovery. A missing router suggests checking labels and discovery filters. An existing router points toward its upstream port and network."
-tags: ["traefik", "dynamic-routing", "docker-provider"]
+tags: ["Docker", "Reverse-Proxy"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/traefik/", "/tags/traefik/page/1/", "/tags/dynamic-routing/", "/tags/dynamic-routing/page/1/", "/tags/docker-provider/", "/tags/docker-provider/page/1/"]
 ---
 
 Compare container startup with router discovery. A missing router suggests checking labels and discovery filters. An existing router points toward its upstream port and network.

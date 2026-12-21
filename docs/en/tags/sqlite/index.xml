@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SQLite on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/sqlite/</link><description>Recent content in SQLite on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/sqlite/index.xml" rel="self" type="application/rss+xml"/><item><title>One seat, two requests and a conditional SQL update</title><link>https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:05 +0900</pubDate><guid>https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;A seat shown as available can disappear before the buyer submits the form. Check availability at the point where the database changes.&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SQLite on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/sqlite/</link><description>Recent content in SQLite on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/sqlite/index.xml" rel="self" type="application/rss+xml"/><item><title>One seat, two requests and a conditional SQL update</title><link>https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:05 +0900</pubDate><guid>https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;A seat shown as available can disappear before the buyer submits the form. Check availability at the point where the database changes.&lt;/p&gt;
 &lt;h2 id="compare-the-affected-rows"&gt;Compare the affected rows
 &lt;/h2&gt;&lt;p&gt;This example ran on Python 3.12.16 with an in-memory SQLite database. Each trial resets the counter to one, then issues two sequential requests.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
@@ -50,6 +50,70 @@
 &lt;/h2&gt;&lt;p&gt;The matching sequence numbers are 952, 962, 972, 982 and 992. Both passes should return five rows.&lt;/p&gt;
 &lt;p&gt;The initial scan uses a temporary B-tree for sorting. With the index, a single fixed team selects a range already ordered by seq.&lt;/p&gt;
 &lt;p&gt;Remove the team predicate and change both parameter tuples to (950,). Global sequence order now differs from index order. Check actual data distribution and write overhead before making performance claims.&lt;/p&gt;
+&lt;h2 id="measure-the-unfixed-leading-column"&gt;Measure the unfixed leading column
+&lt;/h2&gt;&lt;p&gt;Append this after index creation. The SQL fragments are constants in the example. Filter values are supplied as parameters.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; where, args &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;team=? AND seq&amp;gt;=?&amp;#34;&lt;/span&gt;, (&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;950&lt;/span&gt;)), (&lt;span style="color:#e6db74"&gt;&amp;#34;seq&amp;gt;=?&amp;#34;&lt;/span&gt;, (&lt;span style="color:#ae81ff"&gt;950&lt;/span&gt;,))]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT seq, note FROM events WHERE &lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;where&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt; ORDER BY seq&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; seqs &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [row[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; row &lt;span style="color:#f92672"&gt;in&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(sql, args)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(len(seqs), seqs[:&lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print([r[&lt;span style="color:#f92672"&gt;-&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; r &lt;span style="color:#f92672"&gt;in&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;EXPLAIN QUERY PLAN &amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; sql, args)])
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Observed with Python 3.12.16 and SQLite 3.55.0.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Filter&lt;/th&gt;
+ &lt;th&gt;Rows&lt;/th&gt;
+ &lt;th&gt;First five sequence numbers&lt;/th&gt;
+ &lt;th&gt;Temporary B-tree for ordering&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Only team 2&lt;/td&gt;
+ &lt;td&gt;5&lt;/td&gt;
+ &lt;td&gt;952, 962, 972, 982, 992&lt;/td&gt;
+ &lt;td&gt;No&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;All teams&lt;/td&gt;
+ &lt;td&gt;50&lt;/td&gt;
+ &lt;td&gt;950, 951, 952, 953, 954&lt;/td&gt;
+ &lt;td&gt;Yes&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Sequence numbers increase within one team but can drop at the next team boundary. Global ordering therefore needs different work. The queries also return different row counts, so comparing their elapsed times cannot isolate the benefit of the index.&lt;/p&gt;
 &lt;p&gt;Further reading · &lt;a class="link" href="https://www.sqlite.org/eqp.html" target="_blank" rel="noopener"
  &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/" &gt;Choosing a PostgreSQL relation to prewarm after restart&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/postgresql-pg-prewarm-cache-strategy/" &gt;Choosing a PostgreSQL relation to prewarm after restart&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Prevent a replay from inflating totals before caching them in Redis</title><link>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</link><pubDate>Tue, 02 Jun 2026 09:11:09 +0900</pubDate><guid>https://klifehack.com/en/p/realtime-data-aggregation-redis-pipeline/</guid><description>&lt;p&gt;An additive counter can overstate revenue after message replay. Decide what constitutes one event before updating the cache.&lt;/p&gt;
+&lt;h2 id="three-deliveries-for-two-orders"&gt;Three deliveries for two orders
+&lt;/h2&gt;&lt;p&gt;Use Python with an in-memory SQLite database. No Redis connection is needed. A and B are order IDs. The last A is an exact replay.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sqlite3&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(&lt;span style="color:#e6db74"&gt;&amp;#34;:memory:&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE events(id TEXT PRIMARY KEY, amount INTEGER)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rows &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;B&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;4&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; row &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;INSERT INTO events VALUES(?,?) ON CONFLICT(id) DO NOTHING&amp;#34;&lt;/span&gt;, row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(sum(n &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; _, n &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT sum(amount) FROM events&amp;#34;&lt;/span&gt;)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;18
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;11
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="why-the-totals-are-18-and-11"&gt;Why the totals are 18 and 11
+&lt;/h2&gt;&lt;p&gt;The first sum counts deliveries. The second counts unique IDs. The gap of seven is the replayed A.&lt;/p&gt;
+&lt;p&gt;Change the last A to nine. A correction is now silently ignored. Handle amendments with explicit versions or compensating events.&lt;/p&gt;
+&lt;p&gt;Test a cache failure after the database commits. Reconcile the authoritative total and its version during recovery rather than blindly replaying increments.&lt;/p&gt;
+&lt;h2 id="inspect-a-replay-and-a-correction-without-mutating-totals"&gt;Inspect a replay and a correction without mutating totals
+&lt;/h2&gt;&lt;p&gt;Append this before closing the same connection. It flags a changed amount under an existing key and leaves the ledger untouched.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; incoming &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;C&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;)]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key, amount &lt;span style="color:#f92672"&gt;=&lt;/span&gt; incoming
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; old &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT amount FROM events WHERE id=?&amp;#34;&lt;/span&gt;, (key,))&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; state &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;new&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replay&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;] &lt;span style="color:#f92672"&gt;==&lt;/span&gt; amount &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;conflict&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(key, amount, state)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 7 replay
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 9 conflict
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;C 1 new
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The total remains 11. If 9 is an authorized replacement for 7 on order A, the expected total becomes 9 + 4 = 13. Neither adding 9 to make 20 nor ignoring it to keep 11 gives that answer.&lt;/p&gt;
+&lt;p&gt;This is a read-only diagnostic. A separate check followed by an insert can race another writer. Retain the uniqueness constraint and test concurrency separately, for example by deciding the correction and updating the aggregate in one transaction.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://www.sqlite.org/lang_conflict.html" target="_blank" rel="noopener"
+ &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/snaptix-high-concurrency-ticketing-backend/" &gt;One seat, two requests and a conditional SQL update&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

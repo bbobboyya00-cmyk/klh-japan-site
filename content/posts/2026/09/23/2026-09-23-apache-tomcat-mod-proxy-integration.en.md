@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Tomcat works behind Apache until login redirects to a 404"
 description: "If the landing page works but login fails, trace the initial proxy mapping and the following redirect as separate requests."
-tags: ["Apache", "Tomcat"]
+tags: ["Reverse-Proxy", "Apache", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/tomcat/", "/tags/tomcat/page/1/"]
 ---
 
 If the landing page works but login fails, trace the initial proxy mapping and the following redirect as separate requests.

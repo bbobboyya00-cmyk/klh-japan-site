@@ -3,12 +3,13 @@ slug: "multi-cloud-bgp-transit-gateway"
 date: 2026-10-07T10:25:43+09:00
 draft: false
 image: ""
-categories: ["DevOps Logistics"]
+categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Trace a missing return path across a transit gateway"
 description: "Pick one source and destination prefix. Draw the reverse path independently and distinguish an attachment’s route table association from the tables receiving its propagated routes."
-tags: ["bgp-routing", "transit-gateway", "multi-cloud-networking"]
+tags: ["AWS", "Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/bgp-routing/", "/tags/bgp-routing/page/1/", "/tags/transit-gateway/", "/tags/transit-gateway/page/1/", "/tags/multi-cloud-networking/", "/tags/multi-cloud-networking/page/1/"]
 ---
 
 Pick one source and destination prefix. Draw the reverse path independently and distinguish an attachment’s route table association from the tables receiving its propagated routes.

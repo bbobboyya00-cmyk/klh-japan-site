@@ -1,156 +1,406 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/ci/</link><description>Recent content in CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/ci/index.xml" rel="self" type="application/rss+xml"/><item><title>GitHub Actions の必須チェックが Pending のままになる条件</title><link>https://klifehack.com/p/github-actions-conditional-job-skip/</link><pubDate>Mon, 08 Jun 2026 14:15:57 +0900</pubDate><guid>https://klifehack.com/p/github-actions-conditional-job-skip/</guid><description>&lt;p&gt;ワークフロー自体が起動しなかった場合と、開始後に特定ジョブをスキップした場合を分けます。変更パスを一つずつ変えて、必須チェック名が実際に生成されるか確認します。&lt;/p&gt;
-&lt;h2 id="1-ワークフロー全体のスキップが引き起こす問題点"&gt;1. ワークフロー全体のスキップが引き起こす問題点
-&lt;/h2&gt;&lt;p&gt;CIの実行コストを下げるためのアプローチとして、最初に検討されがちなのがパスフィルタリング（&lt;code&gt;paths-ignore&lt;/code&gt;）やコミットメッセージによるワークフロー全体の起動抑止です。&lt;/p&gt;
-&lt;h3 id="パスフィルタリングによる設定例"&gt;パスフィルタリングによる設定例
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_request&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;main&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;paths-ignore&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;**.md&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;docs/**&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="発生する不具合"&gt;発生する不具合
-&lt;/h3&gt;&lt;p&gt;GitHubのブランチ保護ルールで「必須ステータスチェック」が有効化されている場合、上記のようにワークフロー自体が起動しない設定にすると、GitHubは該当ステータスチェックの初期化を検知できません。その結果、PR画面上でステータスチェックが永久に「&lt;b&gt;Pending（保留中）&lt;/b&gt;」状態となり、マージボタンがロックされます。&lt;/p&gt;
-&lt;h3 id="解決策"&gt;解決策
-&lt;/h3&gt;&lt;p&gt;この問題を回避するためには、&lt;b&gt;ワークフロー自体は常に起動&lt;/b&gt;させ、GitHubにステータスチェックを認識させる必要があります。その上で、ワークフロー内部の条件分岐（&lt;code&gt;if&lt;/code&gt;）を用いて重いテストジョブを動的にスキップします。GitHub Actionsでは、ジョブが「&lt;code&gt;skipped&lt;/code&gt;」状態で終了した場合でも、必須ステータスチェックの「パス（Success）」条件を満たす仕様になっているため、安全にマージを進めることが可能になります。&lt;/p&gt;
-&lt;h2 id="2-条件付きジョブスキップの実装パターン"&gt;2. 条件付きジョブスキップの実装パターン
-&lt;/h2&gt;&lt;h3 id="パターン1prタイトルによる簡易判定"&gt;パターン1：PRタイトルによる簡易判定
-&lt;/h3&gt;&lt;p&gt;最もシンプルな実装は、PRのタイトルに特定のキーワード（例: &lt;code&gt;ci skip&lt;/code&gt;）が含まれているかを判定する方法です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;GitHub Actionsの &lt;code&gt;contains&lt;/code&gt; 関数は、大文字と小文字を区別しません。そのため、&lt;code&gt;[ci skip]&lt;/code&gt; や &lt;code&gt;[CI SKIP]&lt;/code&gt;、&lt;code&gt;Ci Skip&lt;/code&gt; といった表記揺れに対しても追加の正規化処理なしで動作します。&lt;/p&gt;
-&lt;hr&gt;
-&lt;h3 id="パターン2判定ロジックと実行ジョブの分離"&gt;パターン2：判定ロジックと実行ジョブの分離
-&lt;/h3&gt;&lt;p&gt;パターン1は簡潔ですが、ジョブ全体がスキップされた際に「なぜスキップされたのか」のログが残りにくいという欠点があります。これを解消するために、判定ジョブと実行ジョブを分離します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;check-skip&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;outputs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;should-skip&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ steps.skip-eval.outputs.should-skip }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;id&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;skip-eval&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [[ &amp;#34;${{ github.event.pull_request.title }}&amp;#34; =~ &amp;#34;\[ci skip\]&amp;#34; ]]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=true&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=false&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;check-skip&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ needs.check-skip.outputs.should-skip != &amp;#39;true&amp;#39; }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h3 id="パターン3ステータスチェック専用ジョブci-resultを設ける堅牢な構成"&gt;パターン3：ステータスチェック専用ジョブ（ci-result）を設ける堅牢な構成
-&lt;/h3&gt;&lt;p&gt;本番運用において、テストジョブの名前変更や分割を行うたびにGitHubのブランチ保護ルール（必須ステータスチェックの対象名）を書き換えるのは運用負荷が高く、設定ミスを誘発します。&lt;/p&gt;
-&lt;p&gt;これを防ぐため、最終的な合否判定のみを行う軽量な静的ジョブ &lt;code&gt;ci-result&lt;/code&gt; を定義し、ブランチ保護ルールにはこの &lt;code&gt;ci-result&lt;/code&gt; のみを登録する構成を推奨します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pr-test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ci-result&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;pr-test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always()&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Check test result&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; RESULT=&amp;#34;${{ needs.pr-test.result }}&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [ &amp;#34;$RESULT&amp;#34; = &amp;#34;success&amp;#34; ] || [ &amp;#34;$RESULT&amp;#34; = &amp;#34;skipped&amp;#34; ]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI passed or skipped successfully.&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 0
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI failed.&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 1
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="この構成のメリット"&gt;この構成のメリット
-&lt;/h4&gt;&lt;ol&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;不変のステータスチェック名&lt;/b&gt;: ブランチ保護ルールは &lt;code&gt;ci-result&lt;/code&gt; のみを監視すればよいため、内部のテストジョブ（&lt;code&gt;pr-test&lt;/code&gt;）を分割・リネームしても保護ルールを変更する必要がありません。&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;決定論的なエラーハンドリング&lt;/b&gt;: テストが失敗した場合は &lt;code&gt;exit 1&lt;/code&gt; で確実にブロックし、スキップされた場合は &lt;code&gt;exit 0&lt;/code&gt; で安全にマージを許可します。&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="3-スキップトリガーの選定基準"&gt;3. スキップトリガーの選定基準
-&lt;/h2&gt;&lt;p&gt;条件付きスキップを導入する際、どのトリガーを採用すべきかは組織の運用ポリシーに依存します。&lt;/p&gt;
-&lt;table&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/ci/</link><description>Recent content in CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/ci/index.xml" rel="self" type="application/rss+xml"/><item><title>閉域 GitLab CI で Harbor のイメージ取得が止まる場所</title><link>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:57 +0900</pubDate><guid>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;Harbor からイメージが取れないとき、最初に探すのは &lt;code&gt;docker login&lt;/code&gt; の出力よりも、ジョブの最初の行まで到達した証拠です。GitLab の Docker executor はジョブ用コンテナを作るため、スクリプトの開始前にイメージを用意します。&lt;/p&gt;
+&lt;h2 id="取得先を一つに絞る"&gt;取得先を一つに絞る
+&lt;/h2&gt;&lt;p&gt;信頼できる検証用 Runner での例です。レジストリ名とタグ、Runner のラベルは自分の環境に置き換えます。シェルが起動できる既知の小さなイメージを指定し、Runner が &lt;code&gt;always&lt;/code&gt; を許可していることを確認します。既存ジョブの共通設定やサービスを継承しない、独立した検証プロジェクトを使います。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;pull_probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;harbor.example.org/ci/shell:probe&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_policy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;harbor-test]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;GIT_STRATEGY&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;none&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;job shell reached&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最初に失敗した行を読む"&gt;最初に失敗した行を読む
+&lt;/h2&gt;&lt;table&gt;
  &lt;thead&gt;
  &lt;tr&gt;
- &lt;th style="text-align: left"&gt;スキップ戦略&lt;/th&gt;
- &lt;th style="text-align: left"&gt;実装メカニズム&lt;/th&gt;
- &lt;th style="text-align: left"&gt;メリット&lt;/th&gt;
- &lt;th style="text-align: left"&gt;デメリット&lt;/th&gt;
+ &lt;th&gt;ログの位置&lt;/th&gt;
+ &lt;th&gt;先に確認すること&lt;/th&gt;
  &lt;/tr&gt;
  &lt;/thead&gt;
  &lt;tbody&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;パスベース (&lt;code&gt;paths-ignore&lt;/code&gt;)&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;特定の拡張子やディレクトリの変更時にスキップ&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・完全自動化が可能&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;Pending のまま&lt;/td&gt;
+ &lt;td&gt;対象 Runner の状態とタグ。取得は始まっていない&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;・開発者の手動操作が不要&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・必須ステータスチェックとの競合が発生する&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;Pulling docker image&lt;/code&gt; の直後&lt;/td&gt;
+ &lt;td&gt;表示されたイメージ名。ジョブ用か、Runner の helper 用かを区別&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;・コード内のコメントのみの修正に対応できない&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;x509&lt;/code&gt; で失敗&lt;/td&gt;
+ &lt;td&gt;取得するデーモンが信頼する CA とレジストリのホスト名&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;PRタイトルベース&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;PRタイトルに &lt;code&gt;[ci skip]&lt;/code&gt; などの文言を含める&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・PR一覧からスキップ意図が明確にわかる&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;unauthorized&lt;/code&gt; で失敗&lt;/td&gt;
+ &lt;td&gt;取得時に使える認証設定と対象プロジェクトの読み取り権限&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;・設定が容易&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・開発者の誤操作によるスキップリスクがある&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
- &lt;td&gt;&lt;/td&gt;
- &lt;/tr&gt;
- &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;ラベルベース&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;PRに &lt;code&gt;ci-skip&lt;/code&gt; ラベルを付与&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・権限管理が可能（レビュー担当者のみラベル付与を許可など）&lt;/td&gt;
- &lt;td style="text-align: left"&gt;・ラベル付与の手間が発生する&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;job shell reached&lt;/code&gt; の後で別のビルドが失敗&lt;/td&gt;
+ &lt;td&gt;そのビルドの &lt;code&gt;FROM&lt;/code&gt;、ビルダーの DNS、証明書と認証&lt;/td&gt;
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;h2 id="4-運用ガバナンスと本番cdへの影響"&gt;4. 運用ガバナンスと本番CDへの影響
-&lt;/h2&gt;&lt;p&gt;CIスキップは強力な機能ですが、乱用されると未検証のコードがメインブランチに混入するリスクを高めます。以下のガイドラインを策定することを推奨します。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;スキップ禁止対象の定義&lt;/b&gt;: 以下のファイルを変更するPRでは、タイトルに関わらずCIスキップを禁止します。&lt;/li&gt;
-&lt;li&gt;認証・認可ロジック&lt;/li&gt;
-&lt;li&gt;データベースマイグレーションスクリプト（DDL/DML）&lt;/li&gt;
-&lt;li&gt;インフラ定義ファイル（Terraform, CloudFormationなど）&lt;/li&gt;
-&lt;li&gt;Dockerfileおよびコンテナオーケストレーション設定&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;.github/workflows/&lt;/code&gt; 以下のCI/CD定義自体&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;本番CDパイプラインとの分離&lt;/b&gt;: PRフェーズでのCIスキップは許容しても、メインブランチマージ後のデプロイ（CD）パイプラインでは&lt;b&gt;スキップを許可しない&lt;/b&gt;設計にします。マージ後の成果物作成およびステージング環境へのデプロイ時には、常にフルテストとビルドを実行することで、最終的な安全性を担保します。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="関連資料"&gt;関連資料
+&lt;p&gt;前半で失敗している場合、同じジョブの &lt;code&gt;before_script&lt;/code&gt; にログイン処理を足しても間に合いません。閉域環境では helper イメージの取得先にも注意します。証明書の検証は無効にせず、認証情報をジョブログに出力しません。&lt;/p&gt;
+&lt;h2 id="成功したのに本番だけ失敗する場合"&gt;成功したのに本番だけ失敗する場合
+&lt;/h2&gt;&lt;p&gt;この試験ではソースの取得もビルドも行いません。元のジョブと Runner、イメージのダイジェスト、取得ポリシーをそろえ、サービス、チェックアウト、ビルドを一つずつ戻すと失敗箇所を特定できます。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions" target="_blank" rel="noopener"
- &gt;docs.github.com · control jobs with conditions&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_images/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker images in jobs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/runner/executors/docker/" target="_blank" rel="noopener"
+ &gt;GitLab Runner · Docker executor&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/" &gt;GitLab Runner で Docker の接続先が競合するとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>マージ後に GitHub Actions のテストが消えたら</title><link>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</link><pubDate>Sun, 25 Oct 2026 10:35:55 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</guid><description>&lt;p&gt;PR のテストは成功したのに、マージ後の &lt;code&gt;main&lt;/code&gt; に実行が一つもない。先に手元の &lt;code&gt;gradlew test&lt;/code&gt; をやり直しても、GitHub がそのコミットでワークフローを見つけられたかは分かりません。&lt;/p&gt;
+&lt;h2 id="作業中のファイルとコミットを分ける"&gt;作業中のファイルとコミットを分ける
+&lt;/h2&gt;&lt;p&gt;手元にマージ後のコミットがあり、&lt;code&gt;HEAD&lt;/code&gt; がそのコミットを指す場合の読み取り専用の確認です。最初の SHA が GitHub の対象と違えばそこで止めます。最後のコマンドには親の履歴が必要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git rev-parse --verify HEAD
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git ls-tree -r --name-only HEAD -- .github/workflows/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git log -5 --oneline -- .github/workflows/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git diff --name-status -M HEAD^1 HEAD -- .github/workflows/ docs/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;たとえば &lt;code&gt;R100 .github/workflows/ci.yml docs/ci.yml&lt;/code&gt; と表示されれば、内容は同じでも場所が変わっています。GitHub が読み込むのは &lt;code&gt;.github/workflows/&lt;/code&gt; 直下の YAML です。ワークツリーに未コミットの修正版がある場合も、&lt;code&gt;git ls-tree&lt;/code&gt; には出ません。&lt;/p&gt;
+&lt;h2 id="ファイルがあるならイベントを比較する"&gt;ファイルがあるならイベントを比較する
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;git show HEAD:.github/workflows/ci.yml&lt;/code&gt; で対象の版を開き、以下の組み合わせを確認します。ファイル名は一覧に合わせてください。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;設定&lt;/th&gt;
+ &lt;th&gt;main 向け PR の更新&lt;/th&gt;
+ &lt;th&gt;main へマージした後の push&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;pull_request&lt;/code&gt; だけ&lt;/td&gt;
+ &lt;td&gt;対象&lt;/td&gt;
+ &lt;td&gt;対象外&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;push&lt;/code&gt; の &lt;code&gt;branches: [main]&lt;/code&gt; だけ&lt;/td&gt;
+ &lt;td&gt;PR イベントは対象外&lt;/td&gt;
+ &lt;td&gt;対象&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;両方&lt;/td&gt;
+ &lt;td&gt;対象&lt;/td&gt;
+ &lt;td&gt;対象&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;他のフィルターがない場合のイベント判定です。パス条件、権限、Actions の有効化、コミットメッセージも確認します。&lt;/p&gt;
+&lt;h2 id="修正後の観測点"&gt;修正後の観測点
+&lt;/h2&gt;&lt;p&gt;レビュー用ブランチで定義を元の場所に戻し、必要なイベントだけを登録します。マージ後は実行のイベントが &lt;code&gt;push&lt;/code&gt; で、対象 SHA とテスト件数が意図どおりか確認します。PR の必須チェックが Pending なら、別の問題として下の手順を使います。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" target="_blank" rel="noopener"
+ &gt;GitHub · Workflow syntax&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://git-scm.com/docs/git-ls-tree" target="_blank" rel="noopener"
+ &gt;Git · ls-tree&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-conditional-job-skip/" &gt;GitHub Actions の必須チェックが Pending のままになる条件&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ssh-cd-automation/" &gt;GitHub Actions から SSH で配布した後、変更が見えないとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>セルフホストランナーを切り替える前に、どこまで確認できるか</title><link>https://klifehack.com/p/github-actions-self-hosted-runner-migration/</link><pubDate>Thu, 17 Sep 2026 10:13:18 +0900</pubDate><guid>https://klifehack.com/p/github-actions-self-hosted-runner-migration/</guid><description>&lt;p&gt;古いランナーを停止する前に、新しいマシンだけを選ぶ手動ジョブを準備します。ビルドの失敗と割り当ての失敗を分けるためです。&lt;/p&gt;
+&lt;h2 id="検証専用ラベルで絞る"&gt;検証専用ラベルで絞る
+&lt;/h2&gt;&lt;p&gt;信頼できる非公開の検証リポジトリを想定します。pilot を新しい Linux ランナーだけに割り当てます。コード取得や本番の秘密情報は不要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Runner identity&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;workflow_dispatch&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;: {}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;self-hosted, linux, pilot]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -s
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -m
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; git --version&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="待機中と実行失敗を分ける"&gt;待機中と実行失敗を分ける
+&lt;/h2&gt;&lt;p&gt;待機したままなら、全ラベルが同じランナーに付いているか、グループがリポジトリを許可しているか、端末がオンラインかを確認します。&lt;/p&gt;
+&lt;p&gt;git が見つからない場合は、サービス実行ユーザーの PATH と対話シェルを比較します。環境変数の一覧を丸ごとログに出す必要はありません。&lt;/p&gt;
+&lt;p&gt;成功しても成果物の一致までは未確認です。同じコミットを両方でビルドし、テスト結果を比べてから対象ジョブを段階的に移します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/github-actions-k8s-self-hosted-runner/" &gt;GitHub Actions だけが Kubernetes に接続できないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>GitHub Actions から SSH で配布した後、変更が見えないとき</title><link>https://klifehack.com/p/github-actions-ssh-cd-automation/</link><pubDate>Tue, 21 Jul 2026 10:17:22 +0900</pubDate><guid>https://klifehack.com/p/github-actions-ssh-cd-automation/</guid><description>&lt;p&gt;SSH の終了コードが 0 でも、利用者に届く版が変わったかは分かりません。ジョブ、配置先、起動済みアプリの三つを照合します。&lt;/p&gt;
+&lt;h2 id="配置先のコミットを確認する"&gt;配置先のコミットを確認する
+&lt;/h2&gt;&lt;p&gt;Git で配置する構成を想定します。権限のある検証先のアプリディレクトリで、ファイルを変更せずに確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git rev-parse HEAD
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git status --short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git log -1 --format&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;%h %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どこで版が変わったか"&gt;どこで版が変わったか
+&lt;/h2&gt;&lt;p&gt;ビルドが対象とした完全な SHA と HEAD を比較します。配布時にブランチ先端を取り直すと、別のコミットを取得する場合があります。&lt;/p&gt;
+&lt;p&gt;一致しても作業ツリーに変更があれば内容は異なります。不明な変更を強制的に消さず、差分の所有者を確認します。&lt;/p&gt;
+&lt;p&gt;作業ツリーも一致するなら、実行中の版を示すビルド ID と配信先を照合します。再配布前には承認条件と既知の正常な成果物を確認し、秘密鍵をログに出さないようにします。&lt;/p&gt;
+&lt;h2 id="3種類の-id-をどう比較するか"&gt;3種類の ID をどう比較するか
+&lt;/h2&gt;&lt;p&gt;以下は架空の値です。実際には省略していないコミット ID を用い、ビルド番号とコミットの対応をリリース記録で確認します。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;ジョブ対象&lt;/th&gt;
+ &lt;th&gt;配置先 HEAD&lt;/th&gt;
+ &lt;th&gt;実行中&lt;/th&gt;
+ &lt;th&gt;調べる箇所&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;ジョブ開始後にブランチが進んでいないか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;プロセスの読み込み時刻と起動ディレクトリ&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;A と B が混在&lt;/td&gt;
+ &lt;td&gt;複数の配信先で切り替えが終わったか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;静的な Hugo サイトでは、プロセスの代わりに生成物を比較できます。例として公開中の検索索引と手元の同じ版の索引から記事 URL の集合を取り出します。URL が同じでも本文が更新されたとは限らないため、変更した見出しも1件確認します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/github-actions-self-hosted-runner-migration/" &gt;セルフホストランナーを切り替える前に、どこまで確認できるか&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://klifehack.com/p/hugo-bilingual-permalink-audit/" &gt;Hugo の翻訳漏れを探す。日本語157件と英語155件を照合した記録&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Terraform init で S3 バックエンドに変数を使えないとき</title><link>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</link><pubDate>Mon, 13 Jul 2026 10:13:55 +0900</pubDate><guid>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</guid><description>&lt;p&gt;&lt;code&gt;terraform init&lt;/code&gt; が &lt;code&gt;Variables not allowed&lt;/code&gt; で止まり、エラーが &lt;code&gt;backend &amp;quot;s3&amp;quot;&lt;/code&gt; 内の &lt;code&gt;var.bucket&lt;/code&gt; を指していれば、先にバックエンドの入力方法を確認します。&lt;code&gt;-var-file&lt;/code&gt; は通常の入力変数用で、バックエンドの設定を渡す場所ではありません。&lt;/p&gt;
+&lt;h2 id="どのファイルに何を書くか"&gt;どのファイルに何を書くか
+&lt;/h2&gt;&lt;p&gt;新規の検証専用ディレクトリを使います。最初のファイルにバックエンドの種類だけを書き、次のファイルには属性を直接書きます。既存の本番環境では試しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# backend.tf
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;terraform&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;backend&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;s3&amp;#34;&lt;/span&gt; {}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# lab.s3.tfbackend
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replace-with-your-lab-bucket&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;sandbox/service-a/terraform.tfstate&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;region &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;ap-northeast-2&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;検証用に所有しているバケットの名前、未使用のキー、実際のリージョンに置き換えます。認証は許可された環境の仕組みから与え、鍵をファイルにもコマンド引数にも入れません。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;terraform init -backend-config=lab.s3.tfbackend&lt;/code&gt; を実行すると、初期化時に2つを組み合わせます。バックエンド用のファイルにもう一度 &lt;code&gt;terraform { ... }&lt;/code&gt; を書く必要はありません。&lt;/p&gt;
+&lt;h2 id="次に出たメッセージを区別する"&gt;次に出たメッセージを区別する
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;表示&lt;/th&gt;
+ &lt;th&gt;確認先&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;Variables not allowed&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;他の &lt;code&gt;.tf&lt;/code&gt; に残る参照式、実行ディレクトリ&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;AccessDenied&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;実行主体とバケット、キーへの権限&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;バックエンドの変更や移行の確認&lt;/td&gt;
+ &lt;td&gt;以前の作業ディレクトリや既存 state を使っていないか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;最後のケースではその場で移行を選択せず、元の保存先と意図した保存先を所有者と確認します。初期化に成功しても state の内容が意図どおりとは限りません。&lt;code&gt;.terraform&lt;/code&gt; と保存した plan はバックエンド情報を含み得るので、共有ログに添付しません。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend#partial-configuration" target="_blank" rel="noopener"
+ &gt;Terraform · Partial configuration&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend/s3" target="_blank" rel="noopener"
+ &gt;Terraform · S3&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;マージ後に GitHub Actions のテストが消えたら&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>GitHub Actions の必須チェックが Pending のままになる条件</title><link>https://klifehack.com/p/github-actions-conditional-job-skip/</link><pubDate>Mon, 08 Jun 2026 14:15:57 +0900</pubDate><guid>https://klifehack.com/p/github-actions-conditional-job-skip/</guid><description>&lt;p&gt;必須チェックが Pending のままなら、待っているチェックの名前とコミットを控え、Actions にその実行が存在するかを確認します。実行がない場合と、実行はあるがランナーを待っている場合では、対処が異なります。&lt;/p&gt;
+&lt;h2 id="まず同じ変更で比較する"&gt;まず同じ変更で比較する
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;見え方&lt;/th&gt;
+ &lt;th&gt;確認する場所&lt;/th&gt;
+ &lt;th&gt;次の比較&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;文書だけを変えた PR に実行がない&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;paths&lt;/code&gt;、&lt;code&gt;paths-ignore&lt;/code&gt;、対象ブランチ&lt;/td&gt;
+ &lt;td&gt;同じベースでソースだけを変更した PR&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;実行はあるがジョブが skipped&lt;/td&gt;
+ &lt;td&gt;ジョブの &lt;code&gt;if&lt;/code&gt; と &lt;code&gt;needs&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;そのジョブで本当にテストしたか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;実行は成功したのに Pending&lt;/td&gt;
+ &lt;td&gt;必須チェック名、提供元、対象 SHA&lt;/td&gt;
+ &lt;td&gt;名前を変える前のルールが残っていないか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;キューに入れた後だけ Pending&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;merge_group&lt;/code&gt; の購読&lt;/td&gt;
+ &lt;td&gt;PR とマージグループの実行を分ける&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;ワークフロー全体が条件で除外されると、必要な結果が報告されずに待機が続くことがあります。一方、ジョブのスキップは成功扱いになり得るため、テストを実行した証拠にはできません。&lt;/p&gt;
+&lt;h2 id="必須テストをパス条件から切り離す"&gt;必須テストをパス条件から切り離す
+&lt;/h2&gt;&lt;p&gt;以下は &lt;code&gt;main&lt;/code&gt; 向けで、マージキューも使う Python プロジェクトの例です。標準ライブラリだけで動くテストを &lt;code&gt;tests/test_*.py&lt;/code&gt; に用意します。キューを使わない場合、&lt;code&gt;merge_group&lt;/code&gt; の部分は不要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Python checks&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_request&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;main]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;merge_group&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;types&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;checks_requested]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;contents&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;read&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;unit&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;python-unit&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;python3 -m unittest discover -s tests -v&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;テスト用リポジトリで、文書だけの変更でも実行ができるか、さらに既知の失敗を入れた変更で赤になるか確認します。&lt;code&gt;unittest&lt;/code&gt; はテスト0件でも成功し得るので、ログの件数も見ます。&lt;/p&gt;
+&lt;p&gt;チェックを通す目的で PR の件名から必須テストを省略したり、件名を直接シェルに展開したりしません。高コストの任意処理を分ける場合も、必須ジョブの名前と意味を一定にします。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks" target="_blank" rel="noopener"
+ &gt;GitHub · Required checks&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/concepts/security/script-injections" target="_blank" rel="noopener"
+ &gt;GitHub · Script injections&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;マージ後に GitHub Actions のテストが消えたら&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-self-hosted-runner-migration/" &gt;セルフホストランナーを切り替える前に、どこまで確認できるか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>GitHub Actions だけが Kubernetes に接続できないとき</title><link>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</link><pubDate>Thu, 04 Jun 2026 18:02:34 +0900</pubDate><guid>https://klifehack.com/p/github-actions-k8s-self-hosted-runner/</guid><description>&lt;p&gt;手元の端末とランナーで同じ操作をしても、参照する設定と経路は別です。ジョブが始まらない場合と、開始後に kubectl が失敗する場合を切り分けます。&lt;/p&gt;
+&lt;h2 id="実行された環境を特定する"&gt;実行された環境を特定する
+&lt;/h2&gt;&lt;p&gt;待機中なら runs-on のラベル、ランナーグループの利用範囲、オンライン状態を確認します。実行中なら信頼できるジョブ内で次を確認します。staging は対象の名前空間に置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get deployments -n staging
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n staging get deployments
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最後に成功した段階から考える"&gt;最後に成功した段階から考える
+&lt;/h2&gt;&lt;p&gt;current-context の成功は設定を読めたことを示すだけです。名前解決や接続待ちで止まれば、ランナー側の DNS と API エンドポイントへの経路を確認します。&lt;/p&gt;
+&lt;p&gt;can-i が no なら主体、名前空間、操作を照合します。一覧取得は list 権限が必要です。get が yes でも一覧が拒否されたら can-i list deployments で比較します。&lt;/p&gt;
+&lt;p&gt;証明書の解析に失敗したら、改行の欠落や二重エンコードを配布元で点検します。Base64 は元に戻せる表現です。設定全文や復号した認証情報をログへ出力せず、証明書の検証も維持します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/" &gt;Keycloak でログインできても Pod のログだけ読めないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>GitLab Runner で Docker の接続先が競合するとき</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;GitLab の Docker executor でジョブが始まっても、ジョブ内の Docker CLI が使うデーモンまで同じとは限りません。Runner がコンテナを作る接続先と、コンテナ内で &lt;code&gt;docker build&lt;/code&gt; を受け付ける接続先を分けて記録します。&lt;/p&gt;
+&lt;h2 id="設定と観測を照合する"&gt;設定と観測を照合する
+&lt;/h2&gt;&lt;p&gt;検証用の隔離された Runner で、既存の接続先が信頼できることを先に確認します。以下はジョブ内で実行する読み取り用の例です。環境変数の値や証明書をまとめてログに出しません。コンテキスト名も公開前に伏せます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; printenv &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;gt;/dev/null; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt; is set&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; test -S /var/run/docker.sock; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;local socket exists&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker context show
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker version --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Client.Version}} -&amp;gt; {{.Server.Version}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;観測&lt;/th&gt;
+ &lt;th&gt;次に調べる箇所&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;CLI が見つからない&lt;/td&gt;
+ &lt;td&gt;ジョブ用イメージにクライアントがあるか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;ソケットがあるが別のホストで失敗&lt;/td&gt;
+ &lt;td&gt;コマンドの明示指定、&lt;code&gt;DOCKER_CONTEXT&lt;/code&gt;、&lt;code&gt;DOCKER_HOST&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;サービス名が解決しない&lt;/td&gt;
+ &lt;td&gt;DinD サービスの有無とネットワークの別名&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;証明書のエラー&lt;/td&gt;
+ &lt;td&gt;サービスとクライアントで TLS 設定と証明書の受け渡しが一致するか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="成功しても接続先が正しいとは限らない"&gt;成功しても接続先が正しいとは限らない
+&lt;/h2&gt;&lt;p&gt;ホストのソケット共有では同じデーモン上の他のジョブにも影響し得ます。読み取り専用マウントだけでは API の操作権限を制限できません。DinD はサービス側の別デーモンを使い、その起動条件や証明書が必要です。&lt;/p&gt;
+&lt;p&gt;接続できないからといってソケット共有と DinD を同時に追加したり、権限を広げたりしません。選んだ構成に不要な設定を検証用コピーから一つずつ外し、管理者が意図した接続先と照合してからビルドを再開します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker builds&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/reference/cli/docker/" target="_blank" rel="noopener"
+ &gt;Docker · CLI environment&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/" &gt;閉域 GitLab CI で Harbor のイメージ取得が止まる場所&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-buildx-bake-secrets-management/" &gt;BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>CI のイメージスキャンで検出ゼロと検査失敗を区別する</title><link>https://klifehack.com/p/container-security-scanning-cicd-automation/</link><pubDate>Sat, 30 May 2026 10:33:07 +0900</pubDate><guid>https://klifehack.com/p/container-security-scanning-cicd-automation/</guid><description>&lt;p&gt;CI の画面で「検出 0 件」と「結果ファイルなし」を同じ緑色で表示すると、取得エラーのたびに誤った合格が出ます。ここでは検査の完了とリリースの可否を別々に判定します。&lt;/p&gt;
+&lt;h2 id="先に戻り値の契約を決める"&gt;先に戻り値の契約を決める
+&lt;/h2&gt;&lt;p&gt;対象は Trivy の脆弱性検査だけです。&lt;code&gt;IMAGE&lt;/code&gt; には検証用に承認されたイメージをダイジェスト指定で渡します。結果を取り違えないよう実行ごとに空のディレクトリを作ります。Bash と jq を使い、検出時の終了値をこのスクリプト専用の 42 にします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;IMAGE:?set IMAGE to a test image pinned by digest&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;work&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;report&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$work&lt;span style="color:#e6db74"&gt;/report.json&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;report path: &lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trivy image --scanners vuln --severity HIGH,CRITICAL &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --format json --output &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; --exit-code &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$IMAGE&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 0|42&lt;span style="color:#f92672"&gt;)&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; *&lt;span style="color:#f92672"&gt;)&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;scan error (&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;)&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;count&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;jq -er &lt;span style="color:#e6db74"&gt;&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; .Results | select(type == &amp;#34;array&amp;#34; and length &amp;gt; 0)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; | [ .[] | .Vulnerabilities[]? ] | length
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no usable targets&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit 2; &lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no matching findings&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;elif&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -gt &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;blocked: &lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;else&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;inconsistent result&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="判定部分だけを試す"&gt;判定部分だけを試す
+&lt;/h2&gt;&lt;p&gt;実際のイメージを検査する前に、仮の終了値と JSON で分岐を確認しました。jq 1.7 で、&lt;code&gt;Results&lt;/code&gt; に対象が一つある場合と配列が空の場合を比較しました。下表はスクリプトの試験で、実イメージの検査結果ではありません。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Trivy の仮の終了値&lt;/th&gt;
+ &lt;th&gt;レポートの内容&lt;/th&gt;
+ &lt;th&gt;ジョブの終了値&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;対象あり、該当なし&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;td&gt;対象あり、1件&lt;/td&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;1&lt;/td&gt;
+ &lt;td&gt;前回と同じ形式の正常な JSON&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;Results: []&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;対象あり、1件&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;この方針では対象ゼロも要確認です。パッケージを含まないイメージなら妥当な場合もあります。仕組みを把握してから例外を定義してください。JSON の全スキーマや対象の網羅性はこの短い検査だけでは確認できません。&lt;/p&gt;
+&lt;h2 id="ci-に渡す記録"&gt;CI に渡す記録
+&lt;/h2&gt;&lt;p&gt;失敗時にも、検査ツールの版、DB 更新時刻、対象のダイジェストと生の終了値を追えるようにします。レポートは閲覧権限を限定し、CI の終了時に保存先と保持期間を管理します。0 は指定した重大度の検出がなかった意味に限定します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/latest/docs/configuration/others/" target="_blank" rel="noopener"
+ &gt;Trivy · Exit code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/docs/latest/configuration/reporting/" target="_blank" rel="noopener"
+ &gt;Trivy · JSON reports&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-image-orchestration-and-persistence/" &gt;Docker でイメージを更新しても古い画面が残るとき&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

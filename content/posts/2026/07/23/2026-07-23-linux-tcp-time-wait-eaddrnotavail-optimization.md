@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "TIME_WAIT が多いときに EADDRNOTAVAIL の原因を絞る"
 description: "大量の TIME_WAIT を見ても、すぐにカーネル設定を変える必要はありません。まず失敗した操作が bind か connect かを確認します。"
-tags: ["TCP", "Linux"]
+tags: ["Linux", "TCP", "Networking", "Latency"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

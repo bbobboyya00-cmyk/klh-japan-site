@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Does a large TIME_WAIT count explain EADDRNOTAVAIL?"
 description: "A high TIME_WAIT count alone is insufficient reason to change kernel settings. Identify the failing operation first."
-tags: ["TCP", "Linux"]
+tags: ["Linux", "TCP", "Networking", "Latency"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

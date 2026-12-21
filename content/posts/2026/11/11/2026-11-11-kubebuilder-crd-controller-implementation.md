@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Kubebuilder の Reconcile が更新を繰り返すとき"
 description: "希望する台数と現在の台数が同じでも更新が続く場合、更新条件をクラスタの外で切り出してみます。"
-tags: ["Kubernetes", "Kubebuilder"]
+tags: ["Python", "Kubernetes", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/kubebuilder/", "/tags/kubebuilder/page/1/"]
 ---
 
 希望する台数と現在の台数が同じでも更新が続く場合、更新条件をクラスタの外で切り出してみます。

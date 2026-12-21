@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Open WebUI からホスト側の Ollama に届かないとき"
 description: "ブラウザから UI が開くことと、UI コンテナからモデルへ接続できることは別です。ホスト名の解決と Ollama の待受先を確認し、不要な外部公開を避けます。"
-tags: ["ollama", "open-webui", "docker-container"]
+tags: ["Docker"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/ollama/", "/tags/ollama/page/1/", "/tags/open-webui/", "/tags/open-webui/page/1/", "/tags/docker-container/", "/tags/docker-container/page/1/"]
 ---
 
 ブラウザから UI が開くことと、UI コンテナからモデルへ接続できることは別です。ホスト名の解決と Ollama の待受先を確認し、不要な外部公開を避けます。

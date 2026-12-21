@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "ツール一覧を最初の応答だけで確定する実装を、2 ページの模擬データで点検します。"
 categories: ["Backend Architecture"]
-tags: ["MCP", "JSON", "pagination"]
+tags: ["HTTP", "JSON"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/mcp/", "/tags/mcp/page/1/", "/tags/pagination/", "/tags/pagination/page/1/"]
 ---
 
 同じ接続で lookup は選べるのに report が候補に出ない。まず、クライアントが受け取った一覧と、画面に表示した一覧を分けて調べます。ツールを実行する必要はありません。

@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Rocky Linux で NGINX と Apache が同じポートを使う場合"
 description: "最初に待受アドレスとポートの組を記録します。外部からの入口と同じホスト内の転送先を分け、Apache を直接公開する必要があるか確認します。"
-tags: ["nginx", "httpd", "rocky-linux-9"]
+tags: ["NGINX", "Apache"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/httpd/", "/tags/httpd/page/1/", "/tags/rocky-linux-9/", "/tags/rocky-linux-9/page/1/"]
 ---
 
 最初に待受アドレスとポートの組を記録します。外部からの入口と同じホスト内の転送先を分け、Apache を直接公開する必要があるか確認します。

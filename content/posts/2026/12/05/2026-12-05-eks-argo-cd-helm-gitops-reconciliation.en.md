@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Argo CD reports Synced but the image has not changed"
 description: "Compare the Git change, rendered Helm output and live imageID. Reusing a tag can change registry contents without changing the pod template."
-tags: ["argocd", "helm", "eks"]
+tags: ["Git", "Helm", "Kubernetes"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/argocd/", "/tags/argocd/page/1/", "/tags/eks/", "/tags/eks/page/1/"]
 ---
 
 Compare the Git change, rendered Helm output and live imageID. Reusing a tag can change registry contents without changing the pod template.

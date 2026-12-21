@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "ping は通るのに HTTPS が遅い。curl の時間を引き算する"
 description: "ping への応答では、ブラウザが名前を解決し、接続し、最初のデータを受け取るまでの時間は分かりません。1 回の HTTPS 要求を区間に分けます。"
-tags: ["Linux", "TCP", "HTTP"]
-aliases: ["/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/"]
+tags: ["Linux", "TCP", "Networking", "HTTP", "TLS", "Latency"]
+aliases: ["/p/network-protocols-request-lifecycle-analysis/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

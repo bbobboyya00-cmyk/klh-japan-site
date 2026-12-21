@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Why rclone check can pass with extra files at the destination"
 description: "Coverage of source files and equality of two folders answer different backup questions. Use a small Google Drive test folder to distinguish them."
-tags: ["rclone", "backup"]
+tags: ["Backup"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/rclone/", "/tags/rclone/page/1/"]
 ---
 
 Coverage of source files and equality of two folders answer different backup questions. Use a small Google Drive test folder to distinguish them.

@@ -1,272 +1,100 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Gitlab-Ci on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/gitlab-ci/</link><description>Recent content in Gitlab-Ci on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/gitlab-ci/index.xml" rel="self" type="application/rss+xml"/><item><title>閉域 GitLab CI で Harbor のイメージ取得が止まる場所</title><link>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:57 +0900</pubDate><guid>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;ジョブ開始前に失敗するなら実行用イメージ、Dockerfile の処理中ならベースイメージを調べます。認証と CA の設定が必要な場所が異なるためです。&lt;/p&gt;
-
- &lt;blockquote&gt;
- &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
-
- &lt;/blockquote&gt;
-&lt;h2 id="パイプライン全体構造と実行基盤パラメータ"&gt;パイプライン全体構造と実行基盤パラメータ
-&lt;/h2&gt;&lt;p&gt;対象環境では、GitLab Runner自体も閉域ネットワーク内に配置し、&lt;code&gt;docker&lt;/code&gt;および&lt;code&gt;offline&lt;/code&gt;の実行タグによってターゲットノードを制約します。パイプライン全体で使用するグローバル設定は以下の通りです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;stages&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;validate&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;registry.example.com:8443&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_PROJECT&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;kubespray&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;IMAGE_NAME&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;nginx-app&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;$HARBOR_REGISTRY/$HARBOR_PROJECT/ci/docker:29.1.4-cli&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="設定パラメータの仕様"&gt;設定パラメータの仕様
-&lt;/h3&gt;&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;stages&lt;/code&gt; 定義:&lt;/b&gt; &lt;code&gt;validate&lt;/code&gt;（リポジトリ内のDockerfileが内部レジストリのベースイメージを正しく参照しているかを検査する静的検証フェーズ）および &lt;code&gt;build&lt;/code&gt;（内部Harborへの認証、コミット情報に基づくイメージタグの生成、コンテナイメージのビルドおよびプッシュ、環境変数のメタデータ出力を行うフェーズ）で構成します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;&lt;code&gt;variables&lt;/code&gt; 定義:&lt;/b&gt; &lt;code&gt;HARBOR_REGISTRY&lt;/code&gt;にはプライベートHarborのFQDNおよびTLS通信ポート（&lt;code&gt;registry.example.com:8443&lt;/code&gt;）を指定し、&lt;code&gt;HARBOR_PROJECT&lt;/code&gt;にはKubespray用アーティファクトを分離・収容するプロジェクト名前空間（&lt;code&gt;kubespray&lt;/code&gt;）を設定します。また&lt;code&gt;IMAGE_NAME&lt;/code&gt;として生成対象のワークロードコンテナイメージ名（&lt;code&gt;nginx-app&lt;/code&gt;）を定義します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;実行イメージ (&lt;code&gt;image&lt;/code&gt;):&lt;/b&gt; ランナーコンテナ自体もパブリックレジストリに依存せず、&lt;code&gt;registry.example.com:8443/kubespray/ci/docker:29.1.4-cli&lt;/code&gt;から取得します。バージョンを&lt;code&gt;29.1.4-cli&lt;/code&gt;に固定することで、CLIオプションの挙動差分によるビルド失敗を防止します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="ステージ別ジョブ詳細設計"&gt;ステージ別ジョブ詳細設計
-&lt;/h2&gt;&lt;h3 id="1-dockerfileの静的検証ジョブ-validatedockerfile"&gt;1. Dockerfileの静的検証ジョブ (&lt;code&gt;validate:dockerfile&lt;/code&gt;)
-&lt;/h3&gt;&lt;p&gt;ビルドプロセスに突入する前に、外部レジストリを参照する不正な&lt;code&gt;FROM&lt;/code&gt;句が混入していないかを検証します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate:dockerfile&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;stage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;validate&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;offline&lt;/span&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>GitLab-CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/gitlab-ci/</link><description>Recent content in GitLab-CI on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/gitlab-ci/index.xml" rel="self" type="application/rss+xml"/><item><title>閉域 GitLab CI で Harbor のイメージ取得が止まる場所</title><link>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:57 +0900</pubDate><guid>https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;Harbor からイメージが取れないとき、最初に探すのは &lt;code&gt;docker login&lt;/code&gt; の出力よりも、ジョブの最初の行まで到達した証拠です。GitLab の Docker executor はジョブ用コンテナを作るため、スクリプトの開始前にイメージを用意します。&lt;/p&gt;
+&lt;h2 id="取得先を一つに絞る"&gt;取得先を一つに絞る
+&lt;/h2&gt;&lt;p&gt;信頼できる検証用 Runner での例です。レジストリ名とタグ、Runner のラベルは自分の環境に置き換えます。シェルが起動できる既知の小さなイメージを指定し、Runner が &lt;code&gt;always&lt;/code&gt; を許可していることを確認します。既存ジョブの共通設定やサービスを継承しない、独立した検証プロジェクトを使います。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;pull_probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;harbor.example.org/ci/shell:probe&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_policy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;harbor-test]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;GIT_STRATEGY&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;none&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;test -f Dockerfile&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;grep -q &amp;#34;$HARBOR_REGISTRY&amp;#34; Dockerfile&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;Dockerfile validation passed&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;test -f Dockerfile&lt;/code&gt; でルートディレクトリにおけるDockerfileの存在を確認し、&lt;code&gt;grep -q &amp;ldquo;$HARBOR_REGISTRY&amp;rdquo; Dockerfile&lt;/code&gt; によってベースイメージ参照行に &lt;code&gt;registry.example.com:8443&lt;/code&gt; が含まれているかを検査します。外部リポジトリ（例: &lt;code&gt;FROM nginx:latest&lt;/code&gt;）を直接指定した記述が存在する場合、終了ステータスが非ゼロとなり、後続のビルドジョブ実行を即時に遮断します。&lt;/p&gt;
-&lt;h3 id="2-ビルドおよびレジストリ配布ジョブ-buildpush"&gt;2. ビルドおよびレジストリ配布ジョブ (&lt;code&gt;build:push&lt;/code&gt;)
-&lt;/h3&gt;&lt;p&gt;コンテナのビルド、認証情報の安全な引き渡し、外部リクエストの物理的抑制、動的メタデータのパイプライン連携を担います。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;build:push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;stage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;offline&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;before_script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker version&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;$HARBOR_PASSWORD&amp;#34; | docker login &amp;#34;$HARBOR_REGISTRY&amp;#34; -u &amp;#34;$HARBOR_USER&amp;#34; --password-stdin&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [ -n &amp;#34;$CI_COMMIT_TAG&amp;#34; ]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_TAG=&amp;#34;$CI_COMMIT_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_TAG=&amp;#34;sha-$CI_COMMIT_SHORT_SHA&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_URI=&amp;#34;$HARBOR_REGISTRY/$HARBOR_PROJECT/$IMAGE_NAME:$IMAGE_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_TAG=$IMAGE_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_URI=$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker build --pull=false -t &amp;#34;$IMAGE_URI&amp;#34; .
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker push &amp;#34;$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_TAG=$IMAGE_TAG&amp;#34; &amp;gt; build.env
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_URI=$IMAGE_URI&amp;#34; &amp;gt;&amp;gt; build.env&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;artifacts&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;reports&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dotenv&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;build.env&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;expire_in&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;days&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;rules&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_BRANCH == &amp;#34;master&amp;#34;&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_TAG&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="実装上の技術的要点"&gt;実装上の技術的要点
-&lt;/h4&gt;&lt;p&gt;&lt;b&gt;認証情報の秘匿化:&lt;/b&gt; &lt;code&gt;echo &amp;ldquo;$HARBOR_PASSWORD&amp;rdquo; | docker login &amp;hellip; &amp;ndash;password-stdin&lt;/code&gt; を使用し、コマンドライン引数経由でのパスワード露出（プロセスツリーやRunnerログへの平文出力）を防止します。
-⚙&lt;b&gt;動的タグ判定ロジック:&lt;/b&gt; リリースタグ発行時（&lt;code&gt;$CI_COMMIT_TAG&lt;/code&gt;）はそのタグ名をそのまま採用し、ブランチコミット時は &lt;code&gt;sha-&amp;lt;短縮ハッシュ&amp;gt;&lt;/code&gt; 形式でユニークなイミュータブルタグを割り当てます。
-&lt;b&gt;外部通信抑制フラグ (&lt;code&gt;&amp;ndash;pull=false&lt;/code&gt;):&lt;/b&gt; 通常の &lt;code&gt;docker build&lt;/code&gt; はローカルにキャッシュが存在してもリモートリポジトリへ最新レイヤーの問い合わせを行う挙動をとる場合があります。&lt;code&gt;&amp;ndash;pull=false&lt;/code&gt; を明示的に指定することで、閉域環境において不要な外部プローブ通信による遅延やタイムアウトエラーを完全に遮断します。
-📦 &lt;b&gt;下流パイプラインへの変数伝播:&lt;/b&gt; &lt;code&gt;build.env&lt;/code&gt; ファイルに &lt;code&gt;IMAGE_TAG&lt;/code&gt; と &lt;code&gt;IMAGE_URI&lt;/code&gt; を出力し、GitLabの &lt;code&gt;artifacts:reports:dotenv&lt;/code&gt; 機能を通じて後続のデプロイパイプライン（KubesprayのPlaybook実行ジョブ等）へ渡します。&lt;/p&gt;
-&lt;h2 id="統合設定ファイル-gitlab-ciyml"&gt;統合設定ファイル (&lt;code&gt;.gitlab-ci.yml&lt;/code&gt;)
-&lt;/h2&gt;&lt;p&gt;全ジョブを統合した完全なパイプライン構成は以下の通りです。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;stages&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;validate&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_REGISTRY&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;registry.example.com:8443&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;HARBOR_PROJECT&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;kubespray&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;IMAGE_NAME&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;nginx-app&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;$HARBOR_REGISTRY/$HARBOR_PROJECT/ci/docker:29.1.4-cli&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;validate:dockerfile&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;stage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;validate&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;offline&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;test -f Dockerfile&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;grep -q &amp;#34;$HARBOR_REGISTRY&amp;#34; Dockerfile&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;Dockerfile validation passed&amp;#34;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;build:push&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;stage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;build&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;offline&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;before_script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;docker version&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;$HARBOR_PASSWORD&amp;#34; | docker login &amp;#34;$HARBOR_REGISTRY&amp;#34; -u &amp;#34;$HARBOR_USER&amp;#34; --password-stdin&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [ -n &amp;#34;$CI_COMMIT_TAG&amp;#34; ]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_TAG=&amp;#34;$CI_COMMIT_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_TAG=&amp;#34;sha-$CI_COMMIT_SHORT_SHA&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; IMAGE_URI=&amp;#34;$HARBOR_REGISTRY/$HARBOR_PROJECT/$IMAGE_NAME:$IMAGE_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_TAG=$IMAGE_TAG&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_URI=$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker build --pull=false -t &amp;#34;$IMAGE_URI&amp;#34; .
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; docker push &amp;#34;$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_TAG=$IMAGE_TAG&amp;#34; &amp;gt; build.env
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;IMAGE_URI=$IMAGE_URI&amp;#34; &amp;gt;&amp;gt; build.env&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;artifacts&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;reports&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dotenv&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;build.env&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;expire_in&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;days&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;rules&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_BRANCH == &amp;#34;master&amp;#34;&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;$CI_COMMIT_TAG&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
-&lt;/h2&gt;&lt;p&gt;閉域網環境のCI実行で発生しやすい代表的な障害要因と対処方法を記録します。&lt;/p&gt;
-&lt;h3 id="1-非標準ポート8443でのtlsx509証明書検証エラー"&gt;1. 非標準ポート（8443）でのTLS/x509証明書検証エラー
-&lt;/h3&gt;&lt;p&gt;&lt;b&gt;障害事象:&lt;/b&gt; Harborがポート8443を使用し、社内プライベート認証局（CA）による自己署名証明書で保護されている場合、&lt;code&gt;docker login&lt;/code&gt; 実行時に以下のエラーが発生してジョブが停止します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Error response from daemon: Get &amp;#34;https://registry.example.com:8443/v2/&amp;#34;: x509: certificate signed by unknown authority
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;対処手順:&lt;/b&gt; Runnerホスト上のDockerデーモンに内部ルートCA証明書を配置します。Dockerは &lt;code&gt;/etc/docker/certs.d/&amp;lt;レジストリホスト名:ポート&amp;gt;/ca.crt&lt;/code&gt; のパスを自動参照します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo mkdir -p /etc/docker/certs.d/registry.example.com:8443
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo cp /path/to/internal-ca.crt /etc/docker/certs.d/registry.example.com:8443/ca.crt
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart docker
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2---pullfalse-指定時におけるベースレイヤー消失エラー"&gt;2. &lt;code&gt;--pull=false&lt;/code&gt; 指定時におけるベースレイヤー消失エラー
-&lt;/h3&gt;&lt;p&gt;&lt;b&gt;障害事象:&lt;/b&gt; Dockerfile内のベースイメージがRunnerホストのローカルキャッシュに存在しない状態で &lt;code&gt;&amp;ndash;pull=false&lt;/code&gt; を指定すると、以下のようにビルドが失敗します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ERROR: failed to solve: registry.example.com:8443/kubespray/base-nginx:1.25: not found: image not present locally and --pull=false set
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;対処手順:&lt;/b&gt; ジョブ実行前に必要なベースイメージをHarborから確実にローカルプールへフェッチする処理を &lt;code&gt;before_script&lt;/code&gt; に追加するか、初回ビルド時に明示的なイメージ事前ロードを実施してください。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker pull registry.example.com:8443/kubespray/base-nginx:1.25
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="出力例例"&gt;出力例例
-&lt;/h3&gt;&lt;p&gt;正常に動作したパイプラインノードにおける認証およびプッシュログの記録です。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker version
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Client:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Version: 29.1.4
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; API version: 1.47
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Go version: go1.22.8
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Git commit: 06f9d74
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Built: Wed Nov 12 18:22:10 2026
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; OS/Arch: linux/amd64
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Context: default
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Engine:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Version: 29.1.4
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; API version: 1.47 (minimum version 1.12)
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Go version: go1.22.8
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Git commit: a3f9e2b
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Built: Wed Nov 12 18:21:45 2026
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; OS/Arch: linux/amd64
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Experimental: false
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ echo &amp;#34;$HARBOR_PASSWORD&amp;#34; | docker login &amp;#34;$HARBOR_REGISTRY&amp;#34; -u &amp;#34;$HARBOR_USER&amp;#34; --password-stdin
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;WARNING! Your password will be stored unencrypted in /root/.docker/config.json.
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Configure a credential helper to remove this warning. See
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;https://docs.docker.com/engine/reference/commandline/login/#credentials-store
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Login Succeeded
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ IMAGE_TAG=&amp;#34;sha-3b8c1a9e&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ IMAGE_URI=&amp;#34;registry.example.com:8443/kubespray/nginx-app:sha-3b8c1a9e&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker build --pull=false -t &amp;#34;$IMAGE_URI&amp;#34; .
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[+] Building 1.2s (6/6) FINISHED
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [internal] load build definition from Dockerfile
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; transferring dockerfile: 312B
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [internal] load metadata for registry.example.com:8443/kubespray/base-nginx:1.25
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [1/2] FROM registry.example.com:8443/kubespray/base-nginx:1.25
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; [2/2] COPY ./html /usr/share/nginx/html
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; exporting to image
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; exporting layers
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; writing image sha256:7f4a21e69b0dc881cb31e5f84918e9c60e42fbe5aa65825cfd9d06b12a8ff93a
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; =&amp;gt; =&amp;gt; naming to registry.example.com:8443/kubespray/nginx-app:sha-3b8c1a9e
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker push &amp;#34;$IMAGE_URI&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;The push refers to repository [registry.example.com:8443/kubespray/nginx-app]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;3f8b091fca1e: Pushed
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;e6b8b0934c22: Layer already exists
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sha-3b8c1a9e: digest: sha256:4d7b29a28e7529841f4812a0f6b3e9491ac9480dcbe82f8a50f3b4dc36f018e6 size: 739
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="運用時の注意点"&gt;運用時の注意点
-&lt;/h2&gt;&lt;p&gt;&lt;b&gt;GitLab Runnerのタグ管理:&lt;/b&gt; 閉域環境のRunnerには必ず &lt;code&gt;docker&lt;/code&gt; および &lt;code&gt;offline&lt;/code&gt; のタグを付与し、インターネット接続可能な共用Runnerへビルド要求がルーティングされないよう分離を維持してください。
-&lt;b&gt;dotenvアーティファクトの有効期限:&lt;/b&gt; &lt;code&gt;expire_in: 7 days&lt;/code&gt; を設定しているため、7日以上経過した過去ジョブのメタデータを再参照するパイプラインを組む場合は、外部KeyValueストアへの保管やGitコミットへのコミットバック機構を検討する必要があります。
-&lt;b&gt;Harbor側のクォータ管理:&lt;/b&gt; Kubesprayプロジェクトではタグなし中間レイヤーや古いコミットSHAイメージが蓄積しやすいため、Harbor側でタグ保持ポリシー（例: 直近20タグ保持、あるいは一定期間経過後の自動クリーンアップ）を設定しておく必要があります。&lt;/p&gt;
-&lt;h2 id="関連資料"&gt;関連資料
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;job shell reached&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最初に失敗した行を読む"&gt;最初に失敗した行を読む
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;ログの位置&lt;/th&gt;
+ &lt;th&gt;先に確認すること&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Pending のまま&lt;/td&gt;
+ &lt;td&gt;対象 Runner の状態とタグ。取得は始まっていない&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;Pulling docker image&lt;/code&gt; の直後&lt;/td&gt;
+ &lt;td&gt;表示されたイメージ名。ジョブ用か、Runner の helper 用かを区別&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;x509&lt;/code&gt; で失敗&lt;/td&gt;
+ &lt;td&gt;取得するデーモンが信頼する CA とレジストリのホスト名&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;unauthorized&lt;/code&gt; で失敗&lt;/td&gt;
+ &lt;td&gt;取得時に使える認証設定と対象プロジェクトの読み取り権限&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;job shell reached&lt;/code&gt; の後で別のビルドが失敗&lt;/td&gt;
+ &lt;td&gt;そのビルドの &lt;code&gt;FROM&lt;/code&gt;、ビルダーの DNS、証明書と認証&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;前半で失敗している場合、同じジョブの &lt;code&gt;before_script&lt;/code&gt; にログイン処理を足しても間に合いません。閉域環境では helper イメージの取得先にも注意します。証明書の検証は無効にせず、認証情報をジョブログに出力しません。&lt;/p&gt;
+&lt;h2 id="成功したのに本番だけ失敗する場合"&gt;成功したのに本番だけ失敗する場合
+&lt;/h2&gt;&lt;p&gt;この試験ではソースの取得もビルドも行いません。元のジョブと Runner、イメージのダイジェスト、取得ポリシーをそろえ、サービス、チェックアウト、ビルドを一つずつ戻すと失敗箇所を特定できます。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
- &gt;docs.gitlab.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_images/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker images in jobs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/runner/executors/docker/" target="_blank" rel="noopener"
+ &gt;GitLab Runner · Docker executor&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/" &gt;GitLab Runner で Docker の接続先が競合するとき&lt;/a&gt;&lt;/li&gt;
-&lt;/ul&gt;</description></item><item><title>GitLab Runner で Docker の接続先が競合するとき</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;CI ジョブが使うデーモンを一つに決めます。ホストのソケットを渡すと強い権限が及ぶため、信頼できないジョブとは共有せず、分離した検証環境で比較します。&lt;/p&gt;
-
- &lt;blockquote&gt;
- &lt;p&gt;Docker ソケットを読み取り専用でマウントしても、API 操作の権限までは制限できません。信頼できる隔離環境に限定してください。&lt;/p&gt;
-
- &lt;/blockquote&gt;
-&lt;h2 id="dockerのクライアントサーバーモデルの再確認"&gt;Dockerのクライアント・サーバーモデルの再確認
-&lt;/h2&gt;&lt;p&gt;DinDとDooDの差異を理解するためには、Dockerがクライアント・サーバーアーキテクチャであることを認識する必要があります。Dockerコマンドは以下の2つのコンポーネントに分離されています。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Docker CLI (Client):&lt;/b&gt; ユーザーのコマンドを受け取り、サーバーに送信するインターフェース。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;dockerd (Daemon/Server):&lt;/b&gt; イメージのビルド、ボリューム管理、コンテナのオーケストレーションを実際に実行するバックグラウンドプロセス。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;p&gt;コンテナ内でDockerを実行する場合、この「Docker Daemonがどこに存在するか」がアーキテクチャの核心となります。&lt;/p&gt;
-&lt;h2 id="docker-in-docker-dind-の構造と特性"&gt;Docker-in-Docker (DinD) の構造と特性
-&lt;/h2&gt;&lt;p&gt;DinDは、コンテナの内部で完全に独立したDocker Daemonを実行する手法です。&lt;/p&gt;
-&lt;h3 id="メカニズム"&gt;メカニズム
-&lt;/h3&gt;&lt;p&gt;専用の「サービス」コンテナがDinDイメージを実行し、独自の隔離されたDocker Daemonを初期化します。ビルドコンテナのCLIは、通常 &lt;b&gt;tcp://docker:2375&lt;/b&gt; などのネットワークソケットを介して、この内部デーモンに接続します。&lt;/p&gt;
-&lt;h3 id="特権モード-privileged-mode-の必要性"&gt;特権モード (Privileged Mode) の必要性
-&lt;/h3&gt;&lt;p&gt;DinDを動作させるには、GitLab Runnerの設定で &lt;b&gt;privileged = true&lt;/b&gt; を有効にする必要があります。これは、内部デーモンがcgroupsの作成やネットワークネームスペースの管理など、カーネル機能への高度なアクセス権限を必要とするためです。&lt;/p&gt;
-&lt;h3 id="メリットとデメリット"&gt;メリットとデメリット
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;メリット:&lt;/b&gt; ホスト環境や他のビルドジョブから完全に隔離されるため、マルチテナント環境に適しています。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;デメリット:&lt;/b&gt; ジョブごとに新しいデーモンを起動するためオーバーヘッドが大きく、パフォーマンスが低下する傾向があります。また、特権モードの使用に伴うセキュリティリスクを伴います。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="docker-out-of-docker-dood-の構造と特性"&gt;Docker-out-of-Docker (DooD) の構造と特性
-&lt;/h2&gt;&lt;p&gt;DooDは、コンテナ内のCLIがホストマシンのDocker Daemonと直接通信する手法です。&lt;/p&gt;
-&lt;h3 id="メカニズム-1"&gt;メカニズム
-&lt;/h3&gt;&lt;p&gt;ホストのDockerソケットファイル（/var/run/docker.sock）をコンテナ内にマウントすることで実現します。&lt;/p&gt;
-&lt;h3 id="設定例"&gt;設定例
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-toml" data-lang="toml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&lt;span style="color:#a6e22e"&gt;runners&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;docker&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;volumes&lt;/span&gt; = [&lt;span style="color:#e6db74"&gt;&amp;#34;/var/run/docker.sock:/var/run/docker.sock&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;/cache&amp;#34;&lt;/span&gt;]
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;また、.gitlab-ci.yml で環境変数を指定します。&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;DOCKER_HOST&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;unix:///var/run/docker.sock&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="メリットとデメリット-1"&gt;メリットとデメリット
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;メリット:&lt;/b&gt; 追加のデーモン起動が不要なため、DinDよりも高速かつシンプルに実装可能です。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;デメリット:&lt;/b&gt; 隔離性が皆無です。コンテナがホストのデーモンを共有するため、ホスト上の全イメージやコンテナを操作可能になります。docker.sock のマウントは、実質的にコンテナへホストのroot権限を付与することと同義であり、コンテナエスケープのリスクが極めて高い構成です。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="セキュリティ階層の比較"&gt;セキュリティ階層の比較
-&lt;/h2&gt;&lt;p&gt;手法ごとのセキュリティ強度は以下の通りです（下に行くほど高セキュリティ）。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;&lt;b&gt;DooD:&lt;/b&gt; 最も低い。ソケットマウントによりホストレベルのrootアクセスを許可する。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;DinD:&lt;/b&gt; 中程度。ホストからは隔離されるが、privileged モードが必要であり、コンテナが侵害された場合にホストへの攻撃ベクトルとなる可能性がある。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;BuildKit (rootless):&lt;/b&gt; 最も高い。特権アクセスやソケットマウントを必要とせず、デーモンレスで動作する現代的な標準アプローチ。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="技術的制約dindとdoodの共存不可問題"&gt;技術的制約：DinDとDooDの共存不可問題
-&lt;/h2&gt;&lt;p&gt;エンジニアリング上の重要な注意点として、単一のGitLab Runner構成においてDinDとDooDを併用することはできません。これらを混在させようとすると、以下の論理的破綻によりジョブが失敗します。&lt;/p&gt;
-&lt;ol&gt;
-&lt;li&gt;GitLab Runnerの config.toml に /var/run/docker.sock のボリュームマウントが記述されている場合、そのランナーが生成するすべてのコンテナ（サービスコンテナを含む）にこのマウントが適用されます。&lt;/li&gt;
-&lt;li&gt;DinDサービスコンテナが起動する際、自身の内部でDocker Daemonを初期化しようとします。&lt;/li&gt;
-&lt;li&gt;DinDデーモンは /var/run/docker.sock に自身のソケットを作成しようとしますが、その場所には既にホストからマウントされたソケットが存在します。&lt;/li&gt;
-&lt;li&gt;システムは &lt;mark&gt;&amp;ldquo;device or resource busy&amp;rdquo;&lt;/mark&gt; エラーを返し、DinDデーモンの起動に失敗します。&lt;/li&gt;
-&lt;/ol&gt;
-&lt;p&gt;このため、DinDを使用する場合は、config.toml から /var/run/docker.sock のマウントを明示的に除外する必要があります。ランナーは一つの手法に専念させるのが設計上の原則です。&lt;/p&gt;
-&lt;h2 id="運用時の注意点"&gt;運用時の注意点
-&lt;/h2&gt;&lt;p&gt;実装戦略を選択する際の基準は以下の通りです。&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;マルチテナント / 高セキュリティ要件:&lt;/b&gt; DinDを選択し、ジョブ間の隔離を確保します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;単一ユーザー / 速度優先:&lt;/b&gt; DooDを選択し、オーバーヘッドを最小化します。&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;モダンなCI/CD環境:&lt;/b&gt; &lt;b&gt;BuildKit (rootless)&lt;/b&gt; の採用を検討してください。BuildKitは、特権モードを必要とせず、マルチアーキテクチャビルドやネイティブなシークレット管理をサポートしており、パフォーマンスとセキュリティの両立が可能です。&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="関連資料"&gt;関連資料
+&lt;/ul&gt;</description></item><item><title>GitLab Runner で Docker の接続先が競合するとき</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;GitLab の Docker executor でジョブが始まっても、ジョブ内の Docker CLI が使うデーモンまで同じとは限りません。Runner がコンテナを作る接続先と、コンテナ内で &lt;code&gt;docker build&lt;/code&gt; を受け付ける接続先を分けて記録します。&lt;/p&gt;
+&lt;h2 id="設定と観測を照合する"&gt;設定と観測を照合する
+&lt;/h2&gt;&lt;p&gt;検証用の隔離された Runner で、既存の接続先が信頼できることを先に確認します。以下はジョブ内で実行する読み取り用の例です。環境変数の値や証明書をまとめてログに出しません。コンテキスト名も公開前に伏せます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; printenv &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;gt;/dev/null; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt; is set&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; test -S /var/run/docker.sock; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;local socket exists&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker context show
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker version --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Client.Version}} -&amp;gt; {{.Server.Version}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;観測&lt;/th&gt;
+ &lt;th&gt;次に調べる箇所&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;CLI が見つからない&lt;/td&gt;
+ &lt;td&gt;ジョブ用イメージにクライアントがあるか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;ソケットがあるが別のホストで失敗&lt;/td&gt;
+ &lt;td&gt;コマンドの明示指定、&lt;code&gt;DOCKER_CONTEXT&lt;/code&gt;、&lt;code&gt;DOCKER_HOST&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;サービス名が解決しない&lt;/td&gt;
+ &lt;td&gt;DinD サービスの有無とネットワークの別名&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;証明書のエラー&lt;/td&gt;
+ &lt;td&gt;サービスとクライアントで TLS 設定と証明書の受け渡しが一致するか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="成功しても接続先が正しいとは限らない"&gt;成功しても接続先が正しいとは限らない
+&lt;/h2&gt;&lt;p&gt;ホストのソケット共有では同じデーモン上の他のジョブにも影響し得ます。読み取り専用マウントだけでは API の操作権限を制限できません。DinD はサービス側の別デーモンを使い、その起動条件や証明書が必要です。&lt;/p&gt;
+&lt;p&gt;接続できないからといってソケット共有と DinD を同時に追加したり、権限を広げたりしません。選んだ構成に不要な設定を検証用コピーから一つずつ外し、管理者が意図した接続先と照合してからビルドを再開します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
 &lt;/h2&gt;&lt;ul&gt;
 &lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
- &gt;docs.gitlab.com&lt;/a&gt;&lt;/li&gt;
+ &gt;GitLab · Docker builds&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/reference/cli/docker/" target="_blank" rel="noopener"
+ &gt;Docker · CLI environment&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/" &gt;閉域 GitLab CI で Harbor のイメージ取得が止まる場所&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-buildx-bake-secrets-management/" &gt;BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

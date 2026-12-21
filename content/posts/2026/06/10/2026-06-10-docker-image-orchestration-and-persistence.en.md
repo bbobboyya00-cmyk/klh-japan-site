@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Docker pulled a new image but the old page remains"
 description: "Moving a tag does not rewrite a running container. Compare the local image, the running container and the mounted paths."
-tags: ["Docker", "images", "volumes"]
+tags: ["Docker", "Storage"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/images/", "/tags/images/page/1/", "/tags/volumes/", "/tags/volumes/page/1/"]
 ---
 
 Moving a tag does not rewrite a running container. Compare the local image, the running container and the mounted paths.

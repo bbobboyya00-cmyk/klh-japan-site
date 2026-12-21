@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "PostgreSQL の再起動後にどの表を先読みするか"
 description: "同じ検索を再起動直後と二度目に比較します。表全体を先読みする前に、よく使う索引と表のどちらで読み取りが増えるかを確認します。"
-tags: ["postgresql", "pg_prewarm", "aws-aurora"]
+tags: ["PostgreSQL", "SQL", "Database"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/pg_prewarm/", "/tags/pg_prewarm/page/1/", "/tags/aws-aurora/", "/tags/aws-aurora/page/1/"]
 ---
 
 同じ検索を再起動直後と二度目に比較します。表全体を先読みする前に、よく使う索引と表のどちらで読み取りが増えるかを確認します。

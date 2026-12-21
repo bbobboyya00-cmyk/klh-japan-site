@@ -3,12 +3,13 @@ slug: "galera-cluster-three-node-expansion"
 date: 2026-06-29T11:53:21+09:00
 draft: false
 image: ""
-categories: ["Linux System Admin"]
+categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "When to return a third Galera node to the connection pool"
 description: "Accepting a SQL connection does not establish that a new member has completed its state transfer. Compare all three members independently."
-tags: ["MariaDB", "Galera"]
+tags: ["SQL", "Database"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/mariadb/", "/tags/mariadb/page/1/", "/tags/galera/", "/tags/galera/page/1/"]
 ---
 
 Accepting a SQL connection does not establish that a new member has completed its state transfer. Compare all three members independently.

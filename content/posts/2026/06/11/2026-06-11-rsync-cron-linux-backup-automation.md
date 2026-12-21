@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "rsync の末尾の / でバックアップ先が一段深くなる理由"
 description: "定期実行の設定を変えた後、復元先に同じ名前のフォルダーが二重にできたら、まず転送元の末尾を見ます。"
-tags: ["rsync", "backup", "cron"]
+tags: ["Cron", "Backup"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/rsync/", "/tags/rsync/page/1/"]
 ---
 
 定期実行の設定を変えた後、復元先に同じ名前のフォルダーが二重にできたら、まず転送元の末尾を見ます。

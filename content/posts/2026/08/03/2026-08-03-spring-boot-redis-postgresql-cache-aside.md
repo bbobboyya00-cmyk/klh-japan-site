@@ -7,8 +7,8 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Spring Boot で更新直後に Redis から古い値が返る場合"
 description: "同じ ID の読み込み、DB 確定、キャッシュ削除の時刻を並べます。更新前に始まった読み込みが削除後に古い値を書き戻す場合も再現候補に含めます。"
-tags: ["spring-boot-redis-cache"]
-aliases: ["/p/redis-caching-strategies-concurrency-architecture/"]
+tags: ["Redis", "Spring-Boot"]
+aliases: ["/p/redis-caching-strategies-concurrency-architecture/", "/tags/spring-boot-redis-cache/", "/tags/spring-boot-redis-cache/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

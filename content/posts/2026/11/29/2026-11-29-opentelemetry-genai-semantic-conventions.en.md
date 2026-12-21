@@ -7,7 +7,7 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Tracing a model request without storing the prompt"
 description: "For a retried call, compare parent duration with each attempt. Use synthetic input to check whether instrumentation captures prompts, responses or authorization headers before enabling it on real requests."
-tags: ["OpenTelemetry", "Python"]
+tags: ["Python", "OpenTelemetry", "Monitoring", "Logging"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

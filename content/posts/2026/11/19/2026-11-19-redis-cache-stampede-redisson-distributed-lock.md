@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "同じキーの期限切れで DB への読み取りが集中する場合"
 description: "同一キーへの同時要求と、異なるキーへの同時要求を分けて数えます。前者はロック取得後の再確認、後者は有効期限の分散が効くかを比較します。"
-tags: ["cache-stampede"]
+tags: ["Redis"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/cache-stampede/", "/tags/cache-stampede/page/1/"]
 ---
 
 同一キーへの同時要求と、異なるキーへの同時要求を分けて数えます。前者はロック取得後の再確認、後者は有効期限の分散が効くかを比較します。

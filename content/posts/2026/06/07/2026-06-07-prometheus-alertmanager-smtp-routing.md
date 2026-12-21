@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Prometheus が firing なのに通知メールが届かない場合"
 description: "対象のラベルを一組選び、発火時刻、Alertmanager の受信、グループの待機時間、メール配送を順にたどります。再通知間隔を変える前に初回の経路を確認します。"
-tags: ["prometheus", "alertmanager", "smtp-configuration"]
+tags: ["Prometheus", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/alertmanager/", "/tags/alertmanager/page/1/", "/tags/smtp-configuration/", "/tags/smtp-configuration/page/1/"]
 ---
 
 対象のラベルを一組選び、発火時刻、Alertmanager の受信、グループの待機時間、メール配送を順にたどります。再通知間隔を変える前に初回の経路を確認します。

@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Tracing an offline SSM agent in a private subnet"
 description: "Separate regional service names, private DNS results, endpoint connectivity and instance permissions. Resolving a name cannot establish authorization."
-tags: ["aws-ssm", "vpc-endpoint", "privatelink"]
+tags: ["AWS", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/aws-ssm/", "/tags/aws-ssm/page/1/", "/tags/vpc-endpoint/", "/tags/vpc-endpoint/page/1/", "/tags/privatelink/", "/tags/privatelink/page/1/"]
 ---
 
 Separate regional service names, private DNS results, endpoint connectivity and instance permissions. Resolving a name cannot establish authorization.

@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Docker の NGINX からバックエンドだけが見えないとき"
 description: "ホストの公開ポートとコンテナの待受ポートを表にします。バックエンドへの転送ではサービス名、コンテナ側の番号、共有ネットワークの三点を照合します。"
-tags: ["nginx", "docker-compose", "reverse-proxy"]
+tags: ["NGINX", "Docker", "Docker-Compose", "Reverse-Proxy"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

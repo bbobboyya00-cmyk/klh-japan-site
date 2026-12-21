@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Keycloak login works but Kubernetes pod logs are forbidden"
 description: "A user can list pods but cannot read logs. Compare the resource and verb before repeating the sign-in flow."
-tags: ["Kubernetes", "OIDC", "RBAC"]
+tags: ["Kubernetes", "Access-Control", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/oidc/", "/tags/oidc/page/1/", "/tags/rbac/", "/tags/rbac/page/1/"]
 ---
 
 A user can list pods but cannot read logs. Compare the resource and verb before repeating the sign-in flow.

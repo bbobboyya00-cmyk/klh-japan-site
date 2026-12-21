@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Choosing a PostgreSQL relation to prewarm after restart"
 description: "Compare the first and second execution of the same query after restart. Identify whether the table or its frequently used index accounts for extra reads before warming the entire relation."
-tags: ["postgresql", "pg_prewarm", "aws-aurora"]
+tags: ["PostgreSQL", "SQL", "Database"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/pg_prewarm/", "/tags/pg_prewarm/page/1/", "/tags/aws-aurora/", "/tags/aws-aurora/page/1/"]
 ---
 
 Compare the first and second execution of the same query after restart. Identify whether the table or its frequently used index accounts for extra reads before warming the entire relation.

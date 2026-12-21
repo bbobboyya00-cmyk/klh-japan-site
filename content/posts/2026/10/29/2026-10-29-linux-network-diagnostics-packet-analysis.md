@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "通信が遅いとき、パケットを保存する前に見る三つの値"
 description: "通信が遅いという報告を受けたら、まず調査対象の時刻、サーバー、インターフェースを固定します。通信本文を記録せずに確認できる項目があります。"
-tags: ["Linux", "networking"]
+tags: ["Linux", "TCP", "Networking", "Latency"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

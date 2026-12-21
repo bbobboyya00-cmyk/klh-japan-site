@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why an error trace may be missing from OpenTelemetry"
 description: "An error retention rule cannot recover data discarded upstream. Follow 100 fictional requests through two decision points."
-tags: ["OpenTelemetry", "sampling"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Python", "OpenTelemetry", "Monitoring"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/sampling/", "/tags/sampling/page/1/"]
 ---
 
 An error retention rule cannot recover data discarded upstream. Follow 100 fictional requests through two decision points.
@@ -40,6 +41,25 @@ The first line counts retained failures. With all outcomes available, the right 
 The second line partitions only the early sample into successes and errors and joins them again. Its size cannot increase.
 
 In a deployment, check SDK decisions, collector arrivals, decision wait time and export failures in order. Correlate a test ID without recording payloads or personal data.
+
+## Identify the missing IDs
+
+Append this to the same script. The columns show the number received, error IDs eligible for retention and error IDs that were already unavailable.
+
+```python
+for received in (head, set(traces)):
+    kept = errors & received
+    print(len(received), sorted(kept), sorted(errors - kept))
+```
+
+```text
+14 [] [12, 34, 56, 78]
+100 [12, 34, 56, 78] []
+```
+
+With Python 3.12.16 the receiver of 14 traces had no opportunity to select the four errors. Passing the whole set made all four available under the same error condition.
+
+The fixed seed illustrates one outcome. It cannot estimate a production loss rate. If the stage before receipt is opaque, align sender and receiver counts by service and time window before comparing them.
 
 Further reading · [opentelemetry.io](https://opentelemetry.io/docs/concepts/sampling/)
 

@@ -3,12 +3,13 @@ slug: "galera-cluster-three-node-expansion"
 date: 2026-06-29T11:53:20+09:00
 draft: false
 image: ""
-categories: ["Linux System Admin"]
+categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Galera に 3 台目を追加した後、いつ接続先に戻すか"
 description: "新しいノードで SQL に接続できても、状態転送が終わったとは限りません。3 台とも同じクラスタに参加しているかを別々に確認します。"
-tags: ["MariaDB", "Galera"]
+tags: ["SQL", "Database"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/mariadb/", "/tags/mariadb/page/1/", "/tags/galera/", "/tags/galera/page/1/"]
 ---
 
 新しいノードで SQL に接続できても、状態転送が終わったとは限りません。3 台とも同じクラスタに参加しているかを別々に確認します。

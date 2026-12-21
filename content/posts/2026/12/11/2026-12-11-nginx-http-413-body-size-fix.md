@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "NGINX の 413 をアップロード先だけで解消するには"
 description: "小さいファイルだけ通るなら、同じ URL で要求全体のサイズを比べます。multipart の境界や項目名も含むため、ファイル容量と上限を同じ値にすると超過することがあります。"
-tags: ["nginx", "http-413", "client-max-body-size"]
+tags: ["NGINX", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/http-413/", "/tags/http-413/page/1/", "/tags/client-max-body-size/", "/tags/client-max-body-size/page/1/"]
 ---
 
 小さいファイルだけ通るなら、同じ URL で要求全体のサイズを比べます。multipart の境界や項目名も含むため、ファイル容量と上限を同じ値にすると超過することがあります。

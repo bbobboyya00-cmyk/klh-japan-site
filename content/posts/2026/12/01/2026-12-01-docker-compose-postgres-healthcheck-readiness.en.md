@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "PostgreSQL is running but the first application connection fails"
 description: "For a startup-only failure in Compose, record three times separately. The container starts, PostgreSQL accepts connections, and the application completes initialization."
-tags: ["Docker", "Compose", "PostgreSQL"]
+tags: ["Docker", "Docker-Compose", "PostgreSQL"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

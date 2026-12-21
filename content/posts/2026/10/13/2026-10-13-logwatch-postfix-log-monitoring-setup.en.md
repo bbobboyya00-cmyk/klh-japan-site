@@ -7,193 +7,45 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Logwatch mail is missing: separate generation from delivery"
 description: "Generate a report locally for the same interval. If it contains entries, trace the Postfix queue ID and delivery result. Check the recipient before retransmitting sensitive log material."
-tags: ["logwatch", "postfix", "syslog"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Cron", "Linux", "Monitoring", "Logging"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/logwatch/", "/tags/logwatch/page/1/", "/tags/postfix/", "/tags/postfix/page/1/", "/tags/syslog/", "/tags/syslog/page/1/"]
 ---
 
-Generate a report locally for the same interval. If it contains entries, trace the Postfix queue ID and delivery result. Check the recipient before retransmitting sensitive log material.
+Before changing the mail relay, confirm that Logwatch produced a report for the intended interval. A job running at 07:15 with a range of today can omit last night’s incident entirely.
 
-> Logs and figures below illustrate how to interpret the output. Values vary by environment.
+## Generate without requesting delivery
 
-## Architecture and Operational Requirements
+This example assumes a Debian-family machine with Logwatch and Postfix. Use the scheduled account with the required log access. Inspect output locally because it can contain addresses and hostnames.
 
-Logwatch parses log files for each service (SSH, iptables, Apache, Postfix, cron, sudo, etc.) and generates a text or HTML summary based on a specified time range and granularity (Detail level). The generated data can be output to standard output, saved to a file, or sent externally via a locally resident Mail Transfer Agent (MTA).
+```bash
+command -v logwatch
+logwatch --range yesterday --detail low --output stdout
+postqueue -p
+```
+
+- Missing entries in the report point to dates, time zones, log rotation, service selection or permissions. Changing delivery settings cannot recover them.
+- For a good report, distinguish Logwatch sending with `--output mail` from cron mailing captured output. The latter depends on `MAILTO`, redirection and a working mail transport.
+- A Postfix queue entry supplies an ID to follow through delivery logs. An empty queue can mean that mail was handed off earlier or that nothing was submitted.
+
+## One extra field depends on the schedule location
+
+These illustrate the two formats. Do not install both. Replace `reportuser` with a real authorized user and confirm the binary path first.
 
 ```text
-+-------------------------------------------------------------+
-| Linux Node (Ubuntu 24.04.4 LTS)                             |
-|                                                             |
-|  /var/log/auth.log ---+                                     |
-|  /var/log/syslog   ---+--> [ Logwatch Engine ]              |
-|  /var/log/mail.log ---+       |                             |
-|                               v                             |
-|                      [ /usr/sbin/sendmail ]                 |
-|                               |                             |
-|                               v                             |
-|                       [ Postfix (MTA) ]                     |
-|                               |                             |
-+-------------------------------|-----------------------------+
-                                v (SMTP: Port 25/587)
-                     [ Remote Mail Server ]
+# user crontab (crontab -e)
+15 7 * * * /usr/sbin/logwatch --range yesterday --output stdout
+
+# /etc/cron.d/ example
+15 7 * * * reportuser /usr/sbin/logwatch --range yesterday --output stdout
 ```
 
-## Package Installation and MTA Configuration
+A username in a personal crontab becomes part of the command. A file under `/etc/cron.d/` needs the username field. Check the history of any packaged daily job before introducing another schedule.
 
-### 1. Installing Logwatch
+## References and next steps
 
-Update the system package repository and install Logwatch.
-
-```bash
-sudo apt update
-sudo apt install -y logwatch
-logwatch --version
-```
-
-### 2. Configuring the Delivery Route with Postfix
-
-Set up Postfix and auxiliary utilities to relay or directly send mail to external destinations.
-
-```bash
-sudo apt install -y postfix mailutils
-```
-
-If the package configuration dialog is displayed, select one of the following depending on your sending requirements:
-
-- <b>Internet Site</b>: For performing direct SMTP delivery from the host to destination MX records (requires consideration of SPF/DKIM/reverse DNS).
-- <b>Internet with smarthost</b>: For delivering via an external relay server.
-
-After configuration is complete, verify source domain resolution.
-
-```bash
-sudo postconf mydomain
-sudo postconf myhostname
-```
-
-## Report Generation Parameters and Configuration File Structure
-
-### Immediate Verification (Standard Output)
-
-To inspect today's summary directly in the terminal, execute with the following flags:
-
-```bash
-sudo logwatch --detail high --range today --output stdout
-```
-
-When filtering for specific services or specifying a time range, use the `--service` and `--range` options.
-
-```bash
-# Extract SSH service only
-sudo logwatch --service sshd --range today --output stdout
-
-# Specify range for the past 7 days
-sudo logwatch --range 'between -7 days and today' --output stdout
-```
-
-### Defining `/etc/logwatch/conf/logwatch.conf`
-
-Default operational parameters are defined in `/etc/logwatch/conf/logwatch.conf`. A deployment example is shown below.
-
-```text
-# Logwatch Default Configuration
-Output = mail
-Format = text
-Encode = none
-MailTo = admin@example.com
-MailFrom = logwatch@example.com
-Detail = High
-Range = yesterday
-
-# Services to exclude from monitoring
-Service = "-cron"
-Service = "-ntpd"
-```
-
-When configuring threshold-based alerts, override individual service configuration files. To change the disk space warning criteria, create and edit `/etc/logwatch/conf/services/disk_space.conf`.
-
-```text
-disk_space_percent_used_warning = 90
-```
-
-## Automation and Cron Scheduling
-
-In Ubuntu, `/etc/cron.daily/00logwatch` is deployed by default. To strictly control execution timing and delivery parameters, disable the standard daily job and explicitly configure the schedule using `crontab`.
-
-First, as a unit test, verify email output via the mail command and Logwatch standalone.
-
-```bash
-# Delivery pipeline connectivity test
-echo "Test body" | mail -s "MTA Test" admin@example.com
-
-# One-off email sending test via Logwatch
-sudo logwatch --output mail --mailto admin@example.com --detail high --range today
-```
-
-After verification, register the following in `/etc/cron.d/logwatch` or root's crontab:
-
-```text
-# Send yesterday's report every morning at 08:00
-0 8 * * * /usr/sbin/logwatch --output mail --mailto admin@example.com --detail high --range yesterday
-```
-
-## Troubleshooting
-The following sections describe common failure scenarios encountered during Logwatch installation and Postfix integration, along with their diagnostic procedures.
-
-### 1. Mail Does Not Reach External Destinations and Remains in Queue
-
-<b>Cause</b>: Outbound Port 25 Blocking (OP25B) enforced by cloud providers or ISPs, or misconfigurations in Postfix DNS resolution or relay settings.
-
-Verification commands:
-
-```bash
-mailq
-sudo journalctl -u postfix -n 50 --no-pager
-```
-
-If `Connection timed out` or `Network is unreachable` is logged in the queue, Port 25 traffic is restricted. In this case, `relayhost` must be defined in `/etc/postfix/main.cf` to route mail via authenticated SMTP (Port 587).
-
-### 2. Log File Permission Denied
-
-<b>Cause</b>: Files under `/var/log` are restricted to specific groups (such as `adm` or `systemd-journal`), preventing read access under the cron execution user privileges.
-
-Remediation procedure: Check execution privileges and verify permission groups for the log directory.
-
-```bash
-ls -l /var/log/auth.log
-```
-
-If the cron job is configured under an unprivileged user, ensure that it is placed in root's crontab (`sudo crontab -e`) or under `/etc/cron.daily/`.
-
-## Example output
-The inspection protocols for verifying normal operation of each daemon and process, as well as network listeners, are as follows:
-
-```bash
-sudo systemctl status postfix --no-pager
-sudo ss -tulpn | grep :25
-
-```
-
-```text
-
-● postfix@-.service - Postfix Mail Transport Agent (instance -)
-Loaded: loaded (/usr/lib/systemd/system/postfix@.service; enabled; preset: enabled)
-Active: active (running) since Tue 2026-10-13 09:12:44 UTC; 2h 15min ago
-Main PID: 12480 (master)
-Tasks: 3 (limit: 4613)
-Memory: 4.8M (peak: 5.2M)
-CPU: 120ms
-CGroup: /system.slice/system-postfix.slice/postfix@-.service
-├─12480 /usr/lib/postfix/sbin/master -w
-├─12482 qmgr -l -t unix -u
-└─15210 pickup -l -t unix -u
-
-tcp   LISTEN 0      100        127.0.0.1:25        0.0.0.0:*    users:(("master",pid=12480,fd=13))
-tcp   LISTEN 0      100            [::1]:25           [::]:*    users:(("master",pid=12480,fd=14))
-
-```
-
-A listener bound to loopback accepts local submissions. It does not establish that messages reach the destination. Trace one test report by queue ID from acceptance to delivery, then check the recipient mailbox. A deferred entry should be investigated before enabling repeated scheduled submissions.
-
-## Further reading
-
-- [manpages.debian.org · postqueue.1.en](https://manpages.debian.org/stable/postfix/postqueue.1.en.html)
-- [Prometheus is firing but the email is missing](/en/p/prometheus-alertmanager-smtp-routing/)
+- [Debian · logwatch](https://manpages.debian.org/trixie/logwatch/logwatch.8.en.html)
+- [Debian · crontab](https://manpages.debian.org/trixie/cron/crontab.5.en.html)
+- [Postfix · postqueue](https://manpages.debian.org/stable/postfix/postqueue.1.en.html)
+- [Why a scheduled command exits with status 127](/en/p/linux-crontab-schedule-troubleshooting/)
+- [The first Monday of the month in Debian cron](/en/p/debian-crontab-system-administration-ops/)

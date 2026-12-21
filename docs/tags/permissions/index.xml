@@ -64,4 +64,31 @@
 &lt;/h2&gt;&lt;p&gt;0744 のディレクトリでは所有者以外に検索権限がありません。ファイルが読み取り可能でも、そこまでの経路をたどれない場合があります。まず親ディレクトリを順に確認します。&lt;/p&gt;
 &lt;p&gt;同じ設定でも結果が違う場合は、親にデフォルト ACL があるか、アプリが 0600 など別のモードを要求していないかを確認してください。既存ファイルへの追記では作成時のマスクを再検証できません。&lt;/p&gt;
 &lt;p&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man2/umask.2.html" target="_blank" rel="noopener"
- &gt;umask(2) · Linux&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+ &gt;umask(2) · Linux&lt;/a&gt;&lt;/p&gt;</description></item><item><title>chmod と chown のどちらを調べるか。所有者と権限の読み方</title><link>https://klifehack.com/p/linux-posix-permission-chown-chmod-management/</link><pubDate>Tue, 15 Sep 2026 10:09:24 +0900</pubDate><guid>https://klifehack.com/p/linux-posix-permission-chown-chmod-management/</guid><description>&lt;p&gt;ファイルを編集できても置き換えられない場合は、親ディレクトリも確認します。保存時に一時ファイルを作って名前を変えるエディタでは、ファイル単体の書き込み権限だけでは足りません。&lt;/p&gt;
+&lt;h2 id="変更せずに三つの情報を集める"&gt;変更せずに三つの情報を集める
+&lt;/h2&gt;&lt;p&gt;対象の利用者で、検証用ファイルとその親を調べます。GNU/Linux での例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;id
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;stat -c &lt;span style="color:#e6db74"&gt;&amp;#39;%U %G %A %n&amp;#39;&lt;/span&gt; . ./report.txt
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;namei -l ./report.txt
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初は実行中の利用者とグループ、次は所有者とモード、最後はパスの各要素です。グループ追加直後なら、既存セッションに反映されていない場合もあります。&lt;/p&gt;
+&lt;h2 id="例ファイルは-0644親は-0750"&gt;例：ファイルは 0644、親は 0750
+&lt;/h2&gt;&lt;p&gt;ファイルの所有者でなくても通常は読み取りのビットがありますが、親ディレクトリの所有者でも所属グループでもない利用者には、親を通過する権限がありません。ファイルだけを変更しても到達できません。&lt;/p&gt;
+&lt;p&gt;所有者やグループの割り当てが違う場合は chown、許可する操作が違う場合は chmod の対象です。ACL がある場合はその有効権限も確認します。変更前に現在値と必要な操作を記録し、再帰変更は避けます。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/chmod.1.html" target="_blank" rel="noopener"
+ &gt;man7.org · chmod.1&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/linux-special-permissions-architecture-audit/" &gt;Linux の権限表示で s と S、t と T はどう違う？&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Linux でグループ名が数字だけになったときの確認順</title><link>https://klifehack.com/p/linux-security-orphaned-gid-audit/</link><pubDate>Tue, 02 Jun 2026 17:02:37 +0900</pubDate><guid>https://klifehack.com/p/linux-security-orphaned-gid-audit/</guid><description>&lt;p&gt;移行後にファイルのグループ名が 12345 と表示されても、所有権を変更する前に、保存された番号と名前の解決を分けて調べます。&lt;/p&gt;
+&lt;h2 id="ファイルを一つ選ぶ"&gt;ファイルを一つ選ぶ
+&lt;/h2&gt;&lt;p&gt;GNU stat の例です。sample は対象ファイル、12345 は最初の出力の番号に置き換えます。最後は現在のプロセスのグループ一覧です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;stat -c &lt;span style="color:#e6db74"&gt;&amp;#39;gid=%g group=%G path=%n&amp;#39;&lt;/span&gt; ./sample
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;getent group &lt;span style="color:#ae81ff"&gt;12345&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;id -G
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="移行元と移行先で比べる"&gt;移行元と移行先で比べる
+&lt;/h2&gt;&lt;p&gt;同じ番号が別名になる場合は、アカウント体系が一致していない可能性があります。変更対象を決める前に、両方の管理台帳と照合します。&lt;/p&gt;
+&lt;p&gt;getent が結果を返さない場合は、名前サービスの一時的な停止やコンテナ内の設定差も候補です。応答がないだけで孤立した番号と決めつけません。&lt;/p&gt;
+&lt;p&gt;同じ GID を参照する共有ストレージや実行中のサービスがあれば、先に影響範囲を記録します。表示を直すためだけにグループを削除したり番号を再利用したりしません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://man7.org/linux/man-pages/man1/getent.1.html" target="_blank" rel="noopener"
+ &gt;man7.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-posix-permission-chown-chmod-management/" &gt;chmod と chown のどちらを調べるか。所有者と権限の読み方&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

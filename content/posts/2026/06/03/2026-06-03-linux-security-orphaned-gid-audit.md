@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Linux でグループ名が数字だけになったときの確認順"
 description: "移行後にファイルのグループ名が 12345 と表示されても、所有権を変更する前に、保存された番号と名前の解決を分けて調べます。"
-tags: ["Linux", "GID"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/gid/", "/tags/gid/page/1/"]
 ---
 
 移行後にファイルのグループ名が 12345 と表示されても、所有権を変更する前に、保存された番号と名前の解決を分けて調べます。

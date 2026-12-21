@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "An empty Grafana panel after installing monitoring with Helm"
 description: "A healthy monitoring release may still miss a service. Trace a single series from the workload to the panel."
-tags: ["Helm", "Kubernetes", "Prometheus"]
+tags: ["Helm", "Kubernetes", "Prometheus", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

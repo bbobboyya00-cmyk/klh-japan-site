@@ -7,8 +7,8 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "When only the GitHub Actions runner cannot reach Kubernetes"
 description: "A laptop and a runner can resolve different endpoints or identities. Separate a queued job from a kubectl failure inside a running job."
-tags: ["GitHub-Actions", "Kubernetes"]
-aliases: ["/p/github-actions-self-hosted-k8s-cicd/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/", "/p/github-actions-windows-runner-kubernetes/"]
+tags: ["Kubernetes", "GitHub-Actions", "CI", "Access-Control"]
+aliases: ["/p/github-actions-self-hosted-k8s-cicd/", "/p/github-actions-windows-runner-kubernetes/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

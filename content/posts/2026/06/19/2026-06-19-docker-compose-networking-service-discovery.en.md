@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why api works and localhost fails inside Docker Compose"
 description: "In a normal Compose network, localhost points to the calling container. Try a service name without publishing any host ports."
-tags: ["Docker", "Compose", "DNS"]
+tags: ["Docker", "Docker-Compose", "Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/dns/", "/tags/dns/page/1/"]
 ---
 
 In a normal Compose network, localhost points to the calling container. Try a service name without publishing any host ports.

@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "設定エラーでも応答が続く理由と、systemd の状態・ログ・HTTP 応答を分けて確認する手順。"
 categories: ["Linux System Admin"]
-tags: ["Nginx", "systemd", "Linux"]
+tags: ["Linux", "NGINX"]
 author: "K-Life Hack"
+aliases: ["/tags/systemd/", "/tags/systemd/page/1/"]
 ---
 
 設定の変更後、ログに `host not found in upstream` が出たのに、サイトは開ける。ここで再起動を急ぐと、それまで応答していたプロセスを止めてしまうことがあります。

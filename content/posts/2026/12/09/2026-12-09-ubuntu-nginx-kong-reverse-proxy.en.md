@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Which path reaches Kong, /items or /api/items?"
 description: "A request to /api/items reaches NGINX but fails route matching at Kong. Trace the effect of one trailing slash before editing either service."
-tags: ["NGINX", "Kong"]
+tags: ["NGINX", "Reverse-Proxy", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/kong/", "/tags/kong/page/1/"]
 ---
 
 A request to /api/items reaches NGINX but fails route matching at Kong. Trace the effect of one trailing slash before editing either service.

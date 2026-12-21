@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Django の 502 を調べる。NGINX と Gunicorn は同じ場所を見ているか"
 description: "Django の設定を変更する前に、NGINX が接続するポートやソケットが実際に存在するか確認します。"
-tags: ["Django", "Gunicorn", "NGINX"]
+tags: ["Python", "NGINX", "Reverse-Proxy", "HTTP", "Process"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/django/", "/tags/django/page/1/", "/tags/gunicorn/", "/tags/gunicorn/page/1/"]
 ---
 
 Django の設定を変更する前に、NGINX が接続するポートやソケットが実際に存在するか確認します。

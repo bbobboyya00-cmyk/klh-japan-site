@@ -1,0 +1,422 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Logging on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/logging/</link><description>Recent content in Logging on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/logging/index.xml" rel="self" type="application/rss+xml"/><item><title>Tracing a model request without storing the prompt</title><link>https://klifehack.com/en/p/opentelemetry-genai-semantic-conventions/</link><pubDate>Sun, 29 Nov 2026 10:45:48 +0900</pubDate><guid>https://klifehack.com/en/p/opentelemetry-genai-semantic-conventions/</guid><description>&lt;p&gt;For a retried call, compare parent duration with each attempt. Use synthetic input to check whether instrumentation captures prompts, responses or authorization headers before enabling it on real requests.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="architecture-overview-and-telemetry-integration"&gt;Architecture Overview and Telemetry Integration
+&lt;/h2&gt;&lt;p&gt;OpenTelemetry is a framework that collects, processes, and exports traces, metrics, and logs by binding each signal to a unified context (Trace ID, Span ID, Resource Attributes). It does not provide storage or visualization layers itself; instead, it transmits data via OTLP (OpenTelemetry Protocol) to diverse backends such as Prometheus, Grafana Tempo, Jaeger, and Datadog.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------------------------------------------------------------------------------------------------+
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| OpenTelemetry (OTel) Scope |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| [Applications &amp;amp; AI Pipelines] |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| │ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| ▼ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Instrumentation ──────► Collection ──────► Processing / Transformation ──────► Export Pipeline |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| (Tracing, Metrics, Logs) (gRPC / HTTP OTLP) (Batching, Filtering, Sampling) (Vendor-Neutral) |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| │ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| ▼ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| [Storage &amp;amp; Visualization Backends] |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Prometheus, Jaeger, Grafana Tempo, |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Datadog, Arize Phoenix, Langfuse |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------------------------------------------------------------------------------------------------+
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Context propagation utilizes the W3C TraceContext specification (&lt;code&gt;traceparent&lt;/code&gt; header). This generates a directed acyclic graph (DAG) structured span tree spanning across distributed microservices and LLM orchestrators.&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;traceparent = version-traceid-parentid-traceflags&lt;/code&gt;&lt;/p&gt;
+&lt;h2 id="select-fields-before-export"&gt;Select fields before export
+&lt;/h2&gt;&lt;p&gt;This local Python example uses no external model. Keep only approved timing fields from a dictionary that also contains a sample prompt.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sample &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {&lt;span style="color:#e6db74"&gt;&amp;#34;operation&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;chat&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;ms&amp;#34;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;420&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;attempt&amp;#34;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;prompt&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;demo&amp;#34;&lt;/span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;allowed &lt;span style="color:#f92672"&gt;=&lt;/span&gt; (&lt;span style="color:#e6db74"&gt;&amp;#34;operation&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;ms&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;attempt&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;event &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {k: sample[k] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; k &lt;span style="color:#f92672"&gt;in&lt;/span&gt; allowed}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;assert&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;prompt&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;not&lt;/span&gt; &lt;span style="color:#f92672"&gt;in&lt;/span&gt; event
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(event)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Only chat, 420 and 2 remain as values. Instrumentation can collect data independently. Send a unique synthetic marker through staging and check attributes, events, exceptions and exported logs for accidental capture.&lt;/p&gt;
+&lt;h2 id="separate-retry-time-from-call-time"&gt;Separate retry time from call time
+&lt;/h2&gt;&lt;p&gt;For sequential attempts of 300 ms and 420 ms within a 1,000 ms parent, investigate the remaining 280 ms for backoff and preparation. This subtraction does not work for overlapping calls.&lt;/p&gt;
+&lt;p&gt;Pin attribute names to the semantic convention version used by the integration. The ms field here is local, not a standard attribute.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://opentelemetry.io/docs/specs/semconv/gen-ai/" target="_blank" rel="noopener"
+ &gt;opentelemetry.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/opentelemetry-prometheus-distributed-tracing-setup/" &gt;Why an error trace may be missing from OpenTelemetry&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Logwatch mail is missing: separate generation from delivery</title><link>https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/</link><pubDate>Tue, 13 Oct 2026 10:14:12 +0900</pubDate><guid>https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/</guid><description>&lt;p&gt;Before changing the mail relay, confirm that Logwatch produced a report for the intended interval. A job running at 07:15 with a range of today can omit last night’s incident entirely.&lt;/p&gt;
+&lt;h2 id="generate-without-requesting-delivery"&gt;Generate without requesting delivery
+&lt;/h2&gt;&lt;p&gt;This example assumes a Debian-family machine with Logwatch and Postfix. Use the scheduled account with the required log access. Inspect output locally because it can contain addresses and hostnames.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;command -v logwatch
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;logwatch --range yesterday --detail low --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;postqueue -p
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;Missing entries in the report point to dates, time zones, log rotation, service selection or permissions. Changing delivery settings cannot recover them.&lt;/li&gt;
+&lt;li&gt;For a good report, distinguish Logwatch sending with &lt;code&gt;--output mail&lt;/code&gt; from cron mailing captured output. The latter depends on &lt;code&gt;MAILTO&lt;/code&gt;, redirection and a working mail transport.&lt;/li&gt;
+&lt;li&gt;A Postfix queue entry supplies an ID to follow through delivery logs. An empty queue can mean that mail was handed off earlier or that nothing was submitted.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="one-extra-field-depends-on-the-schedule-location"&gt;One extra field depends on the schedule location
+&lt;/h2&gt;&lt;p&gt;These illustrate the two formats. Do not install both. Replace &lt;code&gt;reportuser&lt;/code&gt; with a real authorized user and confirm the binary path first.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# user crontab (crontab -e)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 7 * * * /usr/sbin/logwatch --range yesterday --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# /etc/cron.d/ example
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 7 * * * reportuser /usr/sbin/logwatch --range yesterday --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;A username in a personal crontab becomes part of the command. A file under &lt;code&gt;/etc/cron.d/&lt;/code&gt; needs the username field. Check the history of any packaged daily job before introducing another schedule.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/logwatch/logwatch.8.en.html" target="_blank" rel="noopener"
+ &gt;Debian · logwatch&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/cron/crontab.5.en.html" target="_blank" rel="noopener"
+ &gt;Debian · crontab&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/stable/postfix/postqueue.1.en.html" target="_blank" rel="noopener"
+ &gt;Postfix · postqueue&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/linux-crontab-schedule-troubleshooting/" &gt;Why a scheduled command exits with status 127&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/debian-crontab-system-administration-ops/" &gt;The first Monday of the month in Debian cron&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>When Apache logs only the NGINX address</title><link>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;When every Apache request appears to come from one IP, log the connection peer and the interpreted client separately. The two fields tell you whether you counted the proxy or observed an actual concentration of requests.&lt;/p&gt;
+&lt;h2 id="limit-trust-to-one-known-peer"&gt;Limit trust to one known peer
+&lt;/h2&gt;&lt;p&gt;The lab path is client, NGINX, then Apache 2.4. NGINX receives external connections directly and the backend already accepts traffic only from that proxy. A CDN in front or clients using private addresses require separate trust decisions.&lt;/p&gt;
+&lt;p&gt;These are fragments. Replace the documentation address with the actual proxy address seen by Apache. Select a dedicated writable log path.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the existing NGINX location
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the Apache virtual host with mod_remoteip loaded&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPHeader X-Forwarded-For
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPTrustedProxy &lt;span style="color:#ae81ff"&gt;192.0.2.10&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;peer=%{c}a client=%a status=%&amp;gt;s&amp;#34;&lt;/span&gt; peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CustomLog logs/peercheck.log peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;At this single edge NGINX overwrites an incoming forwarding header. Review inheritance of &lt;code&gt;proxy_set_header&lt;/code&gt; and preserve necessary settings such as Host at the same level.&lt;/p&gt;
+&lt;h2 id="read-two-fields-for-one-request"&gt;Read two fields for one request
+&lt;/h2&gt;&lt;p&gt;Run &lt;code&gt;nginx -t&lt;/code&gt; and &lt;code&gt;apachectl configtest&lt;/code&gt; on the complete configurations before applying them in staging. Send an ordinary request and compare the result with these illustrative cases.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Peer&lt;/th&gt;
+ &lt;th&gt;Client&lt;/th&gt;
+ &lt;th&gt;Interpretation&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;198.51.100.24&lt;/td&gt;
+ &lt;td&gt;The connection peer and forwarded address are distinguishable&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;Check header delivery, trust configuration and the actual route&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Unexpected&lt;/td&gt;
+ &lt;td&gt;Any&lt;/td&gt;
+ &lt;td&gt;Investigate other intermediaries or direct access first&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;%{c}a&lt;/code&gt; identifies the peer. &lt;code&gt;%a&lt;/code&gt; reflects address processing by the module. The change can affect &lt;code&gt;Require ip&lt;/code&gt;, so verify access decisions before and after the change. Remove temporary logging after the test and keep identifying data private.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html" target="_blank" rel="noopener"
+ &gt;Apache · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header" target="_blank" rel="noopener"
+ &gt;NGINX · proxy_set_header&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/nginx-proxy-pass-host-header-preservation/" &gt;Why the upstream sees an internal Host after NGINX forwarding&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/nginx-reverse-proxy-apache-rocky-linux/" &gt;Resolve an Apache and NGINX listener conflict on Rocky Linux&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Find the output of a job started with nohup</title><link>https://klifehack.com/en/p/linux-nohup-sighup-process-persistence/</link><pubDate>Thu, 01 Oct 2026 10:14:29 +0900</pubDate><guid>https://klifehack.com/en/p/linux-nohup-sighup-process-persistence/</guid><description>&lt;p&gt;If &lt;code&gt;nohup.out&lt;/code&gt; is missing, look at the order of &lt;code&gt;&amp;gt;&lt;/code&gt; and &lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; in the launch command. GNU nohup treats an output descriptor already pointing to a file differently from one attached to a terminal.&lt;/p&gt;
+&lt;h2 id="use-a-process-that-writes-exactly-two-lines"&gt;Use a process that writes exactly two lines
+&lt;/h2&gt;&lt;p&gt;This run used Bash 5.2.37 and GNU coreutils 9.7. Save this as &lt;code&gt;logs.sh&lt;/code&gt; and run &lt;code&gt;bash logs.sh&lt;/code&gt;. It changes directories, so keep it out of your interactive shell.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cd &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nohup sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo out; echo err &amp;gt;&amp;amp;2&amp;#39;&lt;/span&gt; &amp;lt;/dev/null &amp;gt;both.log 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &amp;amp;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;first&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;wait &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$first&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;(&lt;/span&gt; nohup sh -c &lt;span style="color:#e6db74"&gt;&amp;#39;echo out; echo err &amp;gt;&amp;amp;2&amp;#39;&lt;/span&gt; &amp;lt;/dev/null 2&amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt; &amp;gt;only.log &lt;span style="color:#f92672"&gt;)&lt;/span&gt; &amp;gt;original.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; f in both.log only.log original.log; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;[&lt;/span&gt;$f&lt;span style="color:#e6db74"&gt;]&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cat &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$f&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The first job runs in the background. The script waits for it to finish before reading. For the second job the outer parentheses route the original stdout to a separate file, making the destination visible.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[both.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;err
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[only.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[original.log]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;err
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="where-stderr-diverged"&gt;Where stderr diverged
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Redirection order&lt;/th&gt;
+ &lt;th&gt;Original target when &lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; runs&lt;/th&gt;
+ &lt;th&gt;Where stderr lands&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;&amp;gt;both.log 2&amp;gt;&amp;amp;1&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;both.log&lt;/td&gt;
+ &lt;td&gt;both.log&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;2&amp;gt;&amp;amp;1 &amp;gt;only.log&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;original.log&lt;/td&gt;
+ &lt;td&gt;original.log&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;2&amp;gt;&amp;amp;1&lt;/code&gt; copies the current destination of stdout. A later redirect of stdout does not move the copy. When a descriptor still points to a terminal, nohup can also change it. This experiment deliberately used files to isolate shell ordering.&lt;/p&gt;
+&lt;h2 id="before-rerunning-a-real-job"&gt;Before rerunning a real job
+&lt;/h2&gt;&lt;p&gt;For a process you own on Linux, substitute its PID in &lt;code&gt;readlink /proc/PID/fd/1&lt;/code&gt; and &lt;code&gt;readlink /proc/PID/fd/2&lt;/code&gt;. A pipe points you toward a log collector. A filename ending in &lt;code&gt;(deleted)&lt;/code&gt; may indicate a writer that kept the old file open through rotation.&lt;/p&gt;
+&lt;p&gt;A single &lt;code&gt;&amp;gt;&lt;/code&gt; truncates an existing log. Preserve the current evidence before restarting and consider &lt;code&gt;&amp;gt;&amp;gt;&lt;/code&gt; for append behavior. Nohup provides no restart supervision.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/bash.1.html" target="_blank" rel="noopener"
+ &gt;Bash · REDIRECTION&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://man7.org/linux/man-pages/man1/nohup.1.html" target="_blank" rel="noopener"
+ &gt;GNU coreutils · nohup&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/crontab-ssh-script-silent-failure/" &gt;A cron script runs but cannot find its input file&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Missing REST API execution logs in CloudWatch</title><link>https://klifehack.com/en/p/apigateway-cloudwatch-logging-iam-setup/</link><pubDate>Fri, 25 Sep 2026 10:14:36 +0900</pubDate><guid>https://klifehack.com/en/p/apigateway-cloudwatch-logging-iam-setup/</guid><description>&lt;p&gt;For a REST API, match stage, region and execution logging role. If only access logs appear, compare destinations before enabling any request body tracing.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="the-two-layer-architecture-of-log-output-in-api-gateway"&gt;The Two-Layer Architecture of Log Output in API Gateway
+&lt;/h2&gt;&lt;p&gt;Log writing from API Gateway to CloudWatch Logs is controlled by the following two independent control planes.&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;Account-Level Settings (Identity &amp;amp; Access Boundary)&lt;/b&gt;
+Defines the IAM role for the API Gateway service (&lt;code&gt;apigateway.amazonaws.com&lt;/code&gt;) to obtain temporary security credentials (&lt;code&gt;sts:AssumeRole&lt;/code&gt;) and call the CloudWatch Logs API in the target AWS account and region.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Stage-Level Settings (Configuration Scope)&lt;/b&gt;
+Defines whether to output logs, the log level (&lt;code&gt;INFO&lt;/code&gt; / &lt;code&gt;ERROR&lt;/code&gt;), detailed metrics collection, and the enablement of data tracing (recording request/response payloads) for a specific API stage.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Only when both of these settings are in place will the log stream be successfully generated.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[ Step 1: Create IAM Role ]
+ │ (Trust Relationship: apigateway.amazonaws.com)
+ ▼
+[ Step 2: Register Role ARN in API Gateway Account Settings ]
+ │ (Grant global log write permissions to API Gateway)
+ ▼
+[ Step 3: Enable Execution Logging in API Stage Settings ]
+ │ (Define log level, metrics, and tracing)
+ ▼
+[ Step 4: Send Request from Client to API Endpoint ]
+ │
+ ▼
+[ Step 5: Verify Log Events in CloudWatch Logs ]
+ (Log Group Name: API-Gateway-Execution-Logs_&amp;lt;api-id&amp;gt;/&amp;lt;stage&amp;gt;)
+&lt;/code&gt;&lt;/pre&gt;&lt;hr&gt;
+&lt;h2 id="1-creating-and-defining-policies-for-the-cloudwatch-writing-iam-role"&gt;1. Creating and Defining Policies for the CloudWatch Writing IAM Role
+&lt;/h2&gt;&lt;p&gt;For API Gateway to create log groups in CloudWatch Logs, provision log streams, and upload log events, an IAM role with the appropriate trust relationship and policies is required.&lt;/p&gt;
+&lt;h3 id="trust-policy-definition"&gt;Trust Policy Definition
+&lt;/h3&gt;&lt;p&gt;Configure the API Gateway service principal to be able to assume this role.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-json" data-lang="json"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Version&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;2012-10-17&amp;#34;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Statement&amp;#34;&lt;/span&gt;: [
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Effect&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;Allow&amp;#34;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Principal&amp;#34;&lt;/span&gt;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Service&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;apigateway.amazonaws.com&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;#34;Action&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;sts:AssumeRole&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="permissions-policy-definition"&gt;Permissions Policy Definition
+&lt;/h3&gt;&lt;p&gt;Based on the principle of least privilege, the following three actions are required. Attach the AWS managed policy &lt;code&gt;AmazonAPIGatewayPushToCloudWatchLogs&lt;/code&gt; or create an equivalent custom policy.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;logs:CreateLogGroup&lt;/code&gt;: Permission to automatically generate a log group if it does not exist&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;logs:CreateLogStream&lt;/code&gt;: Permission to generate a new stream within the log group&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;logs:PutLogEvents&lt;/code&gt;: Permission to batch upload log events&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="2-associating-the-iam-role-arn-with-account-settings"&gt;2. Associating the IAM Role ARN with Account Settings
+&lt;/h2&gt;&lt;p&gt;Register the ARN of the created IAM role (e.g., &lt;code&gt;arn:aws:iam::123456789012:role/apigw-cloudwatch-logging-role&lt;/code&gt;) in the global settings for each region of API Gateway.&lt;/p&gt;
+&lt;h3 id="verifying-and-updating-settings-via-aws-cli"&gt;Verifying and Updating Settings via AWS CLI
+&lt;/h3&gt;&lt;p&gt;In addition to configuring via the Management Console, you can apply and verify account settings using the AWS CLI.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Associate the IAM role ARN with the account settings&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws apigateway update-account &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --patch-operations op&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;replace&amp;#39;&lt;/span&gt;,path&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;/cloudwatchRoleArn&amp;#39;&lt;/span&gt;,value&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;arn:aws:iam::123456789012:role/apigw-cloudwatch-logging-role&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --region us-east-1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="3-enabling-execution-logs-at-the-stage-level"&gt;3. Enabling Execution Logs at the Stage Level
+&lt;/h2&gt;&lt;p&gt;After completing the account-level permission settings, enable log output in the stage settings of the target API.&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Log Level&lt;/b&gt;: Select &lt;code&gt;INFO&lt;/code&gt; (records all execution paths) or &lt;code&gt;ERROR&lt;/code&gt; (records only runtime errors). &lt;code&gt;INFO&lt;/code&gt; is recommended during troubleshooting.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Detailed Metrics&lt;/b&gt;: When enabled, metrics such as latency and request counts are sent to CloudWatch Metrics.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Full Request/Response Data Logs (Data Trace)&lt;/b&gt;: When enabled, all HTTP request/response bodies and headers are recorded. However, because there is a risk of exposing authentication tokens or personally identifiable information (PII) in the logs in production environments, it is recommended to disable this except for temporary debugging purposes.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="4-troubleshooting"&gt;4. Troubleshooting
+&lt;/h2&gt;&lt;p&gt;This is the diagnostic flow when logs are not output even after completing the settings, or when specific HTTP errors occur during API calls.&lt;/p&gt;
+&lt;h3 id="common-friction-points-and-solutions"&gt;Common Friction Points and Solutions
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Trust Relationship Mismatch&lt;/b&gt;: If the service principal in the IAM role&amp;rsquo;s trust policy is set to &lt;code&gt;lambda.amazonaws.com&lt;/code&gt; or &lt;code&gt;ec2.amazonaws.com&lt;/code&gt;, API Gateway cannot assume the role, and log output will fail. Ensure that it is set to &lt;code&gt;apigateway.amazonaws.com&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Inter-region Mismatch&lt;/b&gt;: API Gateway account settings (CloudWatch Logs Role ARN) are independent for each region. Verify that the role ARN is registered in the settings for the same region where the API is deployed.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="log-analysis-matrix-for-401--403-errors"&gt;Log Analysis Matrix for 401 / 403 Errors
+&lt;/h3&gt;&lt;p&gt;Once execution logs are enabled, when a &lt;code&gt;401 Unauthorized&lt;/code&gt; or &lt;code&gt;403 Forbidden&lt;/code&gt; is returned to a client, you can identify in chronological order which phase the request was rejected.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Error Cause&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Key Signature in Logs&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Points to Verify&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Missing Authentication Header&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;Unauthorized request&lt;/code&gt; / &lt;code&gt;Missing Authentication Token&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Whether the client is correctly sending the &lt;code&gt;Authorization&lt;/code&gt; header or custom headers.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Custom Authorizer Failure&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;Execution failed due to configuration error: Authorizer...&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Syntax errors in the IAM policy returned by the Lambda authorizer, or runtime errors within Lambda itself.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;API Key Mismatch&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;Forbidden&lt;/code&gt; / &lt;code&gt;Invalid API Key&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Whether &lt;code&gt;API Key Required&lt;/code&gt; is set to &lt;code&gt;true&lt;/code&gt; in the method settings, and whether the &lt;code&gt;x-api-key&lt;/code&gt; header is associated with an active usage plan.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Denial by Resource Policy&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;Access Denied&lt;/code&gt; / &lt;code&gt;Explicit Deny&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Whether the source IP address or VPC endpoint is targeted for denial in the API Gateway resource policy.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3 id="verification-logs-during-normal-operation-terminal-output-example"&gt;Verification Logs During Normal Operation (Terminal Output Example)
+&lt;/h3&gt;&lt;p&gt;Verify whether the settings are correctly applied using the AWS CLI.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws apigateway get-account --region us-east-1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;cloudwatchRoleArn&amp;#34;: &amp;#34;arn:aws:iam::123456789012:role/apigw-cloudwatch-logging-role&amp;#34;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;throttleSettings&amp;#34;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;burstLimit&amp;#34;: 5000,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;rateLimit&amp;#34;: 10000.0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws iam get-role --role-name apigw-cloudwatch-logging-role --query &amp;#39;Role.AssumeRolePolicyDocument&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;{
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Version&amp;#34;: &amp;#34;2012-10-17&amp;#34;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Statement&amp;#34;: [
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Effect&amp;#34;: &amp;#34;Allow&amp;#34;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Principal&amp;#34;: {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Service&amp;#34;: &amp;#34;apigateway.amazonaws.com&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; },
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &amp;#34;Action&amp;#34;: &amp;#34;sts:AssumeRole&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ aws logs describe-log-groups --log-group-name-prefix &amp;#34;API-Gateway-Execution-Logs&amp;#34; --region us-east-1 --query &amp;#39;logGroups[0].logGroupName&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;#34;API-Gateway-Execution-Logs_abc123xyz/prod&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="operational-notes"&gt;Operational Notes
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Data Privacy Protection&lt;/b&gt;: Avoid enabling &amp;lsquo;Full Request/Response Data Logs&amp;rsquo; in production environments. Session tokens, API keys, and personal information will be recorded in plaintext in CloudWatch Logs, which can lead to violations of security compliance standards (such as GDPR, PCI-DSS, etc.).&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Log Retention Period&lt;/b&gt;: The default retention period for CloudWatch log groups automatically generated by API Gateway is &amp;lsquo;Never Expire&amp;rsquo;. To prevent storage costs from ballooning, it is recommended to establish operational rules to explicitly set a retention period (e.g., 30 to 90 days) after the log group is created.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Leveraging Metrics Filters&lt;/b&gt;: To avoid increased costs from full log scans, when monitoring the frequency of specific status codes (&lt;code&gt;4XX&lt;/code&gt; / &lt;code&gt;5XX&lt;/code&gt;), it is efficient to define CloudWatch metrics filters and configure alerts.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · set up logging&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/api-gateway-cognito-jwt-authorizer/" &gt;When a JWT authorizer accepts GET but rejects POST&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Why Fail2ban misses an SSH authentication failure</title><link>https://klifehack.com/en/p/ssh-bruteforce-log-analysis-fail2ban-mitigation/</link><pubDate>Fri, 31 Jul 2026 10:03:38 +0900</pubDate><guid>https://klifehack.com/en/p/ssh-bruteforce-log-analysis-fail2ban-mitigation/</guid><description>&lt;p&gt;Three failed SSH logins and an empty ban list can be consistent. Separate lines written by sshd, lines matched by the filter and matches for a single source within the active window.&lt;/p&gt;
+&lt;h2 id="read-the-running-jail"&gt;Read the running jail
+&lt;/h2&gt;&lt;p&gt;On a test machine you administer, replace &lt;code&gt;sshd&lt;/code&gt; with the jail name from the first listing. Runtime values can differ from the last file edited. Keep real addresses out of shared logs.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client status
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client status sshd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd maxretry
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd findtime
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd ignoreip
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="count-a-synthetic-sequence"&gt;Count a synthetic sequence
+&lt;/h2&gt;&lt;p&gt;Assume &lt;code&gt;maxretry=5&lt;/code&gt; and &lt;code&gt;findtime=600&lt;/code&gt; seconds. Each timestamp is one matching event for the same non-exempt source.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Failures for one source&lt;/th&gt;
+ &lt;th&gt;In window at last event&lt;/th&gt;
+ &lt;th&gt;Interpretation&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;10:00, 10:02, 10:04&lt;/td&gt;
+ &lt;td&gt;3&lt;/td&gt;
+ &lt;td&gt;Below the threshold&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Those three plus 10:05 and 10:06&lt;/td&gt;
+ &lt;td&gt;5&lt;/td&gt;
+ &lt;td&gt;Inspect the ban action&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;10:00, 10:02, 10:04, 10:05, 10:11&lt;/td&gt;
+ &lt;td&gt;4&lt;/td&gt;
+ &lt;td&gt;10:00 has expired&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Each row is an independent example. A jail-wide total cannot stand in for this per-source count. There is no need to generate login failures against a live server.&lt;/p&gt;
+&lt;h2 id="separate-ingestion-matching-and-action"&gt;Separate ingestion, matching and action
+&lt;/h2&gt;&lt;p&gt;For file monitoring, check &lt;code&gt;fail2ban-client get sshd logpath&lt;/code&gt;. For the systemd backend compare &lt;code&gt;fail2ban-client get sshd journalmatch&lt;/code&gt; with the unit recorded by the journal.&lt;/p&gt;
+&lt;p&gt;Use &lt;code&gt;fail2ban-regex sample.log sshd&lt;/code&gt; on a sanitized copy to test the stock filter. A customized jail may differ. If matching works, inspect exemptions, timestamp interpretation, ban expiry and action errors before changing any access settings.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/fail2ban/jail.conf.5.en.html" target="_blank" rel="noopener"
+ &gt;Fail2ban · jail.conf&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/fail2ban/fail2ban-client.1.en.html" target="_blank" rel="noopener"
+ &gt;Fail2ban · client&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/linux-process-audit-rsyslog-implementation/" &gt;When an auditd record exists locally but not at the receiver&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>When an auditd record exists locally but not at the receiver</title><link>https://klifehack.com/en/p/linux-process-audit-rsyslog-implementation/</link><pubDate>Sun, 24 May 2026 10:21:24 +0900</pubDate><guid>https://klifehack.com/en/p/linux-process-audit-rsyslog-implementation/</guid><description>&lt;p&gt;Trace one synthetic event identifier through local audit storage, the forwarding queue and the receiver. Timestamps alone can confuse duplicate delivery with loss.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-challenges-and-background-in-auditing-and-log-management"&gt;1. Challenges and Background in Auditing and Log Management
+&lt;/h2&gt;&lt;p&gt;In Linux systems, monitoring process execution states and system calls is fundamental to ensuring security. However, relying solely on standard application-level log output (such as syslog) introduces several serious challenges.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Risk of Log Tampering:&lt;/b&gt; If an attacker gains root privileges, locally stored plaintext log files (such as /var/log/auth.log) can be easily cleared or tampered with.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Lack of System Call-Level Visibility:&lt;/b&gt; Standard syslog relies on logs self-reported by applications, making it impossible to forcibly capture system calls (such as file modification or privilege escalation) executed directly by unauthorized binaries.&lt;/p&gt;
+&lt;p&gt;To address these challenges, we define the implementation steps for an auditing infrastructure that combines auditd, which intercepts system calls at the kernel level, and rsyslog, which forwards logs externally over a highly reliable TCP connection.&lt;/p&gt;
+&lt;h2 id="2-technology-selection-and-trade-offs"&gt;2. Technology Selection and Trade-offs
+&lt;/h2&gt;&lt;p&gt;In the design of system auditing and log management, the following trade-offs were considered.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Comparison of syslog and auditd:&lt;/b&gt; syslog is suitable for recording application-layer events but cannot forcibly track process behavior. On the other hand, auditd captures system calls at the kernel boundary, preventing processes from taking evasive actions. However, depending on the rule configuration, a large volume of logs may be generated, creating a trade-off that strains disk I/O and storage capacity.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Comparison of UDP Forwarding and TCP Forwarding:&lt;/b&gt; In remote forwarding via rsyslog, UDP (@) is fast but carries a risk of packet loss. TCP (@@) is connection-oriented and performs retransmission control even during temporary network disconnections, so TCP is adopted for forwarding security audit logs.&lt;/p&gt;
+&lt;h2 id="3-implementation-steps"&gt;3. Implementation Steps
+&lt;/h2&gt;&lt;h3 id="31-installing-and-enabling-auditd"&gt;3.1 Installing and Enabling auditd
+&lt;/h3&gt;&lt;p&gt;In a Debian/Ubuntu environment, run the following commands to install auditd and enable the service.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get install -y auditd audispd-plugins
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable --now auditd
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-defining-audit-rules"&gt;3.2 Defining Audit Rules
+&lt;/h3&gt;&lt;p&gt;Add custom rules to /etc/audit/rules.d/audit.rules to monitor access to critical files and directories.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-w /etc/shadow -p wa -k shadow_watch
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-w /etc/sudoers -p wa -k sudoers_watch
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Reload the audit rules to apply the configuration.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo auigenrules --load
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="33-remote-tcp-forwarding-configuration-via-rsyslog"&gt;3.3 Remote TCP Forwarding Configuration via rsyslog
+&lt;/h3&gt;&lt;p&gt;To prevent local log tampering, add a remote forwarding rule to /etc/rsyslog.conf (or a configuration file under /etc/rsyslog.d/).&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;*.* @@remote-log-server:514
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;After modifying the configuration, restart the rsyslog service.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart rsyslog
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-operational-verification-and-log-analysis-pipeline"&gt;4. Operational Verification and Log Analysis Pipeline
+&lt;/h2&gt;&lt;h3 id="41-searching-audit-logs-ausearch"&gt;4.1 Searching Audit Logs (ausearch)
+&lt;/h3&gt;&lt;p&gt;Search for events matching the defined key (shadow_watch) and display them with numeric values converted to a human-readable format.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ausearch -k shadow_watch -i
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-detecting-deleted-executable-binaries"&gt;4.2 Detecting Deleted Executable Binaries
+&lt;/h3&gt;&lt;p&gt;Identify suspicious processes that are running in memory but have been deleted from the disk.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ls -l /proc/*/exe | grep &lt;span style="color:#e6db74"&gt;&amp;#34;deleted&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="43-aggregating-ssh-brute-force-attacks"&gt;4.3 Aggregating SSH Brute-Force Attacks
+&lt;/h3&gt;&lt;p&gt;Extract IP addresses with a high number of failed login attempts from /var/log/auth.log and sort them in descending order.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;grep &lt;span style="color:#e6db74"&gt;&amp;#34;Failed password&amp;#34;&lt;/span&gt; /var/log/auth.log | awk &lt;span style="color:#e6db74"&gt;&amp;#39;{print $(NF-3)}&amp;#39;&lt;/span&gt; | sort | uniq -c | sort -nr
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-deployment-benefits"&gt;5. Deployment Benefits
+&lt;/h2&gt;&lt;p&gt;With the deployment of this configuration, the following benefits have been verified.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Improved Audit Comprehensiveness:&lt;/b&gt; Modifications to /etc/shadow and /etc/sudoers are now reliably recorded at the kernel level along with the executing user ID (auid).&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Ensured Log Integrity:&lt;/b&gt; Thanks to rsyslog&amp;rsquo;s TCP forwarding configuration, even if local logs are cleared, the event history remains traceable on the remote log server.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.rsyslog.com/doc/configuration/modules/omfwd.html" target="_blank" rel="noopener"
+ &gt;docs.rsyslog.com · omfwd&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/" &gt;Logwatch mail is missing: separate generation from delivery&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

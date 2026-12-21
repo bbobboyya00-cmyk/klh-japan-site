@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "絶対パスで起動した同じスクリプトの結果が、呼び出した場所によって変わる例です。"
 categories: ["Linux System Admin"]
-tags: ["cron", "Linux", "shell"]
+tags: ["Cron", "Linux"]
 author: "K-Life Hack"
+aliases: ["/tags/shell/", "/tags/shell/page/1/"]
 ---
 
 スクリプトを絶対パスで指定しても、中に書いた `./state.txt` の基準は呼び出し元の作業ディレクトリです。SSH でプロジェクトに移動してから実行すると、定期処理との違いを見落とすことがあります。

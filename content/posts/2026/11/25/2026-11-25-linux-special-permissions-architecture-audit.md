@@ -8,7 +8,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Linux の権限表示で s と S、t と T はどう違う？"
 description: "ディレクトリの表示で大文字の S が見えたとき、まず特殊ビットと検索権限を分けて読みます。実ファイルを変更せずに表示の差を確かめます。"
-tags: ["Linux", "permissions"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

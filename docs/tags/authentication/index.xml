@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Authentication on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/authentication/</link><description>Recent content in Authentication on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/authentication/index.xml" rel="self" type="application/rss+xml"/><item><title>API Gateway の JWT 認証で GET だけが通る場合</title><link>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</link><pubDate>Sun, 13 Dec 2026 10:10:05 +0900</pubDate><guid>https://klifehack.com/p/api-gateway-cognito-jwt-authorizer/</guid><description>&lt;p&gt;同じアクセストークンで一覧を取得できても、注文を登録できるとは限りません。HTTP API のルートごとに必要なスコープを見直します。&lt;/p&gt;
+&lt;h2 id="二つのルートを表にする"&gt;二つのルートを表にする
+&lt;/h2&gt;&lt;p&gt;以下は設計例です。実際のステージに反映済みの設定を読み取り、メソッド、パス、認証方式、必要なスコープを並べます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GET /orders orders:read
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;POST /orders orders:write
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どの判定が失敗したか"&gt;どの判定が失敗したか
+&lt;/h2&gt;&lt;p&gt;トークンに orders:read しかなければ、一覧だけが許可されるのは意図した挙動です。書き込みが必要な利用者かを先に確認し、全ルートの制約を一括で外さないでください。&lt;/p&gt;
+&lt;p&gt;両方とも拒否されたら、認証ヘッダーの有無、発行者、対象 API、有効期限を確認します。識別にはリクエスト ID を使い、トークンをログや外部の解析サイトへ送らないようにします。&lt;/p&gt;
+&lt;p&gt;一つのルートに複数の認可スコープを並べた場合、少なくとも一つの一致で条件を満たします。両方が必要なら別の認可判定が必要です。統合先で拒否された場合も切り分けます。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/apigateway-cloudwatch-logging-iam-setup/" &gt;API Gateway の実行ログが CloudWatch に出ないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Keycloak の復旧訓練で PostgreSQL のダンプをどう点検するか</title><link>https://klifehack.com/p/keycloak-postgres-backup-dr-automation/</link><pubDate>Sat, 21 Nov 2026 10:14:56 +0900</pubDate><guid>https://klifehack.com/p/keycloak-postgres-backup-dr-automation/</guid><description>&lt;p&gt;夜間バックアップのファイルが存在しても、ログインできる状態まで戻せるかは別の問題です。訓練を始める前に、成功条件を三つに分けます。&lt;/p&gt;
+&lt;h2 id="まず中身の一覧を読む"&gt;まず中身の一覧を読む
+&lt;/h2&gt;&lt;p&gt;自分で管理する pg_dump のカスタム形式の例です。平文 SQL にはこのコマンドは使えません。出力には内部の名前が含まれるので公開しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pg_restore --list keycloak.dump
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="一覧復元ログインを別々に記録する"&gt;一覧、復元、ログインを別々に記録する
+&lt;/h2&gt;&lt;p&gt;一覧では対象スキーマとテーブルデータの項目を確認します。目次が読めても、全データの読み取りや制約の再作成が成功するとは限りません。&lt;/p&gt;
+&lt;p&gt;次は隔離した空の検証用 DB で復元訓練を行います。復元元の版、対象の版、ロール、拡張機能、最初のエラーを記録します。本番 DB は使いません。&lt;/p&gt;
+&lt;p&gt;同じ構成の検証用 Keycloak からテスト用アカウントで認証し、必要なロールが付くかを確認します。外部への通知を止め、バックアップ時点と復旧に要した時間を別々に残します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://www.postgresql.org/docs/current/app-pgrestore.html" target="_blank" rel="noopener"
+ &gt;www.postgresql.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/restic-rest-server-append-only-backup/" &gt;restic の追記専用バックアップから1ファイルを復元して確かめる&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Keycloak でログインできても Pod のログだけ読めないとき</title><link>https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/</link><pubDate>Sun, 15 Nov 2026 11:52:03 +0900</pubDate><guid>https://klifehack.com/p/k8s-oidc-keycloak-rbac-integration/</guid><description>&lt;p&gt;Pod 一覧を見られる人がログを読めない場合、認証のやり直しより先に、要求しているリソースと操作を比較します。&lt;/p&gt;
+&lt;h2 id="同じ利用者同じ名前空間で比較する"&gt;同じ利用者、同じ名前空間で比較する
+&lt;/h2&gt;&lt;p&gt;対象の利用者として、サブリソース指定に対応した kubectl で実行します。管理者の設定に切り替えると再現条件が変わります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get pods -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i list pods -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get pods --subresource&lt;span style="color:#f92672"&gt;=&lt;/span&gt;log -n demo
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="yesyesno-の読み方"&gt;yes、yes、no の読み方
+&lt;/h2&gt;&lt;p&gt;最後だけ no なら、pods と pods/log の違いが手掛かりです。ログに機密情報が含まれることもあるため、意図的な制限かを担当者に確認します。&lt;/p&gt;
+&lt;p&gt;全項目が no の場合は、名前空間と RoleBinding の対象、認証側が渡すグループ名と接頭辞を照合します。トークン全文を共有する必要はありません。&lt;/p&gt;
+&lt;p&gt;認証エラーで判定自体が返らないときは、有効なコンテキストとログイン状態を先に確認します。権限を広げて解決しようとすると原因の切り分けが難しくなります。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/reference/access-authn-authz/rbac/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-secret-management-pod-environment/" &gt;Kubernetes Secret 更新後に環境変数が古いままになる理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Fail2ban が SSH の失敗を数えていないとき</title><link>https://klifehack.com/p/ssh-bruteforce-log-analysis-fail2ban-mitigation/</link><pubDate>Fri, 31 Jul 2026 10:03:37 +0900</pubDate><guid>https://klifehack.com/p/ssh-bruteforce-log-analysis-fail2ban-mitigation/</guid><description>&lt;p&gt;SSH の失敗がログに3件あって、禁止リストは空。これだけで Fail2ban が読み込みに失敗したとは言えません。ログに残る行、フィルターに一致した行、同じ送信元に対する時間内の一致を分けて調べます。&lt;/p&gt;
+&lt;h2 id="稼働中の-jail-の値を読む"&gt;稼働中の jail の値を読む
+&lt;/h2&gt;&lt;p&gt;管理権限のある検証機で、最初の一覧にある jail 名に &lt;code&gt;sshd&lt;/code&gt; を置き換えます。設定ファイルに書いた値と稼働中の値が違うことがあります。出力に含まれる実際のアドレスは公開しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client status
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client status sshd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd maxretry
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd findtime
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;fail2ban-client get sshd ignoreip
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="架空の時刻で数える"&gt;架空の時刻で数える
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;maxretry=5&lt;/code&gt;、&lt;code&gt;findtime=600&lt;/code&gt; 秒、同じ送信元が除外対象でない場合の例です。各時刻がフィルターに1回ずつ一致したと仮定します。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;同一送信元の失敗時刻&lt;/th&gt;
+ &lt;th&gt;最後の失敗時の対象件数&lt;/th&gt;
+ &lt;th&gt;判断&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;10:00、10:02、10:04&lt;/td&gt;
+ &lt;td&gt;3&lt;/td&gt;
+ &lt;td&gt;まだ閾値に届かない&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;上記に 10:05、10:06 を追加&lt;/td&gt;
+ &lt;td&gt;5&lt;/td&gt;
+ &lt;td&gt;禁止処理を確認する段階&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;10:00、10:02、10:04、10:05、10:11&lt;/td&gt;
+ &lt;td&gt;4&lt;/td&gt;
+ &lt;td&gt;10:00 は範囲外&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;表の3行は独立した例です。jail 全体の累計を個々の送信元の回数として読まないでください。実サーバーに失敗ログインを繰り返す必要はありません。&lt;/p&gt;
+&lt;h2 id="読み込み照合処理を分ける"&gt;読み込み、照合、処理を分ける
+&lt;/h2&gt;&lt;p&gt;ファイルを使う構成なら &lt;code&gt;fail2ban-client get sshd logpath&lt;/code&gt; で対象を確認します。systemd バックエンドなら &lt;code&gt;fail2ban-client get sshd journalmatch&lt;/code&gt; と実際の journal のサービス名を比較します。&lt;/p&gt;
+&lt;p&gt;匿名化したログのコピーを &lt;code&gt;fail2ban-regex sample.log sshd&lt;/code&gt; に渡すと標準フィルターとの照合を確認できます。実際の jail が独自の設定なら結果は変わります。照合されるのに禁止が機能しない場合、除外設定、時刻、すでに解除された可能性、アクションの失敗を順に確認します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/fail2ban/jail.conf.5.en.html" target="_blank" rel="noopener"
+ &gt;Fail2ban · jail.conf&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/fail2ban/fail2ban-client.1.en.html" target="_blank" rel="noopener"
+ &gt;Fail2ban · client&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/linux-process-audit-rsyslog-implementation/" &gt;auditd の記録が転送先にだけ届かない場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Spring Boot と React の JWT 移行で、401 の直後に更新が重なるとき</title><link>https://klifehack.com/p/spring-boot-react-jwt-migration-guide/</link><pubDate>Wed, 10 Jun 2026 18:54:11 +0900</pubDate><guid>https://klifehack.com/p/spring-boot-react-jwt-migration-guide/</guid><description>&lt;p&gt;画面を開くとプロフィール、通知、設定の取得が同時に始まるとします。3 件が続けて 401 を返したとき、開発者ツールで最初に数えたいのは更新用の通信です。&lt;/p&gt;
+&lt;h2 id="401-を見てすぐに更新しない"&gt;401 を見てすぐに更新しない
+&lt;/h2&gt;&lt;p&gt;Spring Security 側で想定する発行者と接続先の環境が一致しているかを先に確認します。別環境のトークンを使っている場合、同じ発行者に再発行を頼んでも解決しません。ログにトークン本体は残さず、サーバーの判定理由とリクエスト ID を照合します。&lt;/p&gt;
+&lt;h2 id="失敗した-promise-を次の操作に持ち越さない"&gt;失敗した Promise を次の操作に持ち越さない
+&lt;/h2&gt;&lt;p&gt;以下は Node.js で試せる模擬処理です。更新中の Promise を共有し、成功時も失敗時も finally で参照を外します。認証サーバーには接続しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-javascript" data-lang="javascript"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;let&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;pending&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;let&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;calls&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;function&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;refreshOnce&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;refresh&lt;/span&gt;) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; (&lt;span style="color:#f92672"&gt;!&lt;/span&gt;&lt;span style="color:#a6e22e"&gt;pending&lt;/span&gt;) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;pending&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; Promise.&lt;span style="color:#a6e22e"&gt;resolve&lt;/span&gt;().&lt;span style="color:#a6e22e"&gt;then&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;refresh&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; .&lt;span style="color:#66d9ef"&gt;finally&lt;/span&gt;(() =&amp;gt; { &lt;span style="color:#a6e22e"&gt;pending&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;undefined&lt;/span&gt;; });
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;pending&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;async&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;function&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;demo&lt;/span&gt;() {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;fail&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; () =&amp;gt; { &lt;span style="color:#a6e22e"&gt;calls&lt;/span&gt;&lt;span style="color:#f92672"&gt;++&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;throw&lt;/span&gt; Error(&lt;span style="color:#e6db74"&gt;&amp;#34;expired&amp;#34;&lt;/span&gt;); };
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;group&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; Promise.&lt;span style="color:#a6e22e"&gt;allSettled&lt;/span&gt;(
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; [&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;].&lt;span style="color:#a6e22e"&gt;map&lt;/span&gt;(() =&amp;gt; &lt;span style="color:#a6e22e"&gt;refreshOnce&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;fail&lt;/span&gt;))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; );
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;console&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;log&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;calls&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;group&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;map&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;x&lt;/span&gt; =&amp;gt; &lt;span style="color:#a6e22e"&gt;x&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;status&lt;/span&gt;).&lt;span style="color:#a6e22e"&gt;join&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;,&amp;#34;&lt;/span&gt;));
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;refreshOnce&lt;/span&gt;(() =&amp;gt; { &lt;span style="color:#a6e22e"&gt;calls&lt;/span&gt;&lt;span style="color:#f92672"&gt;++&lt;/span&gt;; });
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;console&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;log&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;calls&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;demo&lt;/span&gt;().&lt;span style="color:#66d9ef"&gt;catch&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;console&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;error&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;1 rejected,rejected,rejected
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;1 行目の 1 は更新関数の呼び出し回数です。待っていた 3 件はすべて失敗します。2 行目が 2 なら、次の独立した操作では新しい処理が始まっています。finally の行を外すと、失敗済みの Promise が再利用されて 2 行目には到達しません。&lt;/p&gt;
+&lt;h2 id="アプリに組み込む前の確認"&gt;アプリに組み込む前の確認
+&lt;/h2&gt;&lt;p&gt;更新要求そのものは再試行の対象から外します。更新に失敗した場合は再ログインを案内し、成功した場合も元の要求の再送は最大 1 回に制限します。注文などの書き込みは、重複防止の仕組みを確認するまで自動再送しません。この例が共有する範囲は同じ JavaScript 実行環境だけです。別タブや別利用者のセッションには使い回せません。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html" target="_blank" rel="noopener"
+ &gt;Spring Security · JWT Resource Server&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

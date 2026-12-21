@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Should you inspect chmod or chown? Read the file owner first"
 description: "If edits work but replacement fails, inspect the parent directory. An editor that creates and renames a temporary file needs more than write permission on the existing file."
-tags: ["chmod", "chown", "linux-permissions"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/chmod/", "/tags/chmod/page/1/", "/tags/chown/", "/tags/chown/page/1/", "/tags/linux-permissions/", "/tags/linux-permissions/page/1/"]
 ---
 
 If edits work but replacement fails, inspect the parent directory. An editor that creates and renames a temporary file needs more than write permission on the existing file.

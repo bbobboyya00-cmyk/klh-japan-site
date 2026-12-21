@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Pod を作り直した後、設定とデータはどこに残るか"
 description: "一つの設定値と一つの保存ファイルを選び、Pod の外にある参照元をたどります。設定を配布する仕組みと書き込み結果の保存先を分けると、消えた理由を絞れます。"
-tags: ["Kubernetes", "ConfigMap", "PVC"]
+tags: ["Kubernetes", "Storage", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/configmap/", "/tags/configmap/page/1/", "/tags/pvc/", "/tags/pvc/page/1/"]
 ---
 
 一つの設定値と一つの保存ファイルを選び、Pod の外にある参照元をたどります。設定を配布する仕組みと書き込み結果の保存先を分けると、消えた理由を絞れます。

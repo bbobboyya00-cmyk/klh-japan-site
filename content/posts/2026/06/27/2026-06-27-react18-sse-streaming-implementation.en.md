@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Repeated SSE messages after reopening a React screen"
 description: "A repeated notification can come from two deliveries on one connection or a subscription left behind by a previous screen."
-tags: ["React", "SSE"]
+tags: ["React", "HTTP", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/sse/", "/tags/sse/page/1/"]
 ---
 
 A repeated notification can come from two deliveries on one connection or a subscription left behind by a previous screen.

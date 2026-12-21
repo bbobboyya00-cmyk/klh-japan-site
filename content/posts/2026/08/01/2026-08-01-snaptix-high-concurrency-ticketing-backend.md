@@ -6,7 +6,7 @@ draft: false
 image: ""
 description: "SQLite と Python で条件付き UPDATE の有無を比較します。"
 categories: ["Backend Architecture"]
-tags: ["SQLite", "Python", "SQL"]
+tags: ["Python", "SQLite", "SQL", "Database"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T06:00:00+09:00
 ---

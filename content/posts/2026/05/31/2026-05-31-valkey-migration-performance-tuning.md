@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Redis と Valkey を比較する前に、100 件のサンプルで p99 と最大値の違いを確かめます。"
 categories: ["Backend Architecture"]
-tags: ["Valkey", "Redis", "latency"]
+tags: ["Redis", "Latency"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/valkey/", "/tags/valkey/page/1/"]
 ---
 
 「移行後は半分以上のリクエストが速くなった。それでも遅いという問い合わせが来る」。こんなときは、移行前後で同じ時間帯の応答時間を並べ、遅い側の数件に何が起きたかを調べます。

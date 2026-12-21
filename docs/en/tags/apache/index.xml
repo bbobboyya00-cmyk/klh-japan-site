@@ -1,151 +1,52 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/apache/</link><description>Recent content in Apache on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/apache/index.xml" rel="self" type="application/rss+xml"/><item><title>When Apache logs only the NGINX address</title><link>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;Compare the connection peer and forwarded address. Limit trust to known proxy hops and never treat a client-supplied forwarding header as proof of identity.&lt;/p&gt;
-
- &lt;blockquote&gt;
- &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
-
- &lt;/blockquote&gt;
-&lt;h2 id="system-topology-and-design-specifications"&gt;System Topology and Design Specifications
-&lt;/h2&gt;&lt;p&gt;The edge proxy and backend web server communicate within the same private segment (&lt;code&gt;192.168.20.0/24&lt;/code&gt;).&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Edge Proxy Node&lt;/b&gt;&lt;/li&gt;
-&lt;li&gt;OS: Rocky Linux 9&lt;/li&gt;
-&lt;li&gt;Internal IP: &lt;code&gt;192.168.20.11&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;Role: Port 80/443 listener, TLS termination, HTTP/2 negotiation, header rewriting&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Backend Node&lt;/b&gt;&lt;/li&gt;
-&lt;li&gt;OS: CentOS 7 (legacy)&lt;/li&gt;
-&lt;li&gt;Internal IP: &lt;code&gt;192.168.20.12&lt;/code&gt;&lt;/li&gt;
-&lt;li&gt;Role: Apache (&lt;code&gt;httpd&lt;/code&gt;), PHP runtime, request processing over plain HTTP (Port 80)&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Domain Resolution&lt;/b&gt;: The target FQDN (&lt;code&gt;edge.example.com&lt;/code&gt;) resolves to the edge proxy&amp;rsquo;s IP.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="backend-web-server-baseline-configuration-centos-7-legacy"&gt;Backend Web Server Baseline Configuration (CentOS 7 (legacy))
-&lt;/h2&gt;&lt;p&gt;On the backend node (&lt;code&gt;192.168.20.12&lt;/code&gt;), direct external HTTPS connections are blocked, accepting only internal forwarded traffic from Nginx.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Install packages and deploy verification script&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;yum install -y httpd php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;&amp;lt;?php phpinfo(); ?&amp;gt;&amp;#34;&lt;/span&gt; &amp;gt; /var/www/html/phpinfo.php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Enable and start the service&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable httpd
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start httpd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="edge-reverse-proxy-and-ssl-termination-configuration-rocky-linux-9"&gt;Edge Reverse Proxy and SSL Termination Configuration (Rocky Linux 9)
-&lt;/h2&gt;&lt;p&gt;Install Nginx on the Rocky Linux 9 node (&lt;code&gt;192.168.20.11&lt;/code&gt;) and configure encryption processing, TLS protocol restrictions, request size limits, and reverse proxy parameters to the backend.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf install -y nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Create the VirtualHost configuration file (&lt;code&gt;/etc/nginx/conf.d/edge.example.com.conf&lt;/code&gt;) and define the following directives:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTP listener - Canonical redirect to HTTPS
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;return&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;301&lt;/span&gt; &lt;span style="color:#e6db74"&gt;https://&lt;/span&gt;$host$request_uri;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# HTTPS listener - SSL termination and proxy forwarding
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;443&lt;/span&gt; &lt;span style="color:#e6db74"&gt;ssl&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http2&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;edge.example.com&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# SSL certificate paths
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_certificate&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/etc/letsencrypt/live/example.com/fullchain.pem&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_certificate_key&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/etc/letsencrypt/live/example.com/privkey.pem&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Cipher suites and protocol restrictions
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ssl_protocols&lt;/span&gt; &lt;span style="color:#e6db74"&gt;TLSv1.2&lt;/span&gt; &lt;span style="color:#e6db74"&gt;TLSv1.3&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Increase payload limit (raised from default 1MB to prevent HTTP 413)
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;50m&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://192.168.20.12:80&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Perform a configuration syntax check and reload the daemon:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -t
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl enable nginx
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl start nginx
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="directive-design-intent"&gt;Directive Design Intent
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;code&gt;ssl_protocols TLSv1.2 TLSv1.3;&lt;/code&gt;: Explicitly disables SSLv3, TLS 1.0, and TLS 1.1 with known vulnerabilities, maintaining Forward Secrecy.&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;client_max_body_size 50m;&lt;/code&gt;: Relaxes buffer restrictions to prevent &lt;code&gt;HTTP 413 Request Entity Too Large&lt;/code&gt; errors caused by the default value (1MB) during file uploads.&lt;/li&gt;
-&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;&lt;/code&gt;: Appends the client&amp;rsquo;s original source IP address to the HTTP header chain, passing it transparently downstream.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="restoring-real-ip-addresses-with-mod_remoteip-apache"&gt;Restoring Real IP Addresses with mod_remoteip (Apache)
-&lt;/h2&gt;&lt;p&gt;In traffic routed through a reverse proxy, the source IP recorded in Apache access logs becomes the address of the proxy server (&lt;code&gt;192.168.20.11&lt;/code&gt;). To ensure accuracy in access analysis and audit logs, extract and apply the real IP address using Apache&amp;rsquo;s &lt;code&gt;mod_remoteip&lt;/code&gt; module.&lt;/p&gt;
-&lt;h3 id="1-verifying-module-loading"&gt;1. Verifying Module Loading
-&lt;/h3&gt;&lt;p&gt;In Apache 2.4 on CentOS 7 (legacy), &lt;code&gt;mod_remoteip&lt;/code&gt; is bundled by default. Verify whether it is loaded in the configuration files.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LoadModule remoteip_module modules/mod_remoteip.so
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-modifying-httpdconf-configuration"&gt;2. Modifying httpd.conf Configuration
-&lt;/h3&gt;&lt;p&gt;Add proxy trust configurations and adjust the log format in &lt;code&gt;/etc/httpd/conf/httpd.conf&lt;/code&gt;.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Remote IP Configuration&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Apache on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/apache/</link><description>Recent content in Apache on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/apache/index.xml" rel="self" type="application/rss+xml"/><item><title>When Apache logs only the NGINX address</title><link>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</link><pubDate>Sun, 11 Oct 2026 10:07:10 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-ssl-offload-apache-mod-remoteip/</guid><description>&lt;p&gt;When every Apache request appears to come from one IP, log the connection peer and the interpreted client separately. The two fields tell you whether you counted the proxy or observed an actual concentration of requests.&lt;/p&gt;
+&lt;h2 id="limit-trust-to-one-known-peer"&gt;Limit trust to one known peer
+&lt;/h2&gt;&lt;p&gt;The lab path is client, NGINX, then Apache 2.4. NGINX receives external connections directly and the backend already accepts traffic only from that proxy. A CDN in front or clients using private addresses require separate trust decisions.&lt;/p&gt;
+&lt;p&gt;These are fragments. Replace the documentation address with the actual proxy address seen by Apache. Select a dedicated writable log path.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the existing NGINX location
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inside the Apache virtual host with mod_remoteip loaded&lt;/span&gt;
 &lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPHeader X-Forwarded-For
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPInternalProxy &lt;span style="color:#ae81ff"&gt;192.168.20.11&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Log Format Adjustments (Change from %h to %a)&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# -------------------------------------------------------------&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;%a %l %u %t \&amp;#34;%r\&amp;#34; %&amp;gt;s %b \&amp;#34;%{Referer}i\&amp;#34; \&amp;#34;%{User-Agent}i\&amp;#34;&amp;#34;&lt;/span&gt; combined
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;%a %l %u %t \&amp;#34;%r\&amp;#34; %&amp;gt;s %b&amp;#34;&lt;/span&gt; common
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;By explicitly registering the edge proxy&amp;rsquo;s internal IP (&lt;code&gt;192.168.20.11&lt;/code&gt;) in &lt;code&gt;RemoteIPInternalProxy&lt;/code&gt;, only the &lt;code&gt;X-Forwarded-For&lt;/code&gt; header forwarded by that proxy is trusted, discarding malicious external header spoofing (IP Spoofing). Additionally, change the LogFormat directive from &lt;code&gt;%h&lt;/code&gt;, which represents the direct TCP connection source, to &lt;code&gt;%a&lt;/code&gt;, which indicates the resolved client IP.&lt;/p&gt;
-&lt;p&gt;After applying the configuration, restart the Apache service:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl restart httpd
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="troubleshooting"&gt;Troubleshooting
-&lt;/h2&gt;&lt;p&gt;Common friction points during the initial deployment of a reverse proxy configuration and verification procedures:&lt;/p&gt;
-&lt;h3 id="1-http-502-bad-gateway-is-returned"&gt;1. HTTP 502 Bad Gateway Is Returned
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Cause&lt;/b&gt;: Outbound network connections from Nginx may be denied by SELinux policies on the edge proxy (Rocky 9), or the port may not be listening on the backend (&lt;code&gt;192.168.20.12:80&lt;/code&gt;).&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Verification Procedure&lt;/b&gt;:&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Check SELinux HTTP network permissions&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;getsebool httpd_can_network_connect
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Review policy before enabling access&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h3 id="2-real-ip-is-not-reflected-on-apache-proxy-ip-continues-to-be-displayed"&gt;2. Real IP Is Not Reflected on Apache, Proxy IP Continues to Be Displayed
-&lt;/h3&gt;&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Cause&lt;/b&gt;: Incorrect IP definition in &lt;code&gt;RemoteIPInternalProxy&lt;/code&gt;, or intermediate header name mismatch with &lt;code&gt;X-Forwarded-For&lt;/code&gt;.&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Verification Procedure&lt;/b&gt;: Verify via browser or &lt;code&gt;curl&lt;/code&gt; using PHP environment variable output (&lt;code&gt;phpinfo.php&lt;/code&gt;) whether the value of &lt;code&gt;$_SERVER['HTTP_X_FORWARDED_FOR']&lt;/code&gt; accurately reaches the backend.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="system-operation-verification-logs"&gt;System Operation Verification Logs
-&lt;/h2&gt;&lt;p&gt;Protocol verification logs with all services operational:&lt;/p&gt;
-&lt;h3 id="listener-and-forwarding-test-on-proxy-node"&gt;Listener and Forwarding Test on Proxy Node
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# ss -tulpn | grep -E &amp;#39;:(80|443)&amp;#39;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=6))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:443 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=15234,fd=7))
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@proxy-node ~]# curl -I -k https://edge.example.com/phpinfo.php
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: nginx/1.20.1
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Sun, 11 Oct 2026 04:12:05 GMT
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/html; charset=UTF-8
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="access-log-verification-on-backend-node"&gt;Access Log Verification on Backend Node
-&lt;/h3&gt;&lt;p&gt;Output of &lt;code&gt;/var/log/httpd/access_log&lt;/code&gt; when accessed from a client (e.g., public IP &lt;code&gt;203.0.113.45&lt;/code&gt;):&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[root@backend-node ~]# tail -n 1 /var/log/httpd/access_log
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;203.0.113.45 - - [11/Oct/2026:13:12:05 +0900] &amp;#34;GET /phpinfo.php HTTP/1.0&amp;#34; 200 45124 &amp;#34;-&amp;#34; &amp;#34;curl/7.88.1&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;It can be confirmed that the client&amp;rsquo;s real source IP address (&lt;code&gt;203.0.113.45&lt;/code&gt;) is properly recorded in the leading field (&lt;code&gt;%a&lt;/code&gt;).&lt;/p&gt;
-&lt;h2 id="configuration-notes"&gt;Configuration Notes
-&lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Scaling to a Backend Cluster&lt;/b&gt;: When transitioning from single-host forwarding to a redundant configuration, define an &lt;code&gt;upstream&lt;/code&gt; block in Nginx and configure health checks and balancing algorithms.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;upstream&lt;/span&gt; &lt;span style="color:#e6db74"&gt;backend_cluster&lt;/span&gt; {
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server&lt;/span&gt; 192.168.20.12:&lt;span style="color:#ae81ff"&gt;80&lt;/span&gt; &lt;span style="color:#e6db74"&gt;max_fails=3&lt;/span&gt; &lt;span style="color:#e6db74"&gt;fail_timeout=10s&lt;/span&gt;;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Add backend nodes here
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Integrating Security Layers&lt;/b&gt;: By integrating a WAF (Web Application Firewall) into the edge proxy layer, the architecture can evolve to inspect and block malicious request parameters and injection attacks before reaching the backend.&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="further-reading"&gt;Further reading
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RemoteIPTrustedProxy &lt;span style="color:#ae81ff"&gt;192.0.2.10&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;LogFormat &lt;span style="color:#e6db74"&gt;&amp;#34;peer=%{c}a client=%a status=%&amp;gt;s&amp;#34;&lt;/span&gt; peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CustomLog logs/peercheck.log peercheck
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;At this single edge NGINX overwrites an incoming forwarding header. Review inheritance of &lt;code&gt;proxy_set_header&lt;/code&gt; and preserve necessary settings such as Host at the same level.&lt;/p&gt;
+&lt;h2 id="read-two-fields-for-one-request"&gt;Read two fields for one request
+&lt;/h2&gt;&lt;p&gt;Run &lt;code&gt;nginx -t&lt;/code&gt; and &lt;code&gt;apachectl configtest&lt;/code&gt; on the complete configurations before applying them in staging. Send an ordinary request and compare the result with these illustrative cases.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Peer&lt;/th&gt;
+ &lt;th&gt;Client&lt;/th&gt;
+ &lt;th&gt;Interpretation&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;198.51.100.24&lt;/td&gt;
+ &lt;td&gt;The connection peer and forwarded address are distinguishable&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;192.0.2.10&lt;/td&gt;
+ &lt;td&gt;Check header delivery, trust configuration and the actual route&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Unexpected&lt;/td&gt;
+ &lt;td&gt;Any&lt;/td&gt;
+ &lt;td&gt;Investigate other intermediaries or direct access first&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;%{c}a&lt;/code&gt; identifies the peer. &lt;code&gt;%a&lt;/code&gt; reflects address processing by the module. The change can affect &lt;code&gt;Require ip&lt;/code&gt;, so verify access decisions before and after the change. Remove temporary logging after the test and keep identifying data private.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
 &lt;/h2&gt;&lt;ul&gt;
 &lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html" target="_blank" rel="noopener"
- &gt;httpd.apache.org · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+ &gt;Apache · mod_remoteip&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header" target="_blank" rel="noopener"
+ &gt;NGINX · proxy_set_header&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/nginx-proxy-pass-host-header-preservation/" &gt;Why the upstream sees an internal Host after NGINX forwarding&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/nginx-reverse-proxy-apache-rocky-linux/" &gt;Resolve an Apache and NGINX listener conflict on Rocky Linux&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item><item><title>Tomcat works behind Apache until login redirects to a 404</title><link>https://klifehack.com/en/p/apache-tomcat-mod-proxy-integration/</link><pubDate>Wed, 23 Sep 2026 10:20:39 +0900</pubDate><guid>https://klifehack.com/en/p/apache-tomcat-mod-proxy-integration/</guid><description>&lt;p&gt;If the landing page works but login fails, trace the initial proxy mapping and the following redirect as separate requests.&lt;/p&gt;
 &lt;h2 id="trace-one-path-mapping"&gt;Trace one path mapping
 &lt;/h2&gt;&lt;p&gt;This excerpt assumes Apache and Tomcat share a host. It illustrates path mapping only.&lt;/p&gt;
@@ -157,7 +58,164 @@
 &lt;p&gt;If a link or script navigates back to /service/, check the public base URL in the application. Rewriting response headers does not repair links in HTML.&lt;/p&gt;
 &lt;p&gt;Further reading · &lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_proxy.html" target="_blank" rel="noopener"
  &gt;httpd.apache.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/nginx-proxy-pass-host-header-preservation/" &gt;Why the upstream sees an internal Host after NGINX forwarding&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Check existing Certbot schedules before adding a second one on Ubuntu</title><link>https://klifehack.com/en/p/ubuntu-letsencrypt-apache-ssl/</link><pubDate>Sun, 07 Jun 2026 10:06:30 +0900</pubDate><guid>https://klifehack.com/en/p/ubuntu-letsencrypt-apache-ssl/</guid><description>&lt;p&gt;Before adding a cron entry for an Apache certificate, identify which scheduler already starts the renewal process.&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/nginx-proxy-pass-host-header-preservation/" &gt;Why the upstream sees an internal Host after NGINX forwarding&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Resolve an Apache and NGINX listener conflict on Rocky Linux</title><link>https://klifehack.com/en/p/nginx-reverse-proxy-apache-rocky-linux/</link><pubDate>Mon, 07 Sep 2026 10:03:59 +0900</pubDate><guid>https://klifehack.com/en/p/nginx-reverse-proxy-apache-rocky-linux/</guid><description>&lt;p&gt;Record each address and port pair. Separate the public entry point from the local upstream and check whether Apache needs to listen beyond loopback.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;p&gt;This article outlines the configuration procedure and operational considerations for an architecture targeting a Rocky Linux 9 environment, where an existing Apache HTTP Server (httpd) is migrated to the backend (port 8080) and Nginx (port 80) is introduced and integrated at the frontend as a reverse proxy.&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;+----------------------------------------------+
+ | Rocky Linux 9 |
+ | |
+[ Client ] ------&amp;gt;| [ Port 80: Nginx ] |
+ (Browser) HTTP | | |
+ | | proxy_pass (Internal Forwarding) |
+ | v |
+ | [ Port 8080: Apache HTTP Server ] |
+ | | |
+ | +--&amp;gt; VirtualHost: site-a.example.com |
+ +----------------------------------------------+
+&lt;/code&gt;&lt;/pre&gt;&lt;hr&gt;
+&lt;h2 id="1-apache-port-migration-tcp-80---8080"&gt;1. Apache Port Migration (TCP 80 -&amp;gt; 8080)
+&lt;/h2&gt;&lt;p&gt;When running Nginx and Apache on the same OS instance under default configurations, a bind conflict on the standard HTTP port (TCP 80) (&lt;code&gt;EADDRINUSE: Address already in use&lt;/code&gt;) occurs. To terminate external traffic with Nginx, change the listening port on the Apache side to 8080.&lt;/p&gt;
+&lt;h3 id="11-changing-the-global-listen-configuration"&gt;1.1 Changing the Global Listen Configuration
+&lt;/h3&gt;&lt;p&gt;Edit the Apache main configuration file &lt;code&gt;/etc/httpd/conf/httpd.conf&lt;/code&gt;.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/httpd/conf/httpd.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Before change: Listen 80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Listen &lt;span style="color:#ae81ff"&gt;127.0.0.1&lt;/span&gt;:8080
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="12-synchronizing-virtualhost-configuration"&gt;1.2 Synchronizing VirtualHost Configuration
+&lt;/h3&gt;&lt;p&gt;Update existing VirtualHost definitions (e.g., &lt;code&gt;/etc/httpd/conf.d/site-a.conf&lt;/code&gt;) to explicitly specify port 8080 as well.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/httpd/conf.d/site-a.conf&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;VirtualHost&lt;/span&gt; &lt;span style="color:#e6db74"&gt;127.0.0.1:8080&lt;/span&gt;&lt;span style="color:#f92672"&gt;&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ServerName site-a.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ServerAlias www.site-a.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; DocumentRoot &lt;span style="color:#e6db74"&gt;/var/www/site-a&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;lt;Directory&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;/var/www/site-a&amp;#34;&lt;/span&gt;&lt;span style="color:#f92672"&gt;&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; AllowOverride &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Require &lt;span style="color:#66d9ef"&gt;all&lt;/span&gt; granted
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;&amp;lt;/Directory&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ErrorLog logs/site-a_error.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CustomLog logs/site-a_access.log combined
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;/VirtualHost&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="13-service-restart-and-port-bind-verification"&gt;1.3 Service Restart and Port Bind Verification
+&lt;/h3&gt;&lt;p&gt;Restart the &lt;code&gt;httpd&lt;/code&gt; service to apply the configuration and verify that it is listening on port 8080.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep httpd
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Example output:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 127.0.0.1:8080 *:* users:((&amp;#34;httpd&amp;#34;,pid=1234,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="2-installing-nginx-and-configuring-the-reverse-proxy"&gt;2. Installing Nginx and Configuring the Reverse Proxy
+&lt;/h2&gt;&lt;h3 id="21-package-installation-and-automatic-start-configuration"&gt;2.1 Package Installation and Automatic Start Configuration
+&lt;/h3&gt;&lt;p&gt;Install Nginx from the official Rocky Linux 9 repository.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo dnf install -y nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl start nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="22-constructing-the-reverse-proxy-block"&gt;2.2 Constructing the Reverse Proxy Block
+&lt;/h3&gt;&lt;p&gt;Create the proxy configuration file &lt;code&gt;/etc/nginx/conf.d/proxy.conf&lt;/code&gt; under the Nginx configuration directory.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# /etc/nginx/conf.d/proxy.conf
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;site-a.example.com&lt;/span&gt; &lt;span style="color:#e6db74"&gt;www.site-a.example.com&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://127.0.0.1:8080&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# Forward client information
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Role of each directive:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;proxy_pass http://127.0.0.1:8080;&lt;/code&gt;: Relays received requests to the local Apache instance (port 8080).&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header Host $host;&lt;/code&gt;: Preserves the original Host header requested by the client, allowing Apache VirtualHost resolution to function properly.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Real-IP $remote_addr;&lt;/code&gt;: Explicitly transmits the client source IP address to the backend.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;&lt;/code&gt;: Appends the client IP address list routed through the proxy.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_set_header X-Forwarded-Proto $scheme;&lt;/code&gt;: Propagates the original request protocol (http or https).&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="3-adjusting-selinux-policies-and-applying-configuration"&gt;3. Adjusting SELinux Policies and Applying Configuration
+&lt;/h2&gt;&lt;p&gt;In Rocky Linux 9, SELinux is enabled (Enforcing) by default, restricting outbound communication from web server processes to external and internal network sockets. If this restriction is not lifted, communication from Nginx to Apache will be blocked, resulting in a &lt;code&gt;502 Bad Gateway&lt;/code&gt; error.&lt;/p&gt;
+&lt;h3 id="31-persistently-allowing-network-relays"&gt;3.1 Persistently Allowing Network Relays
+&lt;/h3&gt;&lt;p&gt;Enable &lt;code&gt;httpd_can_network_connect&lt;/code&gt; using the &lt;code&gt;setsebool&lt;/code&gt; command.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-syntax-check-and-service-reload"&gt;3.2 Syntax Check and Service Reload
+&lt;/h3&gt;&lt;p&gt;Verify configuration file syntax, then reload the service.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="example-output"&gt;Example output
+&lt;/h2&gt;&lt;p&gt;Check port bindings and HTTP header responses to confirm that the proxy functions properly.&lt;/p&gt;
+&lt;h3 id="41-checking-port-bind-status"&gt;4.1 Checking Port Bind Status
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep -E &lt;span style="color:#e6db74"&gt;&amp;#39;80|8080&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Example output:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:((&amp;#34;nginx&amp;#34;,pid=5678,fd=6))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 511 127.0.0.1:8080 *:* users:((&amp;#34;httpd&amp;#34;,pid=1234,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-verifying-http-response-connectivity"&gt;4.2 Verifying HTTP Response Connectivity
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -I -H &lt;span style="color:#e6db74"&gt;&amp;#34;Host: site-a.example.com&amp;#34;&lt;/span&gt; http://127.0.0.1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Example output:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: nginx/1.20.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Mon, 07 Sep 2026 09:00:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html; charset=UTF-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Connection: keep-alive
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="5-troubleshooting"&gt;5. Troubleshooting
+&lt;/h2&gt;&lt;h3 id="51-nginx-startup-failure-job-for-nginxservice-failed"&gt;5.1 Nginx Startup Failure (&lt;code&gt;Job for nginx.service failed&lt;/code&gt;)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Cause&lt;/b&gt;: Occurs when Nginx is started while Apache is still occupying port 80.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Verification and Recovery Procedure&lt;/b&gt;:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Identify the listener on port 80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep :80
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Check httpd configuration before restarting&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl start nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="52-502-bad-gateway-error"&gt;5.2 502 Bad Gateway Error
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Cause 1&lt;/b&gt;: The backend Apache server is stopped or not responding on the specified port (8080).&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Cause 2&lt;/b&gt;: Connection from Nginx to the internal port is denied by SELinux.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Verification and Recovery Procedure&lt;/b&gt;:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Check Apache status&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl status httpd
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inspect SELinux flags&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo getsebool httpd_can_network_connect
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Review the policy before enabling this flag&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo setsebool -P httpd_can_network_connect &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Inspect the Nginx error log&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo tail -n &lt;span style="color:#ae81ff"&gt;20&lt;/span&gt; /var/log/nginx/error.log
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="6-operational-notes"&gt;6. Operational Notes
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Preserving Header Transparency&lt;/b&gt;: In a proxied architecture, consider implementing &lt;code&gt;remoteip_module&lt;/code&gt; (&lt;code&gt;RemoteIPHeader X-Forwarded-For&lt;/code&gt;) on the Apache side to prevent client IPs logged in Apache access logs from being replaced with &lt;code&gt;127.0.0.1&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Architectural Scalability&lt;/b&gt;: Consolidating the frontend with Nginx allows for easy future expansion, such as TLS termination (integration with Let&amp;rsquo;s Encrypt / Certbot), direct serving of static content, and rate limiting configurations.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://httpd.apache.org/docs/2.4/bind.html" target="_blank" rel="noopener"
+ &gt;httpd.apache.org · bind&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/apache-tomcat-mod-proxy-integration/" &gt;Tomcat works behind Apache until login redirects to a 404&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Check existing Certbot schedules before adding a second one on Ubuntu</title><link>https://klifehack.com/en/p/ubuntu-letsencrypt-apache-ssl/</link><pubDate>Sun, 07 Jun 2026 10:06:30 +0900</pubDate><guid>https://klifehack.com/en/p/ubuntu-letsencrypt-apache-ssl/</guid><description>&lt;p&gt;Before adding a cron entry for an Apache certificate, identify which scheduler already starts the renewal process.&lt;/p&gt;
 &lt;h2 id="separate-the-timer-from-the-service-history"&gt;Separate the timer from the service history
 &lt;/h2&gt;&lt;p&gt;This example assumes systemd. Adapt the unit names to the first listing. Snap deployments may use different names.&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl list-timers --all | grep -i certbot

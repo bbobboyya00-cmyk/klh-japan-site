@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "Run the same absolute script path from two directories and compare the result."
 categories: ["Linux System Admin"]
-tags: ["cron", "Linux", "shell"]
+tags: ["Cron", "Linux"]
 author: "K-Life Hack"
+aliases: ["/tags/shell/", "/tags/shell/page/1/"]
 ---
 
 An absolute path to a script selects the file to execute. A relative path inside that script, such as `./state.txt`, still starts from the working directory. An SSH session where you already changed into the project can hide the difference.

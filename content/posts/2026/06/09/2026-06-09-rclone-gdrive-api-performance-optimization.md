@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "rclone の照合が成功しても転送先に余分なファイルがある理由"
 description: "バックアップに必要なファイルがすべてあることと、二つのフォルダーの内容が一致することは別です。Google Drive の小さな検証用フォルダーで違いを確認します。"
-tags: ["rclone", "backup"]
+tags: ["Backup"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/rclone/", "/tags/rclone/page/1/"]
 ---
 
 バックアップに必要なファイルがすべてあることと、二つのフォルダーの内容が一致することは別です。Google Drive の小さな検証用フォルダーで違いを確認します。

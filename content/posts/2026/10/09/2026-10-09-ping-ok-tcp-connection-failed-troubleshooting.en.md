@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Ping works but HTTPS is slow: subtract the curl timings"
 description: "A ping response cannot tell you how long an HTTPS request spent resolving a name, connecting or waiting for data. Split one request into intervals."
-tags: ["Linux", "TCP", "HTTP"]
-aliases: ["/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/", "/p/network-protocols-request-lifecycle-analysis/"]
+tags: ["Linux", "TCP", "Networking", "HTTP", "TLS", "Latency"]
+aliases: ["/p/network-protocols-request-lifecycle-analysis/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Why Proxmox backup transfer size differs from restore size"
 description: "Pick a backup with a small transfer. Distinguish new chunks sent from the full logical restore size and test opening a restored file in isolation."
-tags: ["proxmox-backup"]
+tags: ["Backup", "Storage"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/proxmox-backup/", "/tags/proxmox-backup/page/1/"]
 ---
 
 Pick a backup with a small transfer. Distinguish new chunks sent from the full logical restore size and test opening a restored file in isolation.

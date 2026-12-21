@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Keycloak の復旧訓練で PostgreSQL のダンプをどう点検するか"
 description: "夜間バックアップのファイルが存在しても、ログインできる状態まで戻せるかは別の問題です。訓練を始める前に、成功条件を三つに分けます。"
-tags: ["Keycloak", "PostgreSQL", "backup"]
+tags: ["PostgreSQL", "Backup", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/keycloak/", "/tags/keycloak/page/1/"]
 ---
 
 夜間バックアップのファイルが存在しても、ログインできる状態まで戻せるかは別の問題です。訓練を始める前に、成功条件を三つに分けます。

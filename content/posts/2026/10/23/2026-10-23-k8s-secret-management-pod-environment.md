@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Kubernetes Secret 更新後に環境変数が古いままになる理由"
 description: "Secret を変更した時刻と、値を読み込んだコンテナの起動時刻を比較します。まず、環境変数として渡しているのかファイルとして渡しているのかを確認します。"
-tags: ["Kubernetes", "Secret"]
+tags: ["Kubernetes", "Access-Control", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/secret/", "/tags/secret/page/1/"]
 ---
 
 Secret を変更した時刻と、値を読み込んだコンテナの起動時刻を比較します。まず、環境変数として渡しているのかファイルとして渡しているのかを確認します。
