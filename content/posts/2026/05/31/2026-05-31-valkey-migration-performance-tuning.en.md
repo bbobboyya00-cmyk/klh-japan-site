@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Use 100 synthetic observations to distinguish p99 from the maximum before comparing Redis and Valkey."
 categories: ["Backend Architecture"]
-tags: ["Valkey", "Redis", "latency"]
+tags: ["Redis", "Latency"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/valkey/", "/tags/valkey/page/1/"]
 ---
 
 A dashboard shows a lower median after migration, yet users report long pauses. Start by separating the slowest requests from the rest of the workload.

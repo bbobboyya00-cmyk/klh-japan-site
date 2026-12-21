@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "同時に失敗した 3 件のリクエストを使い、更新処理が失敗した後に再び呼び出せるかを調べます。"
 categories: ["Backend Architecture"]
-tags: ["Spring-Security", "React", "JWT"]
+tags: ["JWT", "React", "Spring-Boot", "Authentication"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/spring-security/", "/tags/spring-security/page/1/"]
 ---
 
 画面を開くとプロフィール、通知、設定の取得が同時に始まるとします。3 件が続けて 401 を返したとき、開発者ツールで最初に数えたいのは更新用の通信です。

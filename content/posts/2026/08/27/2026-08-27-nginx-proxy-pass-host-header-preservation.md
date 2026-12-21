@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "NGINX の転送後に Host が内部名になるとき"
 description: "公開 URL から生成したリンクが内部名になる場合は、受信時と転送時の Host とスキームを比較します。転送する名前は許可したドメインに限定します。"
-tags: ["nginx", "proxy-pass", "proxy-set-header"]
+tags: ["NGINX", "Reverse-Proxy", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/proxy-pass/", "/tags/proxy-pass/page/1/", "/tags/proxy-set-header/", "/tags/proxy-set-header/page/1/"]
 ---
 
 公開 URL から生成したリンクが内部名になる場合は、受信時と転送時の Host とスキームを比較します。転送する名前は許可したドメインに限定します。

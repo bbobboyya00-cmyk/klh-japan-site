@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Separate OpenFeign base URL errors from path mismatches"
 description: "Record the actual method and path at a test receiver. A prefix repeated in the base URL and method mapping can produce a different endpoint than intended."
-tags: ["spring-cloud-openfeign", "spring-boot", "feignclient"]
+tags: ["Spring-Boot", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/spring-cloud-openfeign/", "/tags/spring-cloud-openfeign/page/1/", "/tags/feignclient/", "/tags/feignclient/page/1/"]
 ---
 
 Record the actual method and path at a test receiver. A prefix repeated in the base URL and method mapping can produce a different endpoint than intended.

@@ -1,4 +1,144 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Networking on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/networking/</link><description>Recent content in Networking on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/networking/index.xml" rel="self" type="application/rss+xml"/><item><title>通信が遅いとき、パケットを保存する前に見る三つの値</title><link>https://klifehack.com/p/linux-network-diagnostics-packet-analysis/</link><pubDate>Thu, 29 Oct 2026 10:51:09 +0900</pubDate><guid>https://klifehack.com/p/linux-network-diagnostics-packet-analysis/</guid><description>&lt;p&gt;通信が遅いという報告を受けたら、まず調査対象の時刻、サーバー、インターフェースを固定します。通信本文を記録せずに確認できる項目があります。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Networking on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/networking/</link><description>Recent content in Networking on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/networking/index.xml" rel="self" type="application/rss+xml"/><item><title>Mac 上の Caddy に外からだけ接続できない場合</title><link>https://klifehack.com/p/macbook-docker-caddy-tls-reverse-proxy/</link><pubDate>Thu, 05 Nov 2026 10:44:19 +0900</pubDate><guid>https://klifehack.com/p/macbook-docker-caddy-tls-reverse-proxy/</guid><description>&lt;p&gt;同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="アーキテクチャ構成とトラフィックフロー"&gt;アーキテクチャ構成とトラフィックフロー
+&lt;/h2&gt;&lt;p&gt;パブリックドメインへのリクエストは、以下の順序でコンテナ内部のアプリケーション層へルーティングされます。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[クライアントブラウザ]
+ │
+ ▼
+[パブリックDNS解決] (Gabia Aレコード)
+ │
+ ▼
+[パブリックWAN IP] (ISPルーター / ゲートウェイ)
+ │
+ ▼
+[ポートフォワーディング処理] (外部 80/443 -&amp;gt; MacBook LAN IP)
+ │
+ ▼
+[MacBook ホストOS] (ホームサーバー)
+ │
+ ▼
+[Caddy リバースプロキシコンテナ] (ポート 80 / 443 / 443 UDP)
+ │
+ ▼
+[アプリケーションコンテナ] (Bridge Network: custom-proxy)
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="1-ネットワークインフラとポートフォワーディング"&gt;1. ネットワークインフラとポートフォワーディング
+&lt;/h2&gt;&lt;p&gt;ローカルネットワーク内のMacBookはDHCPによりプライベートIPv4アドレスを割り当てられています。外部からのトラフィックをMacBookへ到達させるには、ISPルーター（ゲートウェイ）でポートフォワーディングを設定する必要があります。&lt;/p&gt;
+&lt;h3 id="パブリックwan-ipの確認とdouble-natのチェック"&gt;パブリックWAN IPの確認とDouble NATのチェック
+&lt;/h3&gt;&lt;p&gt;MacBookのターミナルで以下のコマンドを実行し、外部に露出しているパブリックIPv4アドレスを取得します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl ifconfig.me
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ルーターの管理画面にログインし、表示されているWAN IPアドレスが &lt;code&gt;curl ifconfig.me&lt;/code&gt; の出力結果と一致することを確認します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Double NATの注意事項&lt;/b&gt;: ルーターのWAN IPと &lt;code&gt;ifconfig.me&lt;/code&gt; の結果が異なる場合、上位に別のモデムやルーターが存在するDouble NAT構成となっています。この場合、上位ゲートウェイ側でもポートフォワーディングを設定しなければ、外部からのパケットがMacBookに到達しません。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="ルーターのポート転送ルール"&gt;ルーターのポート転送ルール
+&lt;/h3&gt;&lt;p&gt;ルーターの管理画面にて以下の転送ルールを追加します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;HTTP&lt;/b&gt;: 外部ポート &lt;code&gt;80&lt;/code&gt; -&amp;gt; MacBookのプライベートIP / 内部ポート &lt;code&gt;80&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;HTTPS&lt;/b&gt;: 外部ポート &lt;code&gt;443&lt;/code&gt; -&amp;gt; MacBookのプライベートIP / 内部ポート &lt;code&gt;443&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4 id="ポート80開放の必要性"&gt;ポート80開放の必要性
+&lt;/h4&gt;&lt;p&gt;アプリケーションがHTTPS（443）のみを使用する場合でも、ポート &lt;code&gt;80&lt;/code&gt; は開放しておく必要があります。CaddyはACME（Automated Certificate Management Environment）プロトコルを用いてLet&amp;rsquo;s Encrypt / ZeroSSLからTLS証明書を自動取得します。このHTTP-01チャレンジの検証プロセスにおいて、認証局がドメインのポート &lt;code&gt;80&lt;/code&gt; にアクセスするためです。&lt;/p&gt;
+&lt;h2 id="2-dnsレコードの設定と伝播検証"&gt;2. DNSレコードの設定と伝播検証
+&lt;/h2&gt;&lt;p&gt;パブリックDNSサービス（Gabiaなど）の管理コンソールから、取得したパブリックIPv4アドレスを指向するAレコードを設定します。&lt;/p&gt;
+&lt;h3 id="設定するdnsレコード"&gt;設定するDNSレコード
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;ホスト &lt;code&gt;@&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;ホスト &lt;code&gt;www&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;ホスト &lt;code&gt;*&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt; (サブドメイン用ワイルドカード)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="dns伝播の検証"&gt;DNS伝播の検証
+&lt;/h3&gt;&lt;p&gt;設定したレコードが正しく反映されているかを &lt;code&gt;dig&lt;/code&gt; ユーティリティで確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ローカルのデフォルトDNSで検索&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig +short app.example.com A
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# CloudflareのパブリックDNS (1.1.1.1) に対して直接問い合わせ&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;NXDOMAIN&lt;code&gt;や&lt;/code&gt;SERVFAIL` が返される場合は、DNSレコードの伝播が完了していません。応答がルーターのパブリックIPアドレスと一致するまで待機します。&lt;/p&gt;
+&lt;h2 id="3-dockerおよびcaddyによるリバースプロキシ構成"&gt;3. DockerおよびCaddyによるリバースプロキシ構成
+&lt;/h2&gt;&lt;p&gt;NginxではTLS証明書の取得や自動更新に &lt;code&gt;certbot&lt;/code&gt; や外部タイマーを組み合わせる必要がありますが、CaddyはACMEを用いた証明書の要求・検証・自動更新を単体で完結させます。&lt;/p&gt;
+&lt;h3 id="docker-composeyml-の定義"&gt;&lt;code&gt;docker-compose.yml&lt;/code&gt; の定義
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;caddy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy:2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy-server&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;restart&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;unless-stopped&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;80:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443/udp&amp;#34;&lt;/span&gt; &lt;span style="color:#75715e"&gt;# HTTP/3 (QUIC) サポート用&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./Caddyfile:/etc/caddy/Caddyfile:ro&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/caddy:/data&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/config:/config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;custom-proxy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;external&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="インフラ設定上の留意点"&gt;インフラ設定上の留意点
+&lt;/h4&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;外部ネットワーク (&lt;code&gt;external: true&lt;/code&gt;)&lt;/b&gt;:
+&lt;code&gt;custom-proxy&lt;/code&gt; ネットワークを事前にCLIから手動作成しておくことで、他の独立した &lt;code&gt;docker-compose.yml&lt;/code&gt; プロジェクトから発行されたバックエンドコンテナも同一のプロキシネットワークに参加させることができます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker network create custom-proxy
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;TLSデータの永続化 (&lt;code&gt;./data/caddy&lt;/code&gt;)&lt;/b&gt;:
+&lt;code&gt;/data&lt;/code&gt; ボリュームには取得した証明書や秘密鍵、ACMEアカウント情報が保存されます。このディレクトリを削除すると、コンテナ再起動のたびに新規の証明書を発行することになり、Let&amp;rsquo;s Encryptの重複発行レートリミット（Rate Limit）に達して一時的にアクセス不可となる危険性があります。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id="caddyfile-の作成とルーティング設定"&gt;&lt;code&gt;Caddyfile&lt;/code&gt; の作成とルーティング設定
+&lt;/h3&gt;&lt;p&gt;プロキシ動作を確認するためのテスト用 &lt;code&gt;Caddyfile&lt;/code&gt; を作成します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;respond&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;Home Server is running!&amp;#34;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;200&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;コンテナを起動します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker-compose up -d
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実運用環境でバックエンドアプリケーションコンテナへ転送する場合は、以下のように &lt;code&gt;reverse_proxy&lt;/code&gt; ディレクティブを設定します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;reverse_proxy&lt;/span&gt; my-app:&lt;span style="color:#ae81ff"&gt;3000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;これで &lt;code&gt;app.example.com&lt;/code&gt; へのHTTP/HTTPSアクセスは、Docker内部ネットワーク &lt;code&gt;custom-proxy&lt;/code&gt; 上の &lt;code&gt;my-app&lt;/code&gt; コンテナの &lt;code&gt;3000&lt;/code&gt; 番ポートへ自動的にプロキシされます。&lt;/p&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-hairpin-nat-nat-loopback-による接続障害"&gt;1. Hairpin NAT (NAT Loopback) による接続障害
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;問題現象&lt;/b&gt;: 外部ネットワーク（モバイルセルラー回線等）からはドメイン経由で正常にアクセスできるが、同一LAN内のデバイスから &lt;code&gt;https://app.example.com&lt;/code&gt; にアクセスするとタイムアウトや接続エラーが発生する。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: 市販のルーターが Hairpin NAT（NAT Loopback）に対応していない場合、LAN内部のクライアントがルーター自身のパブリックIP宛てに送ったパケットを内部へ折り返して転送できず、パケットが破棄されます。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;解決手順と対処法&lt;/b&gt;:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;接続検証は必ず外部ネットワーク（モバイルデータ通信やテザリング）から実施してください。&lt;/li&gt;
+&lt;li&gt;LAN内部からのアクセスにおいては、ローカルDNSサーバー（Pi-hole等）や hosts ファイルでドメイン名をMacBookのプライベートIPへ直接解決させるスプリットDNS構成をとることで回避できます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-システム稼働状態および検証ログ"&gt;2. システム稼働状態および検証ログ
+&lt;/h3&gt;&lt;p&gt;システム構築後のネットワークソケット状態、Dockerコンテナ状態、DNSレスポンス、HTTPレスポンスの出力結果例は以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --format &amp;#34;table {{.Names}}	{{.Status}}	{{.Ports}}&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAMES STATUS PORTS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;caddy-server Up 12 minutes 0.0.0.0:80-&amp;gt;80/tcp, 0.0.0.0:443-&amp;gt;443/tcp, 0.0.0.0:443-&amp;gt;443/udp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep -E &amp;#39;:(80|443)&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;203.0.113.42
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I https://app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: Caddy
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/plain; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Thu, 05 Nov 2026 10:15:30 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://caddyserver.com/docs/automatic-https" target="_blank" rel="noopener"
+ &gt;caddyserver.com · automatic https&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/aws-ec2-certbot-ssl-setup/" &gt;EC2 で Certbot が更新したのに古い証明書が表示されるとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>通信が遅いとき、パケットを保存する前に見る三つの値</title><link>https://klifehack.com/p/linux-network-diagnostics-packet-analysis/</link><pubDate>Thu, 29 Oct 2026 10:51:09 +0900</pubDate><guid>https://klifehack.com/p/linux-network-diagnostics-packet-analysis/</guid><description>&lt;p&gt;通信が遅いという報告を受けたら、まず調査対象の時刻、サーバー、インターフェースを固定します。通信本文を記録せずに確認できる項目があります。&lt;/p&gt;
 &lt;h2 id="linux-で障害の前後を比較する"&gt;Linux で障害の前後を比較する
 &lt;/h2&gt;&lt;p&gt;iproute2 がある対象ホストで、平常時と遅延時に同じコマンドを使います。コンテナ内とホスト側の値は別々に扱います。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip -s link show
@@ -10,4 +150,536 @@
 &lt;p&gt;待受が消えていればサービスの起動履歴へ、待受があり接続後だけ遅ければアプリの処理時間へ進みます。端末の時計がずれていれば、先に時刻差を補正します。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://man7.org/linux/man-pages/man8/ss.8.html" target="_blank" rel="noopener"
  &gt;man7.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;ping は通るのに HTTPS が遅い。curl の時間を引き算する&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;ping は通るのに HTTPS が遅い。curl の時間を引き算する&lt;/a&gt;&lt;/p&gt;</description></item><item><title>ping は通るのに HTTPS が遅い。curl の時間を引き算する</title><link>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</link><pubDate>Fri, 09 Oct 2026 10:46:32 +0900</pubDate><guid>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</guid><description>&lt;p&gt;ping への応答では、ブラウザが名前を解決し、接続し、最初のデータを受け取るまでの時間は分かりません。1 回の HTTPS 要求を区間に分けます。&lt;/p&gt;
+&lt;h2 id="応答本文を保存せずに時刻を取る"&gt;応答本文を保存せずに時刻を取る
+&lt;/h2&gt;&lt;p&gt;管理している公開テスト用 URL に置き換えます。プロキシやリダイレクトのない新規接続を想定し、同じ端末から測ります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -sS -o /dev/null --max-time &lt;span style="color:#ae81ff"&gt;10&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -w &lt;span style="color:#e6db74"&gt;&amp;#39;dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} first=%{time_starttransfer} status=%{http_code}\n&amp;#39;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; https://example.com/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="例002006015065-秒"&gt;例：0.02、0.06、0.15、0.65 秒
+&lt;/h2&gt;&lt;p&gt;各数値は開始時からの累積です。説明用の例では DNS が 0.02 秒、TCP 接続までの追加時間が 0.04 秒、TLS 完了までがさらに 0.09 秒です。&lt;/p&gt;
+&lt;p&gt;最初の応答まではさらに 0.50 秒あります。この区間には通信時間も含まれるため、サーバーの処理時間そのものとは言えません。アクセスログの処理時間と照合してください。&lt;/p&gt;
+&lt;p&gt;接続失敗では後続の値がゼロになる場合があります。その場合は引き算をせず、curl のエラーと最後に完了した段階を記録します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener"
+ &gt;curl.se&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Transit Gateway を通る通信で戻り経路がないとき</title><link>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</link><pubDate>Wed, 07 Oct 2026 10:25:41 +0900</pubDate><guid>https://klifehack.com/p/multi-cloud-bgp-transit-gateway/</guid><description>&lt;p&gt;送信元と宛先のネットワークを一組選びます。往路と復路を別々に書き、各接続の関連付け先と伝播先を混同していないか見直します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-マルチクラウドネットワークにおける課題と解決策"&gt;1. マルチクラウドネットワークにおける課題と解決策
+&lt;/h2&gt;&lt;h3 id="a-ネットワーク管理の複雑化"&gt;A. ネットワーク管理の複雑化
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;課題:&lt;/b&gt; クラウドフットプリントの拡大に伴い、AWSの多数のVPCやAzureのVNetにおける個別のルートテーブル管理が断片化します。この「ルーティングのスパゲッティ化」は、中央集中型のポリシー適用やセキュリティ監査、障害発生時の平均復旧時間（MTTR）の長期化を招きます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;解決策:&lt;/b&gt; ハブ＆スポーク型ネットワークトポロジの導入。AWS Transit Gatewayなどの集中型トランジットハブを活用することで、ルーティングロジックを統合し、クロスプラットフォーム間のトラフィック制御を一元化します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="b-動的bgpルーティングとトランジットゲートウェイの統合"&gt;B. 動的BGPルーティングとトランジットゲートウェイの統合
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;課題:&lt;/b&gt; 静的ルーティングではリンク障害に動的に適応できず、トラフィックの迂回に手動介入が必要となり、重大なダウンタイムが発生します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;解決策:&lt;/b&gt; 動的BGPルーティングとトランジットゲートウェイの統合。BGPにより、マルチクラウド境界を越えたリアルタイムのルート伝播と経路選択が可能になります。AWS TGW、Azure ExpressRoute Gateway、GCP Cloud Router間でBGPセッションを確立することで、最適な経路を動的に学習し、自動パス冗長化と高速なフェイルオーバーを実現します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="c-専用線接続cross-cloud-direct-connectの活用"&gt;C. 専用線接続（Cross-Cloud Direct Connect）の活用
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;課題:&lt;/b&gt; パブリックインターネット経由のVPN接続は、インターネットの混雑、パケットロス、ジッター、およびセキュリティ上の脆弱性の影響を受けやすくなります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;解決策:&lt;/b&gt; コロケーション施設（Equinix、Megaportなど）を介してAWS Direct Connect、Azure ExpressRoute、GCP Dedicated Interconnectを相互にブリッジし、パブリックインターネットを完全にバイパスします。これにより、広帯域（1 Gbps〜100 Gbps）、低遅延、および高いデータプライバシーを確保します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="2-比較分析-従来構成as-is-vs-次世代構成to-be"&gt;2. 比較分析: 従来構成（AS-IS） vs. 次世代構成（TO-BE）
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;比較項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;従来の静的ルーティング＆VPN（AS-IS）&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;現代的なマルチクラウド設計（TO-BE）&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ネットワークトポロジ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;複雑なフルメッシュ接続（VPC間/VNet間）。ノード数増加に伴い管理コストが指数関数的に増大。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;AWS Transit Gateway等のクラウドネイティブハブを中心としたシンプルな&lt;b&gt;ハブ＆スポーク&lt;/b&gt;構成。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ルーティングの柔軟性&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的ルートテーブルの手動更新が必要。リンク障害時の切り替えに遅延が発生。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;動的BGPルーティングによるリアルタイムの経路計算、ルート伝播、および自動フェイルオーバー。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;帯域幅と通信安定性&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;パブリックインターネット経由のIPSec VPNに依存。トラフィック急増時にパケットロスや遅延が発生。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;専用プライベート回線（Direct Connect / ExpressRoute）により、インターネットをバイパスした安定帯域を確保。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;拡張性（スケーラビリティ）&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;新規リージョンやクラウドの追加時に、ネットワークトポロジとセキュリティグループの再設計が必要。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;モジュラー設計。既存のトランジットハブに新しいVPC/VNetをアタッチするだけで、既存通信に影響を与えず拡張可能。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;hr&gt;
+&lt;h2 id="3-技術仕様と実装構成例"&gt;3. 技術仕様と実装構成例
+&lt;/h2&gt;&lt;p&gt;オンプレミスまたはコロケーションルータ（FRRouting: FRR）において、AWS Transit GatewayおよびAzure ExpressRouteと動的BGPピアリングを確立するための本番環境仕様の設定例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;! FRRouting Configuration for Multi-Cloud BGP Peering
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;router bgp 65001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; bgp router-id 192.168.1.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; no bgp default ipv4-unicast
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; coalesce-time 1000
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ! AWS Transit Gateway Peers
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 remote-as 64512
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 description AWS-TGW-Primary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 remote-as 64512
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 description AWS-TGW-Secondary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ! Azure ExpressRoute Gateway Peer
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 remote-as 12076
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 description Azure-ExpressRoute-Gateway
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; address-family ipv4 unicast
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; network 10.100.0.0/16
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 route-map AWS-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.1 route-map AWS-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 route-map AWS-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 169.254.100.5 route-map AWS-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; !
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 activate
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 route-map AZURE-IN in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; neighbor 10.0.0.2 route-map AZURE-OUT out
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit-address-family
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list LOCAL-SUBNETS permit 10.100.0.0/16
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list AWS-ALLOWED-IN permit 172.16.0.0/12 ge 12 le 24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip prefix-list AZURE-ALLOWED-IN permit 10.200.0.0/16 ge 16 le 24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AWS-OUT permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list LOCAL-SUBNETS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AWS-IN permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list AWS-ALLOWED-IN
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AZURE-OUT permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list LOCAL-SUBNETS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; set as-path prepend 65001 65001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;route-map AZURE-IN permit 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; match ip address prefix-list AZURE-ALLOWED-IN
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;!
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="4-問題の切り分け"&gt;4. 問題の切り分け
+&lt;/h2&gt;&lt;h3 id="a-bgp-asnの競合と重複"&gt;A. BGP ASNの競合と重複
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; マルチクラウド環境でプライベートASN（64512〜65534）を設計する際、異なるクラウドプロバイダーやオンプレミス拠点で同一のASNを重複して割り当ててしまうと、BGPのループ防止機能（AS-Pathによるループ検知）によりルートが拒否され、通信断が発生します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; クラウドおよびオンプレミス全体を網羅する一元的なASN管理台帳を作成し、重複を排除します。AWS TGW（デフォルト: 64512）とオンプレミス（例: 65001）で明確にASNを分離します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="b-ルートリークとルーティングループ"&gt;B. ルートリークとルーティングループ
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; AWSから学習したルートを、フィルタリングなしにそのままAzureに再広告（Advertise）してしまうと、クラウド間で意図しないトランジットトラフィックが発生し、回線帯域の逼迫やルーティングループを引き起こします。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; 境界ルータにおいて、プレフィックスリスト（&lt;code&gt;prefix-list&lt;/code&gt;）およびルートマップ（&lt;code&gt;route-map&lt;/code&gt;）を厳格に適用します。自組織が所有するローカルプレフィックスのみを広告し、他クラウドから学習したルートは再広告しないようインバウンド・アウトバウンド双方でフィルタリングを徹底します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="c-非対称ルーティングasymmetric-routing"&gt;C. 非対称ルーティング（Asymmetric Routing）
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;事象:&lt;/b&gt; 送信トラフィックがAWS Direct Connect経由で送信され、返りのトラフィックがAzure ExpressRouteを経由するような非対称ルーティングが発生すると、ステートフルファイアウォールによってパケットが破棄されます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; BGPの &lt;code&gt;AS-Path Prepending&lt;/code&gt; を使用して、バックアップ経路のASパス長を意図的に引き伸ばし、優先経路（プライマリパス）を明示的に制御します。また、必要に応じて &lt;code&gt;Local Preference&lt;/code&gt; を調整し、送信トラフィックの経路を固定します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="5-運用検証コマンドとステータス確認"&gt;5. 運用検証コマンドとステータス確認
+&lt;/h2&gt;&lt;p&gt;設計した動的BGPルーティングが正常に機能しているか、以下の検証コマンドを用いてステータスを確認します。&lt;/p&gt;
+&lt;h3 id="bgpネイバー接続状態の確認"&gt;BGPネイバー接続状態の確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# show ip bgp summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;IPv4 Unicast Summary:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BGP router identifier 192.168.1.1, local AS number 65001 vrf default
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BGP table version 4
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;RIB entries 7, using 1344 bytes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Peers 3, using 61 KiB
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Neighbor V AS MsgRcvd MsgSent TblVer InQ OutQ Up/Down State/PfxRcd PfxSnt
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;169.254.100.1 4 64512 1420 1425 0 0 0 23:14:05 5 1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;169.254.100.5 4 64512 1418 1422 0 0 0 23:12:10 5 1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;10.0.0.2 4 12076 980 985 0 0 0 08:45:12 8 1
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="学習したbgpルートの確認"&gt;学習したBGPルートの確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# show ip route bgp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Codes: K - kernel route, C - connected, S - static, R - RIP,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; B - BGP, O - OSPF, IA - OSPF inter area,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; V - VPNv4, NHRP - Next Hop Resolution Protocol
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;B&amp;gt;* 172.16.0.0/16 [20/0] via 169.254.100.1, eth1, weight 1, 23:14:10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; * via 169.254.100.5, eth2, weight 1, 23:12:15
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;B&amp;gt;* 10.200.0.0/16 [20/0] via 10.0.0.2, eth3, weight 1, 08:45:17
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="経路追跡による対称性の確認"&gt;経路追跡による対称性の確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ traceroute 172.16.10.100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;traceroute to 172.16.10.100 (172.16.10.100), 30 hops max, 60 byte packets
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 1 192.168.1.254 (192.168.1.254) 0.421 ms 0.388 ms 0.352 ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2 169.254.100.1 (169.254.100.1) 2.114 ms 2.085 ms 2.051 ms
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 3 172.16.10.100 (172.16.10.100) 3.452 ms 3.411 ms 3.389 ms
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
+&lt;h2 id="6-運用時の注意点"&gt;6. 運用時の注意点
+&lt;/h2&gt;&lt;p&gt;マルチクラウドにおける動的ルーティングの導入は、単に接続性を確保するだけでなく、運用の簡素化と障害復旧の自動化を実現するための基盤です。BGPキープアライブタイマーやホールドタイムの最適化（例: BFD（Bidirectional Forwarding Detection）の併用）を行うことで、物理リンク障害発生時にミリ秒単位での高速フェイルオーバーが可能になります。プレフィックスフィルタリングの標準化とASパス制御を徹底し、予測可能で堅牢なマルチクラウドネットワークを維持することが、インフラ全体の信頼性を担保する鍵となります。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/tgw/tgw-route-tables.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · tgw route tables&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/bgp-session-troubleshooting-fsm-analysis/" &gt;BGP が Established なのに経路が見えないとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>AWS の通信制御と Cisco ACL で戻りの通信を追う</title><link>https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/</link><pubDate>Thu, 03 Sep 2026 10:17:20 +0900</pubDate><guid>https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/</guid><description>&lt;p&gt;HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。&lt;/p&gt;
+&lt;h2 id="aclの処理パイプラインと評価ロジック"&gt;ACLの処理パイプラインと評価ロジック
+&lt;/h2&gt;&lt;p&gt;ACLは、送信元IP、宛先IP、プロトコル種別（IP, TCP, UDP, ICMPなど）、送信元および宛先ポート番号を基準としてパケットをフィルタリングします。その評価処理は以下の3つの原則に基づいて実行されます。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;トップダウン評価（Top-Down Processing）:&lt;/b&gt; リストの上先頭エントリ（または小さいシーケンス番号）から順に評価されます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ファーストマッチによる処理確定（First Match Termination）:&lt;/b&gt; パケットが条件に一致した時点で、設定されたアクション（&lt;code&gt;permit&lt;/code&gt; または &lt;code&gt;deny&lt;/code&gt;）が実行され、以降のルール評価は即座に終了します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;暗黙の拒否（Implicit Deny Any）:&lt;/b&gt; リストの末尾には明示的に記述されない拒否ルール（&lt;code&gt;deny ip any any&lt;/code&gt;）が存在します。すべてのエントリに一致しなかったパケットは自動的に破棄されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ 受信パケット ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 1: 条件一致を判定 │──(一致)──► [ アクション実行: Permit / Deny ] ──► (評価終了)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Rule 2: 条件一致を判定 │──(一致)──► [ アクション実行: Permit / Deny ] ──► (評価終了)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; :
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │ (不一致)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌─────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ Implicit Deny Any (末尾) │───────────► [ パケット破棄 (Drop) ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└─────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="ネットワーク層aclの分類と配置原則"&gt;ネットワーク層ACLの分類と配置原則
+&lt;/h2&gt;&lt;p&gt;CiscoネットワークアーキテクチャにおけるACLは、標準ACLと拡張ACLに大別されます。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;属性 / 方式&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;標準ACL (Standard ACL)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;拡張ACL (Extended ACL)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;評価対象&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元IPアドレスのみ&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元/宛先IPアドレス、プロトコル、ポート番号&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;制御粒度&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;送信元単位の大まかな遮断&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プロトコル・ポート単位の細粒度な制御&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;番号範囲&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;1–99&lt;/code&gt;, &lt;code&gt;1300–1999&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;100–199&lt;/code&gt;, &lt;code&gt;2000–2699&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;配置推奨位置&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;宛先付近に配置:&lt;/b&gt; 送信元のみで判定するため、送信元付近に置くと他宛先の正当な通信まで遮断するリスクがある。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;送信元付近に配置:&lt;/b&gt; 送信元と宛先の両方を判定できるため、送信元近くで不要トラフィックを破棄し、中継回線の帯域浪費を防ぐ。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h3 id="ワイルドカードマスクのビット判定"&gt;ワイルドカードマスクのビット判定
+&lt;/h3&gt;&lt;p&gt;ACLではサブネットマスクの反転形式であるワイルドカードマスクが使用されます。2進数において &lt;code&gt;0&lt;/code&gt; は「そのビットが完全に一致すること」を要求し、&lt;code&gt;1&lt;/code&gt; は「無視（任意の値）」として扱われます。&lt;/p&gt;
+&lt;p&gt;例として、サブネット &lt;code&gt;192.168.1.0&lt;/code&gt; に対しワイルドカードマスク &lt;code&gt;0.0.0.255&lt;/code&gt; を指定した場合、上位24ビット（&lt;code&gt;192.168.1&lt;/code&gt;）が厳格に比較され、下位8ビットは無視されるため、&lt;code&gt;192.168.1.0&lt;/code&gt; から &lt;code&gt;192.168.1.255&lt;/code&gt; までのアドレス空間全体がマッチング対象となります。&lt;/p&gt;
+&lt;h2 id="クラウド環境におけるフィルタリングaws-naclとセキュリティグループ"&gt;クラウド環境におけるフィルタリング：AWS NACLとセキュリティグループ
+&lt;/h2&gt;&lt;p&gt;AWS VPC環境では、サブネット境界と仮想マシン境界（ENI）の2層でパケットフィルタリングが実行されます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Internet / VPC Traffic
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 第1防衛線: Network ACL (NACL) │ ◄── サブネット境界 (ステートレス)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ 第2防衛線: Security Group (SG) │ ◄── ENI / ホスト境界 (ステートフル)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ▼
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;┌────────────────────────────────────────┐
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;│ ターゲットインスタンス: Amazon EC2 │
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;└────────────────────────────────────────┘
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;比較項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;ネットワークACL (NACL)&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;セキュリティグループ (SG)&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;適用スコープ&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;サブネット境界&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ENI (Elastic Network Interface) / リソース単位&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;状態追跡&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ステートレス:&lt;/b&gt; インバウンドとアウトバウンドを個別に評価。戻りトラフィック用ルールの定義が必須。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ステートフル:&lt;/b&gt; コネクションを追跡。許可されたインバウンド通信の戻りパケットは自動的に許可。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;ルール評価エンジン&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;番号順によるトップダウン評価（ファーストマッチ）。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;全ルールを集約評価。&lt;b&gt;許可ルールのみ&lt;/b&gt;定義可能（明示的なDenyは不可）。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;役割&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;サブネット単位の粗いトラフィック境界制御。&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;インスタンス単位の細粒度なアクセス制御。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;ステートレスなNACLでは、クライアントからWebサーバへのHTTPリクエスト（インバウンド宛先ポート80）を許可した場合でも、サーバからクライアントへのレスポンス（アウトバウンド宛先エフェメラルポート）がアウトバウンドルールで明示的に許可されていない場合、通信はドロップされます。&lt;/p&gt;
+&lt;h2 id="cisco-iosにおけるaclの実装手順"&gt;Cisco IOSにおけるACLの実装手順
+&lt;/h2&gt;&lt;h3 id="標準aclの設定とインターフェース適用"&gt;標準ACLの設定とインターフェース適用
+&lt;/h3&gt;&lt;p&gt;送信元サブネット &lt;code&gt;192.168.10.0/24&lt;/code&gt; からの通信のみを許可する標準ACLの定義例です。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router# configure terminal
+Router(config)# access-list 10 permit 192.168.10.0 0.0.0.255
+Router(config)# access-list 10 deny any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 10 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;p&gt;インターフェースに対する &lt;code&gt;in&lt;/code&gt; パラメータは、ルータがパケットを受信しルーティング決定を行う前に評価を実行することを意味します。&lt;code&gt;out&lt;/code&gt; はルーティング完了後、インターフェースから送信される直前に評価します。&lt;/p&gt;
+&lt;h3 id="拡張aclによるwebトラフィック制御"&gt;拡張ACLによるWebトラフィック制御
+&lt;/h3&gt;&lt;p&gt;送信元 &lt;code&gt;192.168.10.0/24&lt;/code&gt; からWebサーバ &lt;code&gt;10.0.0.10&lt;/code&gt; 宛てのHTTP（TCP/80）トラフィックのみを許可する設定です。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# access-list 100 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq 80
+Router(config)# access-list 100 deny ip any any
+Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# ip access-group 100 in
+Router(config-if)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="管理アクセス制御vtyライン"&gt;管理アクセス制御（VTYライン）
+&lt;/h3&gt;&lt;p&gt;ルータ自体の管理プレーン（SSH/Telnet）へのアクセスを制限する場合、インターフェース用の &lt;code&gt;ip access-group&lt;/code&gt; ではなく、仮想端末ライン上で &lt;code&gt;access-class&lt;/code&gt; コマンドを使用します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# line vty 0 4
+Router(config-line)# access-class 10 in
+Router(config-line)# exit
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-シャドーイングルールshadowingによる意図しない通信許可"&gt;1. シャドーイングルール（Shadowing）による意図しない通信許可
+&lt;/h3&gt;&lt;p&gt;広範な許可ルールを上位に配置すると、下位の遮断ルールが無視される事象が発生します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;誤った設定例:&lt;/b&gt;&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;192.168.1.100&lt;code&gt;からの通信は1行目の&lt;/code&gt;permit any` に一致し、2行目の拒否ルールは評価されません。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;修正手順:&lt;/b&gt;
+より具体的な条件（特定ホストやサブネット）を上位に記述します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 deny host 192.168.1.100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;access-list 10 permit any
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-暗黙の拒否による正当なトラフィックの遮断"&gt;2. 暗黙の拒否による正当なトラフィックの遮断
+&lt;/h3&gt;&lt;p&gt;単一のホストを拒否する目的で &lt;code&gt;deny&lt;/code&gt; ルールのみを記述すると、末尾の暗黙の拒否によって全トラフィックが破棄されます。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;! 誤り: 他の全通信が暗黙的にドロップされる
+Router(config)# access-list 10 deny host 192.168.1.100
+
+! 修正: 遮断対象外の通信を明示的に許可
+Router(config)# access-list 10 permit any
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="検証とステータス確認コマンド"&gt;検証とステータス確認コマンド
+&lt;/h3&gt;&lt;p&gt;ACLの適用状況と各ルールのマッチカウンタ（ヒット数）を確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show access-lists
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Standard IP access list 10
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 deny 192.168.1.100 (15 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 permit any (1420 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Extended IP access list 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 10 permit tcp 192.168.10.0 0.0.0.255 host 10.0.0.10 eq www (8340 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 20 deny ip any any (120 matches)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Router# show ip interface gigabitEthernet 0/0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;GigabitEthernet0/0 is up, line protocol is up
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Internet address is 192.168.10.1/24
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Broadcast address is 255.255.255.255
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Address determined by setup command
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; MTU is 1500 bytes
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Helper address is not set
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Directed broadcast forwarding is disabled
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Inbound access list is 100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Outbound access list is not set
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;インターフェースからACLのバインドを解除する場合は、インターフェース設定モードで &lt;code&gt;no ip access-group&lt;/code&gt; を実行します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code class="language-cisco" data-lang="cisco"&gt;Router(config)# interface gigabitEthernet 0/0
+Router(config-if)# no ip access-group 100 in
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="運用時の注意点"&gt;運用時の注意点
+&lt;/h2&gt;&lt;p&gt;ACLを設計・運用する際は、以下の原則を厳守する必要があります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;ルールの順序性:&lt;/b&gt; 特定のIP/ポートを評価する具体的なエントリを上位に、広範囲を対象とする一般的なエントリを下位に配置します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ステート性の把握:&lt;/b&gt; クラウドNACLなどのステートレス環境では、戻りパケット用のエフェメラルポート帯域（TCP 1024-65535など）をアウトバウンド側で許可する必要があります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;適用位置と方向:&lt;/b&gt; パケットがルータを通過する際のインターフェース視点（&lt;code&gt;in&lt;/code&gt; / &lt;code&gt;out&lt;/code&gt;）を正確に定義し、標準ACLは宛先近く、拡張ACLは送信元近くに配置します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · vpc network acls&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/linux-firewall-management-implementation-note/" &gt;firewalld の設定が再起動後に変わる。実行時と永続設定の比較&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>TIME_WAIT が多いときに EADDRNOTAVAIL の原因を絞る</title><link>https://klifehack.com/p/linux-tcp-time-wait-eaddrnotavail-optimization/</link><pubDate>Thu, 23 Jul 2026 10:11:52 +0900</pubDate><guid>https://klifehack.com/p/linux-tcp-time-wait-eaddrnotavail-optimization/</guid><description>&lt;p&gt;大量の TIME_WAIT を見ても、すぐにカーネル設定を変える必要はありません。まず失敗した操作が bind か connect かを確認します。&lt;/p&gt;
+&lt;h2 id="アプリと同じネットワーク名前空間で見る"&gt;アプリと同じネットワーク名前空間で見る
+&lt;/h2&gt;&lt;p&gt;Linux で概要、接続例、動的ポート範囲、割り当て済みアドレスを読みます。head は表示例を絞る目的です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -tan state time-wait | head
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat /proc/sys/net/ipv4/ip_local_port_range
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ip -brief address
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="送信元を指定しているか"&gt;送信元を指定しているか
+&lt;/h2&gt;&lt;p&gt;明示した送信元で bind に失敗したら、そのアドレスが実行環境に割り当てられているかを確認します。ホスト側の IP がコンテナ側にもあるとは限りません。&lt;/p&gt;
+&lt;p&gt;自動割り当ての connect なら、同じ宛先への新規接続数、接続プールの利用率、失敗時刻を照合します。範囲内のポート数を全通信の一律の上限とは扱えません。&lt;/p&gt;
+&lt;p&gt;再利用を検討する際は検証環境で同じ要求数を流し、接続作成回数とエラー件数を比較します。待機中のソケット数だけで成否を判断しません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://man7.org/linux/man-pages/man7/ip.7.html" target="_blank" rel="noopener"
+ &gt;man7.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Docker Compose で api には届くのに localhost には届かない理由</title><link>https://klifehack.com/p/docker-compose-networking-service-discovery/</link><pubDate>Fri, 19 Jun 2026 10:16:43 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-networking-service-discovery/</guid><description>&lt;p&gt;同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。&lt;/p&gt;
+&lt;h2 id="検証用のネットワークを作る"&gt;検証用のネットワークを作る
+&lt;/h2&gt;&lt;p&gt;空の検証用フォルダーに compose.yaml として保存します。Docker Compose v2 とイメージを取得できる環境を想定します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;alpine:3.20&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;command&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#34;sleep&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;300&amp;#34;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;api&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;back]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;back&lt;/span&gt;: {}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-分以内に二つの宛先を比べる"&gt;5 分以内に二つの宛先を比べる
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;docker compose up -d&lt;/code&gt; の後、api の起動を待ち、&lt;code&gt;docker compose exec app wget -qO- http://api/&lt;/code&gt; を試します。NGINX のページが返る想定です。&lt;/p&gt;
+&lt;p&gt;次に URL を http://localhost/ に変えます。app 側では sleep しか起動していないので、同じページは返りません。名前解決に失敗する場合は所属ネットワークを比較します。&lt;/p&gt;
+&lt;p&gt;5 分後に app は終了します。検証を終えたら、同じ検証フォルダーで &lt;code&gt;docker compose down&lt;/code&gt; を実行して今回のコンテナとネットワークを片付けます。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/compose/how-tos/networking/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-reverse-proxy-docker-multi-tier/" &gt;Docker の NGINX からバックエンドだけが見えないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>firewalld の設定が再起動後に変わる。実行時と永続設定の比較</title><link>https://klifehack.com/p/linux-firewall-management-implementation-note/</link><pubDate>Sat, 06 Jun 2026 18:07:48 +0900</pubDate><guid>https://klifehack.com/p/linux-firewall-management-implementation-note/</guid><description>&lt;p&gt;昨日は利用できたサービスが再起動後に使えない場合、設定を変更する前に対象のゾーンと二つの設定を比較します。&lt;/p&gt;
+&lt;h2 id="対象のインターフェースから始める"&gt;対象のインターフェースから始める
+&lt;/h2&gt;&lt;p&gt;firewalld を使う Linux が対象です。public は例なので、2 行目で確認した該当ゾーンに置き換えます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --state
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --get-active-zones
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;firewall-cmd --permanent --zone&lt;span style="color:#f92672"&gt;=&lt;/span&gt;public --list-all
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どちらに定義があるか"&gt;どちらに定義があるか
+&lt;/h2&gt;&lt;p&gt;通常の表示だけにある項目は実行時だけの変更かもしれません。永続側だけなら、現時点では反映されていない可能性があります。&lt;/p&gt;
+&lt;p&gt;両方に記載があっても、接続元に応じたゾーンの選択やサービス定義の内容を確認します。ポート欄だけで判断するとサービス名による許可を見落とします。&lt;/p&gt;
+&lt;p&gt;UFW 管理の端末では ufw status verbose から始めます。複数の管理ツールを同時に変更せず、遠隔接続中の再読み込みは復旧経路の確認後に計画します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://firewalld.org/documentation/man-pages/firewall-cmd.html" target="_blank" rel="noopener"
+ &gt;firewalld.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/acl-packet-filtering-mechanics-cisco-aws/" &gt;AWS の通信制御と Cisco ACL で戻りの通信を追う&lt;/a&gt;&lt;/p&gt;</description></item><item><title>BGP が Established なのに経路が見えないとき</title><link>https://klifehack.com/p/bgp-session-troubleshooting-fsm-analysis/</link><pubDate>Thu, 04 Jun 2026 14:24:44 +0900</pubDate><guid>https://klifehack.com/p/bgp-session-troubleshooting-fsm-analysis/</guid><description>&lt;p&gt;隣接関係の成立と経路の採用は別の段階です。目的のプレフィックスを一つ選び、どこまで届いているかを確認します。&lt;/p&gt;
+&lt;h2 id="frrouting-で確認する三つの表示"&gt;FRRouting で確認する三つの表示
+&lt;/h2&gt;&lt;p&gt;FRR の vtysh で、対象 VRF と IPv4 ユニキャストを確認した上で読みます。大きな表では対象プレフィックスに絞ってください。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show bgp summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show bgp ipv4 unicast summary
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;show ip route
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="件数だけで結論を出さない"&gt;件数だけで結論を出さない
+&lt;/h2&gt;&lt;p&gt;セッションが Active のままなら接続先、送信元、TCP の到達性を調べます。ping への無応答だけでは経路の欠落を証明できません。&lt;/p&gt;
+&lt;p&gt;Established で受信件数がゼロなら、アドレスファミリーの有効化、相手側の広告、受信ポリシーを順に確認します。&lt;/p&gt;
+&lt;p&gt;受信済みなら対象経路の next hop と選択状態を調べ、経路表の別プロトコルによる候補と比較します。切り分けのためだけにセッションをリセットする必要はありません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.frrouting.org/en/latest/bgp.html" target="_blank" rel="noopener"
+ &gt;docs.frrouting.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/multi-cloud-bgp-transit-gateway/" &gt;Transit Gateway を通る通信で戻り経路がないとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>プライベートサブネットの EC2 が SSM でオフラインになる場合</title><link>https://klifehack.com/p/aws-ssm-vpc-endpoint-architecture-analysis/</link><pubDate>Wed, 27 May 2026 10:40:20 +0900</pubDate><guid>https://klifehack.com/p/aws-ssm-vpc-endpoint-architecture-analysis/</guid><description>&lt;p&gt;対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。&lt;/p&gt;
+&lt;h2 id="1-vpcエンドポイントの基本概念と設計思想"&gt;1. VPCエンドポイントの基本概念と設計思想
+&lt;/h2&gt;&lt;p&gt;AWS VPCエンドポイントは、Amazon Virtual Private Cloud (VPC) 内のリソースが、パブリックインターネットを経由せずに、サポートされているAWSサービスやVPCエンドポイントサービスにプライベートに接続することを可能にするネットワーク機能です。このアーキテクチャにより、VPCとサービス間のトラフィックはAmazonネットワーク内に留まり、セキュリティとパフォーマンスが向上します。&lt;/p&gt;
+&lt;p&gt;通常、プライベートサブネット内に配置されたEC2インスタンス、ECSタスク、Lambda関数などのリソースは、AWS Systems Manager (SSM)、Amazon S3、Amazon CloudWatch Logs、Amazon ECRなどのサービスにアクセスするためにVPCエンドポイントを利用します。&lt;/p&gt;
+&lt;h3 id="トラフィックフローの論理"&gt;トラフィックフローの論理
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;プライベートサブネットリソース&lt;/code&gt; → &lt;code&gt;AWSサービスAPIコール&lt;/code&gt; → &lt;code&gt;VPCエンドポイント&lt;/code&gt; → &lt;code&gt;AWSサービス&lt;/code&gt;&lt;/p&gt;
+&lt;p&gt;実装において正確に区別すべき4つのコンポーネントは以下の通りです。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;VPCエンドポイント&lt;/b&gt;: プライベート接続機能そのもの。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;VPCエンドポイントサービス名&lt;/b&gt;: 作成時に選択する特定のAWSサービス識別子 (例: &lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt;)。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;プレフィックスリスト&lt;/b&gt;: IPアドレス範囲 (CIDRブロック) のグループを含む管理オブジェクト。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;エンドポイントタイプ&lt;/b&gt;: 基盤となる接続手法 (Interface型またはGateway型)。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="2-ネットワークコンポーネントの比較分析"&gt;2. ネットワークコンポーネントの比較分析
+&lt;/h2&gt;&lt;p&gt;VPCエンドポイントは、Transit Gateway、NAT Gateway、EC2 Instance Connectなど、他のネットワーク機能と目的が異なります。主要な差異は以下の通りです。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;カテゴリ&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;目的&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;代表的なフロー&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;主要な判断基準&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;VPCエンドポイント&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;内部リソースからのAWSサービスへのプライベートアクセス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → VPCE → AWS Service&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;AWSサービスへのアクセスに使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Transit Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;VPC、VPN、Direct Connect間のルーティングハブ&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;VPC ↔ TGW ↔ VPC/オンプレミス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ネットワーク間接続に使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;NAT Gateway&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;プライベートリソースからのインターネット送信&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2 → NAT → Internet&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;インターネットへの外部送信に使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;EIC エンドポイント&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;パブリックIPなしでのEC2へのSSH/RDPアクセス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;User → EIC Endpoint → EC2&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;EC2へのアクセスパスとして使用&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="3-サービス名とプレフィックスリストの厳密な識別"&gt;3. サービス名とプレフィックスリストの厳密な識別
+&lt;/h2&gt;&lt;h3 id="3-1-vpcエンドポイントサービス名の形式"&gt;3-1. VPCエンドポイントサービス名の形式
+&lt;/h3&gt;&lt;p&gt;サービス名は、エンドポイントが接続するAWSサービスを指定するための識別子です。ソウルリージョン (ap-northeast-2) の場合、標準的な形式は &lt;code&gt;com.amazonaws.&amp;lt;region&amp;gt;.&amp;lt;service-code&amp;gt;&lt;/code&gt; となります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssm&lt;/code&gt; (SSM API)&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;com.amazonaws.ap-northeast-2.ssmmessages&lt;/code&gt; (Session Managerデータチャネル)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;ul&gt;
+&lt;li&gt;ssm と ssmmessages を確認し、ec2messages は稼働リージョンとエージェントの版に応じて判断します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="3-2-プレフィックスリスト-prefix-lists"&gt;3-2. プレフィックスリスト (Prefix Lists)
+&lt;/h3&gt;&lt;p&gt;プレフィックスリストは、&lt;code&gt;pl-xxxxxxxx&lt;/code&gt; という形式のIDで管理されるCIDRブロックの集合です。AWS管理のプレフィックスリストは、セキュリティグループやルートテーブルで参照可能ですが、すべてのVPCエンドポイントサービスにプレフィックスリストが存在するわけではありません。主にS3やDynamoDBなどのGateway型エンドポイントで重要な役割を果たします。&lt;/p&gt;
+&lt;h2 id="4-エンドポイントタイプ別の構造的論理"&gt;4. エンドポイントタイプ別の構造的論理
+&lt;/h2&gt;&lt;h3 id="4-1-interface型エンドポイント-aws-privatelink"&gt;4-1. Interface型エンドポイント (AWS PrivateLink)
+&lt;/h3&gt;&lt;p&gt;Interface型エンドポイントは、AWS PrivateLinkを利用します。作成時、指定したサブネット内に&lt;b&gt;エンドポイントENI&lt;/b&gt; (Elastic Network Interface) が生成されます。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;論理&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;TCP 443&lt;/code&gt; → &lt;code&gt;エンドポイントENI&lt;/code&gt; → &lt;code&gt;AWS PrivateLink&lt;/code&gt; → &lt;code&gt;AWSサービス&lt;/code&gt;。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;セキュリティ&lt;/b&gt;: エンドポイントENIにはセキュリティグループをアタッチし、インバウンドトラフィックを制御する必要があります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="4-2-gateway型エンドポイント"&gt;4-2. Gateway型エンドポイント
+&lt;/h3&gt;&lt;p&gt;Gateway型エンドポイントは、ENIやセキュリティグループを使用しません。代わりに、&lt;b&gt;ルートテーブル&lt;/b&gt;を直接変更することで機能します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;メカニズム&lt;/b&gt;: 送信先をAWS管理プレフィックスリスト (例: S3)、ターゲットをVPCエンドポイントID (&lt;code&gt;vpce-xxxxxxxx&lt;/code&gt;) とするルートをルートテーブルに追加します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;論理&lt;/b&gt;: &lt;code&gt;EC2&lt;/code&gt; → &lt;code&gt;ルートテーブル (Dest: S3 Prefix List, Target: VPCE)&lt;/code&gt; → &lt;code&gt;S3/DynamoDB&lt;/code&gt;。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="5-ssm運用におけるインターフェースエンドポイントのセキュリティ設計"&gt;5. SSM運用におけるインターフェースエンドポイントのセキュリティ設計
+&lt;/h2&gt;&lt;p&gt;SSM、Logs、MonitoringなどのサービスはInterface型を使用するため、セキュリティグループの設定が不可欠です。&lt;/p&gt;
+&lt;h3 id="セキュリティグループの標準設定"&gt;セキュリティグループの標準設定
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;インバウンドルール&lt;/b&gt;: ソース (EC2インスタンスのセキュリティグループまたは内部CIDR) からの &lt;b&gt;TCP 443&lt;/b&gt; を許可します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;アウトバンドルール&lt;/b&gt;: 通常は「すべてのトラフィック」を許可しますが、組織のポリシーに応じて制限可能です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;b&gt;注意&lt;/b&gt;: プライベートDNS (Private DNS) を有効にする必要があります。これにより、サービスURLがエンドポイントENIのプライベートIPアドレスに解決されるようになります。&lt;/p&gt;
+&lt;h2 id="6-cliによるインフラ状態の検証手順"&gt;6. CLIによるインフラ状態の検証手順
+&lt;/h2&gt;&lt;p&gt;構成が正しく行われているかを確認するために、以下の手順で検証を実施します。&lt;/p&gt;
+&lt;h3 id="ステップ1-vpcエンドポイントの特定"&gt;ステップ1: VPCエンドポイントの特定
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-vpc-endpoints --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;vpc-xxxxxxxx --query &lt;span style="color:#e6db74"&gt;&amp;#39;VpcEndpoints[*].{ID:VpcEndpointId,Service:ServiceName,Type:VpcEndpointType}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ステップ2-セキュリティグループルールの確認"&gt;ステップ2: セキュリティグループルールの確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;aws ec2 describe-security-group-rules --filters Name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;group-id,Values&lt;span style="color:#f92672"&gt;=&lt;/span&gt;sg-xxxxxxxx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ステップ3-dns解決の確認"&gt;ステップ3: DNS解決の確認
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nslookup ssm.ap-northeast-2.amazonaws.com
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;プライベートDNSが正しく設定されている場合、結果はInterface型エンドポイントENIのプライベートIPアドレスを返します。&lt;/p&gt;
+&lt;h2 id="7-運用時の注意点"&gt;7. 運用時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Interface型&lt;/b&gt;: ENI、セキュリティグループ、プライベートDNSの3点が揃っていることを確認してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Gateway型&lt;/b&gt;: ルートテーブルにプレフィックスリストを宛先とするエントリが存在することを確認してください。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html" target="_blank" rel="noopener"
+ &gt;docs.aws.amazon.com · setup create vpc&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/" &gt;ping は通るのに HTTPS が遅い。curl の時間を引き算する&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

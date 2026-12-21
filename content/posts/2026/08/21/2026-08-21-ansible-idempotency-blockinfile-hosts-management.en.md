@@ -7,177 +7,59 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why Ansible blockinfile inserts the same text twice"
 description: "Compare the second run with identical input. Reusing one marker across loop entries can overwrite a block, while changing the marker between runs can append another copy."
-tags: ["ansible", "blockinfile", "idempotency"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Ansible", "Configuration"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/blockinfile/", "/tags/blockinfile/page/1/", "/tags/idempotency/", "/tags/idempotency/page/1/"]
 ---
 
-Compare the second run with identical input. Reusing one marker across loop entries can overwrite a block, while changing the marker between runs can append another copy.
+Two failures look similar in a play recap. A block may grow a new copy on every run, or the last service may replace all earlier services. In the first case Ansible cannot find the previous boundaries. In the second, multiple items share the same boundaries.
 
-> Logs and figures below illustrate how to interpret the output. Values vary by environment.
+## Run twice with identical input
 
-## Mathematical Definition of Idempotency and the Failure of Imperative Scripts
-
-Idempotency refers to the property where the result of applying an operation once is always equal to the result of applying it multiple times.
-
-`f(f(x)) = f(x)`
-
-In imperative scripts for infrastructure configuration management, text is often simply appended using redirect operators (<code>&gt;&gt;</code>) without evaluating the runtime state, which leads to non-idempotent behavior.
-
-### Verification of Duplication via Shell Scripts
-
-As an example, execute a process that appends an inventory group <code>[tester]</code> to <code>/etc/ansible/hosts</code>.
-
-```bash
-vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" >> /etc/ansible/hosts'
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-[tester]
-192.168.1.13
-```
-
-When running this command again, the identical block is written redundantly because no state verification is performed.
-
-```bash
-vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" >> /etc/ansible/hosts'
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-[tester]
-192.168.1.13
-[tester]
-192.168.1.13
-```
-
-The existence of multiple identical section groups causes parse errors or unexpected pattern overrides in downstream parser processing, posing an operational risk.
-
-## Implementing Declarative Block Management with Ansible
-
-Ansible defines the desired "target state" and applies updates only when differences exist after comparing against the current state of the target node. When inserting and managing multi-line configuration blocks, use the <code>ansible.builtin.blockinfile</code> module.
-
-### Playbook Definition (`./playbook/Ansible_vim.yml`)
+Save `play.yml` in an empty directory. The only target file is the adjacent `sample.conf`. This test needs neither elevated privileges nor an inventory of live machines.
 
 ```yaml
-- name: Ansible_vim
-  hosts: localhost
-  gather_facts: true
-
+- hosts: localhost
+  connection: local
+  gather_facts: false
   tasks:
-    - name: Add ansible hosts
-      ansible.builtin.blockinfile:
-        path: /etc/ansible/hosts
+    - ansible.builtin.blockinfile:
+        path: "{{ playbook_dir }}/sample.conf"
         create: true
-        mode: '0644'
-        marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        block: |
-          [tester]
-          192.168.1.11
-          192.168.1.12
-          192.168.1.13
+        mode: "0600"
+        marker: "# {mark} service {{ item }}"
+        block: "name={{ item }}"
+      loop: [web, worker]
 ```
-
-#### Role of Configuration Parameters
-
-- `path`: Specifies the file path to update.
-- `create`: Allows creating a new file if it does not exist.
-- `mode`: Explicitly sets file permissions.
-- `marker`: Specifies the delimiter string Ansible uses to identify the managed block (default is `# {mark} ANSIBLE MANAGED BLOCK`).
-- `block`: Defines the configuration content to insert as a multi-line literal.
-
-## Execution Verification and State Transition Check
-
-### Initial Run (Applying Diffs)
-
-Execute the Playbook when the specified block does not exist in the target file.
-
-```text
-vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
-
-PLAY [Ansible_vim] *******************************************************************************************************************************************************
-
-TASK [Gathering Facts] ***************************************************************************************************************************************************
-ok: [localhost]
-
-TASK [Add ansible hosts] *************************************************************************************************************************************************
-changed: [localhost]
-
-PLAY RECAP ***************************************************************************************************************************************************************
-localhost                  : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
-```
-
-Checking the file contents confirms that the block is inserted enclosed within marker tags.
-
-```text
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-# BEGIN ANSIBLE MANAGED BLOCK
-[tester]
-192.168.1.11
-192.168.1.12
-192.168.1.13
-# END ANSIBLE MANAGED BLOCK
-```
-
-### Second Run (Demonstrating Idempotency)
-
-Re-run the exact same Playbook.
-
-```text
-vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
-
-PLAY [Ansible_vim] *******************************************************************************************************************************************************
-
-TASK [Gathering Facts] ***************************************************************************************************************************************************
-ok: [localhost]
-
-TASK [Add ansible hosts] *************************************************************************************************************************************************
-ok: [localhost]
-
-PLAY RECAP ***************************************************************************************************************************************************************
-localhost                  : ok=2    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
-```
-
-The task status becomes <code>ok</code> instead of <code>changed</code>, and <code>changed=0</code> is recorded in the <code>PLAY RECAP</code>. This confirms that Ansible compared the content inside the markers with the Playbook definition, detected no diffs, and skipped disk writes.
-
-## Troubleshooting
-### 1. Block Duplication Due to Manual Marker Modification
-
-#### Symptom
-
-If an operator manually edits or deletes <code># BEGIN ANSIBLE MANAGED BLOCK</code> or <code># END ANSIBLE MANAGED BLOCK</code> in the target file, Ansible determines that the managed block does not exist and appends a new managed block at the end, causing duplicate configuration.
-
-#### Remediation Steps
-
-- Do not modify marker lines manually; if changes are needed, centrally manage them by defining custom marker names using the `marker` parameter in the Playbook.
-- If duplication occurs, purge the existing block once by specifying `state: absent` before re-applying.
-
-```yaml
-- name: Clean up corrupt block
-  ansible.builtin.blockinfile:
-    path: /etc/ansible/hosts
-    marker: "# {mark} ANSIBLE MANAGED BLOCK"
-    state: absent
-```
-
-### 2. File Access Permission and SELinux Context Denials
-
-#### Symptom
-
-A <code>Permission denied</code> error occurs if the Playbook execution user lacks write permissions to <code>/etc/ansible/hosts</code>, or if temporary file creation is blocked in an environment where SELinux is enabled.
-
-#### Remediation Steps
-
-- Specify `become: true` during Playbook execution to perform privilege escalation, or verify execution permissions.
-- Verify that the SELinux context of the file is appropriate.
 
 ```bash
-vagrant@Ansible-Server:~$ ls -lZ /etc/ansible/hosts
--rw-r--r--. 1 root root system_u:object_r:etc_t:s0 /etc/ansible/hosts
+ansible-playbook -i localhost, play.yml
+ansible-playbook -i localhost, play.yml
+cat sample.conf
 ```
 
-## Operational Notes
+With ansible-core 2.18.6 the first recap showed `changed=1` and the second showed `changed=0`. The recap counts changed tasks. The one task wrote both blocks.
 
-- It is recommended to use `ansible.builtin.lineinfile` for strict single-line management, and choose either `ansible.builtin.blockinfile` or `ansible.builtin.template` (Jinja2 templates) for cohesive section-level configuration blocks based on the specific use case.
-- When integrating into CI/CD pipelines, incorporating dry-run executions with the `--check` flag to periodically verify that unexpected `changed` statuses do not occur enables early detection of configuration drift.
+```text
+# BEGIN service web
+name=web
+# END service web
+# BEGIN service worker
+name=worker
+# END service worker
+```
 
-## Further reading
+## Remove the service name from the marker
 
-- [docs.ansible.com · blockinfile_module](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
+In a second empty directory we used `marker: "# {mark} service"` and repeated the two runs. The second recap still showed `changed=1`. Only `name=worker` survived. On each run web replaced worker, then worker replaced web again. Comparing the file before and after the second run alone would miss both writes.
+
+Removing `{mark}` itself or putting a changing timestamp in the marker creates a different risk. The module may no longer recognize the previous boundaries and insert another copy.
+
+## Repair on a copy first
+
+Match every opening and closing marker to a service. Choosing a new marker does not remove the old block. Review the diff on a copy, preserve unmanaged lines and check that the second run reports no changes.
+
+## References and next steps
+
+- [Ansible · blockinfile marker](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
 - [Which file does Ansible template validate?](/en/p/ansible-template-jinja2-dynamic-config/)

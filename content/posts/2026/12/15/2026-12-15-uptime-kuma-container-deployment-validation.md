@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Uptime Kuma が自分のサイトだけを監視できないとき"
 description: "ブラウザで開ける URL を監視コンテナでも使えるとは限りません。localhost が指す場所と名前解決の結果を比較し、監視履歴が再作成後も残るかを別に確認します。"
-tags: ["uptime-kuma", "docker", "synthetic-monitoring"]
+tags: ["Docker", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/uptime-kuma/", "/tags/uptime-kuma/page/1/", "/tags/synthetic-monitoring/", "/tags/synthetic-monitoring/page/1/"]
 ---
 
 ブラウザで開ける URL を監視コンテナでも使えるとは限りません。localhost が指す場所と名前解決の結果を比較し、監視履歴が再作成後も残るかを別に確認します。

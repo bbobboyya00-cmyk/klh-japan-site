@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Migrating from Compose: should a database outage restart the application?"
 description: "Restarting every pod during a database outage can concentrate reconnects. Design two independent decisions before moving a Compose service."
-tags: ["Docker", "Kubernetes"]
+tags: ["Docker", "Docker-Compose", "Kubernetes"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

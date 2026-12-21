@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Node.js write returned false. Should you send the same data again?"
 description: "When a slow destination applies backpressure, treating false as a failed write can duplicate the chunk."
-tags: ["Node.js", "streams"]
+tags: ["Node.js", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/streams/", "/tags/streams/page/1/"]
 ---
 
 When a slow destination applies backpressure, treating false as a failed write can duplicate the chunk.

@@ -1,4 +1,340 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Redis on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/redis/</link><description>Recent content in Redis on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/redis/index.xml" rel="self" type="application/rss+xml"/><item><title>Celery Beat の定期処理が二度届くとき</title><link>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Redis on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/redis/</link><description>Recent content in Redis on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/redis/index.xml" rel="self" type="application/rss+xml"/><item><title>同じキーの期限切れで DB への読み取りが集中する場合</title><link>https://klifehack.com/p/redis-cache-stampede-redisson-distributed-lock/</link><pubDate>Thu, 19 Nov 2026 11:35:03 +0900</pubDate><guid>https://klifehack.com/p/redis-cache-stampede-redisson-distributed-lock/</guid><description>&lt;p&gt;同一キーへの同時要求と、異なるキーへの同時要求を分けて数えます。前者はロック取得後の再確認、後者は有効期限の分散が効くかを比較します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-キャッシュパターンの分類と適用基準"&gt;1. キャッシュパターンの分類と適用基準
+&lt;/h2&gt;&lt;p&gt;データの整合性要件や書き込み遅延の許容度に応じて、適切なキャッシュパターンを選択する必要があります。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------------------------+
+| CACHING PATTERNS |
++--------------------------+--------------------------+-----------------------------+
+| Cache-Aside | Write-Through | Write-Back (Write-Behind) |
+| (Read Optimization) | (Consistency First) | (Write Optimization) |
++--------------------------+--------------------------+-----------------------------+
+| 1. App reads Cache | 1. App writes Cache | 1. App writes Cache only |
+| 2. Miss -&amp;gt; Read DB | 2. Cache writes DB | 2. Async batch updates DB |
+| 3. Populate Cache | (Synchronously) | |
++--------------------------+--------------------------+-----------------------------+
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="cache-aside-look-aside"&gt;Cache-Aside (Look-Aside)
+&lt;/h3&gt;&lt;p&gt;読取操作の最適化を目的とした一般的なパターンです。アプリケーションはまずRedisへ問い合わせ、キャッシュミスの発生時にRDBMSからデータを取得してRedisへ書き戻します。Redisノードに障害が発生した場合でもデータベースへフォールバックされるためシステムの可用性は維持されますが、ホットキーのTTL（Time-To-Live）失効時にリクエストが一斉にDBへ到達するトレードオフが存在します。&lt;/p&gt;
+&lt;p&gt;データ更新時には「DBを更新した後にRedisのキーを削除する」順序が標準的ですが、並行読み取りとのレースコンディションを防ぐため、短期間のTTL設定やDelayed Double Deleteパターンの検討が必要となります。&lt;/p&gt;
+&lt;h3 id="write-through"&gt;Write-Through
+&lt;/h3&gt;&lt;p&gt;書き込み操作時にRedisキャッシュとRDBMSへ同期的に更新処理を行います。キャッシュとデータベース間の整合性が高く保たれ、常に最新のデータをキャッシュから提供できます。一方で、全書き込み操作で同期二重書き込みが発生するためレイテンシが増加し、参照されないデータもキャッシュ領域を圧迫する要因となります。&lt;/p&gt;
+&lt;h3 id="write-back-write-behind"&gt;Write-Back (Write-Behind)
+&lt;/h3&gt;&lt;p&gt;アプリケーションはRedisへのみ書き込みを行い、応答を即座に返します。バックグラウンドの非同期プロセスが定期的にバッチ処理でRDBMSへ変更を反映します。高頻度の書き込みトラフィックを吸収する用途に適していますが、非同期処理の完了前にRedisインスタンスがクラッシュした場合、非永続データが永久に失われるリスクがあります。&lt;/p&gt;
+&lt;h2 id="2-redissonによる分散ロックの実装と並行性制御"&gt;2. Redissonによる分散ロックの実装と並行性制御
+&lt;/h2&gt;&lt;p&gt;単一インスタンス上のJava標準ロック（&lt;code&gt;synchronized&lt;/code&gt;や&lt;code&gt;ReentrantLock&lt;/code&gt;）は、複数ノードで構成される分散アプリケーション環境では機能しません。また、RDBMSの悲観的ロック（&lt;code&gt;SELECT &amp;hellip; FOR UPDATE&lt;/code&gt;）は高い並列度において接続プールを急速に消費し、デッドロックの要因となります。&lt;/p&gt;
+&lt;p&gt;RedissonはRedisのシングルスレッドイベントループとPub/Subイベント通知機構を活用し、スピンロックによる無駄なCPU消費を回避しながら安全な分散ロック（&lt;code&gt;RLock&lt;/code&gt;）を提供します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;package&lt;/span&gt; com.example.service;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.redisson.api.RLock;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.redisson.api.RedissonClient;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.stereotype.Service;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.transaction.annotation.Transactional;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; java.util.concurrent.TimeUnit;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;StockService&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;private&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;final&lt;/span&gt; RedissonClient redissonClient;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;private&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;final&lt;/span&gt; ItemRepository itemRepository;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;StockService&lt;/span&gt;(RedissonClient redissonClient, ItemRepository itemRepository) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;this&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;redissonClient&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; redissonClient;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;this&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;itemRepository&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; itemRepository;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;decreaseStock&lt;/span&gt;(Long itemId, &lt;span style="color:#66d9ef"&gt;int&lt;/span&gt; quantity) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; RLock lock &lt;span style="color:#f92672"&gt;=&lt;/span&gt; redissonClient.&lt;span style="color:#a6e22e"&gt;getLock&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;stock:&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; itemId);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;boolean&lt;/span&gt; acquired &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;false&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;try&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;// ロック取得を最大3秒間待機、取得後は5秒後に自動解放&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; acquired &lt;span style="color:#f92672"&gt;=&lt;/span&gt; lock.&lt;span style="color:#a6e22e"&gt;tryLock&lt;/span&gt;(3, 5, TimeUnit.&lt;span style="color:#a6e22e"&gt;SECONDS&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; (&lt;span style="color:#f92672"&gt;!&lt;/span&gt;acquired) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;throw&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; IllegalStateException(&lt;span style="color:#e6db74"&gt;&amp;#34;Lock acquisition timed out for item: &amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; itemId);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;// データベーストランザクションはロック取得の内部境界で実行&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; executeDecreaseTransactional(itemId, quantity);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; } &lt;span style="color:#66d9ef"&gt;catch&lt;/span&gt; (InterruptedException e) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Thread.&lt;span style="color:#a6e22e"&gt;currentThread&lt;/span&gt;().&lt;span style="color:#a6e22e"&gt;interrupt&lt;/span&gt;();
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;throw&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; RuntimeException(&lt;span style="color:#e6db74"&gt;&amp;#34;Thread interrupted during lock acquisition&amp;#34;&lt;/span&gt;, e);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; } &lt;span style="color:#66d9ef"&gt;finally&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; (acquired &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; lock.&lt;span style="color:#a6e22e"&gt;isLocked&lt;/span&gt;() &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; lock.&lt;span style="color:#a6e22e"&gt;isHeldByCurrentThread&lt;/span&gt;()) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; lock.&lt;span style="color:#a6e22e"&gt;unlock&lt;/span&gt;();
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Transactional&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;executeDecreaseTransactional&lt;/span&gt;(Long itemId, &lt;span style="color:#66d9ef"&gt;int&lt;/span&gt; quantity) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Item item &lt;span style="color:#f92672"&gt;=&lt;/span&gt; itemRepository.&lt;span style="color:#a6e22e"&gt;findById&lt;/span&gt;(itemId)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; .&lt;span style="color:#a6e22e"&gt;orElseThrow&lt;/span&gt;(() &lt;span style="color:#f92672"&gt;-&amp;gt;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; IllegalArgumentException(&lt;span style="color:#e6db74"&gt;&amp;#34;Item not found: &amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; itemId));
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; item.&lt;span style="color:#a6e22e"&gt;decrease&lt;/span&gt;(quantity);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; itemRepository.&lt;span style="color:#a6e22e"&gt;save&lt;/span&gt;(item);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;分散ロックを運用する際、&lt;code&gt;tryLock&lt;/code&gt;で明示的な &lt;code&gt;leaseTime&lt;/code&gt; を指定しない場合、RedissonはWatchdog機能を起動し、スレッドが生存している限り10秒ごとにロック期限を30秒へ自動延長します。&lt;/p&gt;
+&lt;h2 id="3-cache-stampedeの回避と本番運用チェックリスト"&gt;3. Cache Stampedeの回避と本番運用チェックリスト
+&lt;/h2&gt;&lt;p&gt;大量のリクエストが集中的に参照するホットキーのTTLが切れた瞬間、多数のスレッドが同時にデータベースへアクセスし、再計算を実行しようとする現象をCache Stampedeと呼びます。&lt;/p&gt;
+&lt;h3 id="緩和戦略"&gt;緩和戦略
+&lt;/h3&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;TTL Jitter（ランダムジッターの付与）:&lt;/b&gt;
+各キーのTTL設定時にベース時間に加え ±10–20% のランダムな揺らぎを動的に追加し、同時失効を分散させます。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Distributed Recomputation Lock（再計算の単一化）:&lt;/b&gt;
+キャッシュミス発生時、分散ロックを取得できた1つのリクエストのみがDBからデータを取得して再計算を行い、他のリクエストは短時間の待機または古いキャッシュデータ（Stale Payload）を返却するように設計します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Probabilistic Early Recomputation (PER):&lt;/b&gt;
+アクセス頻度と再計算コストに基づき、TTLが完全に失効する前に確率的な計算を行ってバックグラウンドでキャッシュを更新します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id="メモリおよびエビクションポリシーの最適化"&gt;メモリおよびエビクションポリシーの最適化
+&lt;/h3&gt;&lt;p&gt;・ &lt;b&gt;&lt;code&gt;maxmemory&lt;/code&gt; 設定の標準化:&lt;/b&gt; &lt;code&gt;maxmemory&lt;/code&gt; を設定しない場合、OSのOOM KillerによってRedisプロセスが強制終了されるリスクが生じます。&lt;/p&gt;
+&lt;p&gt;・ &lt;b&gt;エビクション戦略の選択:&lt;/b&gt; TTLが設定されたキーのみを対象とする場合は &lt;code&gt;volatile-lru&lt;/code&gt;、専用キャッシュ層として全体を対象とする場合は &lt;code&gt;allkeys-lru&lt;/code&gt; を選択します。キャッシュ層において &lt;code&gt;noeviction&lt;/code&gt; の使用は厳禁です。&lt;/p&gt;
+&lt;p&gt;・ &lt;b&gt;非ブロッキング削除の徹底:&lt;/b&gt; 大規模構造のキー削除時に同期コマンド &lt;code&gt;DEL&lt;/code&gt; を使用すると、シングルスレッド処理が停止します。非同期でメモリ解放を行う &lt;code&gt;UNLINK&lt;/code&gt; の使用を徹底します。&lt;/p&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="トランザクション境界とロック解放の不整合dirty-reads"&gt;トランザクション境界とロック解放の不整合（Dirty Reads）
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;@Transactional&lt;/code&gt; アノテーションが付与されたメソッド内部で &lt;code&gt;lock.unlock()&lt;/code&gt; が呼び出されると、DBのコミットが完了する前にロックが解放されます。この瞬間に別スレッドがロックを取得すると、未コミットの古い状態を参照する競合が発生します。&lt;b&gt;ロックの取得・解放は必ずDBトランザクションの外側で行う&lt;/b&gt;必要があります。&lt;/p&gt;
+&lt;h3 id="権限外ロックの解放による例外発生"&gt;権限外ロックの解放による例外発生
+&lt;/h3&gt;&lt;p&gt;TTL超過により自スレッドのロックが既に自動解放されている場合、他スレッドが所有権を持つロックに対して &lt;code&gt;unlock()&lt;/code&gt; を実行すると &lt;code&gt;IllegalMonitorStateException&lt;/code&gt; が送出されます。解放前には必ず &lt;code&gt;lock.isHeldByCurrentThread()&lt;/code&gt; による検証を行ってください。&lt;/p&gt;
+&lt;h3 id="出力例"&gt;出力例
+&lt;/h3&gt;&lt;p&gt;本番環境におけるメモリ状態および操作の健全性は、CLI ログ等を通じて定期的に検証を行います。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ redis-cli info memory
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Memory
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory:268435456
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_human:256.00M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_rss:314572800
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;used_memory_rss_human:300.00M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mem_fragmentation_ratio:1.17
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mem_allocator:jemalloc-5.3.0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ redis-cli slowlog get 5
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;1) 1) (integer) 12
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2) (integer) 1700000000
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 3) (integer) 15200
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 4) 1) &amp;#34;UNLINK&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 2) &amp;#34;stock:cache:1004&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ redis-cli eval &amp;#34;return redis.call(&amp;#39;ttl&amp;#39;, KEYS[1])&amp;#34; 1 &amp;#34;stock:1001&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(integer) 298
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://redisson.pro/docs/data-and-services/locks-and-synchronizers/" target="_blank" rel="noopener"
+ &gt;redisson.pro&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/spring-boot-redis-postgresql-cache-aside/" &gt;Spring Boot で更新直後に Redis から古い値が返る場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Spring Boot で更新直後に Redis から古い値が返る場合</title><link>https://klifehack.com/p/spring-boot-redis-postgresql-cache-aside/</link><pubDate>Mon, 03 Aug 2026 10:08:21 +0900</pubDate><guid>https://klifehack.com/p/spring-boot-redis-postgresql-cache-aside/</guid><description>&lt;p&gt;同じ ID の読み込み、DB 確定、キャッシュ削除の時刻を並べます。更新前に始まった読み込みが削除後に古い値を書き戻す場合も再現候補に含めます。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="アーキテクチャ構成と役割分担"&gt;アーキテクチャ構成と役割分担
+&lt;/h2&gt;&lt;p&gt;データの信頼性と検索性能を両立させるため、PostgreSQLとRedisの責務を明確に分離します。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;PostgreSQL&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Redis&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;プライマリ責任&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;正規データ（Source of Truth）の永続化&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;クエリ結果の一時保存（キャッシュ）&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;データ永続性&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ディスクへの永続保存&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;揮発性（TTL到達またはメモリ圧迫で消去）&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;データモデル&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;リレーショナル構造（SQL）&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;キー・バリュー構造&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;整合性保証&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ACIDトランザクションの遵守&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;低レイテンシ処理による応答速度の向上&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Redisインスタンスが全停止した場合でも、アプリケーションはPostgreSQLから正規データを取得して処理を継続できる状態を維持する必要があります。&lt;/p&gt;
+&lt;h2 id="cache-asideパターンの処理フロー"&gt;Cache-Asideパターンの処理フロー
+&lt;/h2&gt;&lt;p&gt;Cache-Aside（Lazy-Loading）パターンでは、アプリケーションが主体となってキャッシュの参照と書き込みを制御します。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;クライアントからのリクエスト受信時、まずRedisに対して指定のキーが存在するか確認します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cache Hit&lt;/b&gt;: キーが存在する場合、PostgreSQLへのアクセスを行わずにRedisの値を返却します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Cache Miss&lt;/b&gt;: キーが存在しない場合、PostgreSQLへクエリを発行し、取得した結果を指定のTTL（Time-To-Live）とともにRedisへ書き込んだ上でクライアントへ返却します。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="依存関係とアプリケーション設定"&gt;依存関係とアプリケーション設定
+&lt;/h2&gt;&lt;p&gt;build.gradle にSpring Cache抽象化とRedis連携用のスターターを追加します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-groovy" data-lang="groovy"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dependencies &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; implementation &lt;span style="color:#e6db74"&gt;&amp;#39;org.springframework.boot:spring-boot-starter-cache&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; implementation &lt;span style="color:#e6db74"&gt;&amp;#39;org.springframework.boot:spring-boot-starter-data-redis&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;application.properties にキャッシュの基本プロパティを定義します。本番環境では環境変数経由で接続情報を注入します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-properties" data-lang="properties"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.cache.type&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;redis&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.data.redis.host&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${REDIS_HOST:localhost}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.data.redis.port&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${REDIS_PORT:6379}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.data.redis.password&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${REDIS_PASSWORD:}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.cache.redis.time-to-live&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;10m&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.cache.redis.cache-null-values&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;false&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;spring.cache.redis.key-prefix&lt;/span&gt;&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;my-service:&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;spring.cache.redis.cache-null-values=false&lt;/b&gt;: データベース検索結果が null の場合にキャッシュへ空値を保存しない設定です。
+&lt;b&gt;spring.cache.redis.key-prefix&lt;/b&gt;: マルチサービス環境でのキー衝突を防止するため、プレフィックスを付与します。&lt;/p&gt;
+&lt;h2 id="キャッシュ抽象化の有効化とアノテーション実装"&gt;キャッシュ抽象化の有効化とアノテーション実装
+&lt;/h2&gt;&lt;p&gt;@EnableCaching を付与した設定クラスを作成し、AOPプロキシによるキャッシュ処理を有効化します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.annotation.EnableCaching;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.context.annotation.Configuration;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@EnableCaching&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;CacheConfig&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;参照処理を行うサービスメソッドに @Cacheable を付与します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; lombok.RequiredArgsConstructor;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.annotation.Cacheable;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.stereotype.Service;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@RequiredArgsConstructor&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;PlaceService&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;private&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;final&lt;/span&gt; PlaceRepository placeRepository;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Cacheable&lt;/span&gt;(
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cacheNames &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;placeDetail&amp;#34;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;#placeId&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; )
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; PlaceDetail &lt;span style="color:#a6e22e"&gt;getDetail&lt;/span&gt;(Long placeId) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; placeRepository.&lt;span style="color:#a6e22e"&gt;findDetail&lt;/span&gt;(placeId);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;生成されるRedisキーの形式は my-service:placeDetail::100 のようになります。なお、RedisのTTLカウントダウンは GET 操作によって延長されず、書き込み（SET）が行われた時点から一律でカウントされます。&lt;/p&gt;
+&lt;p&gt;更新・削除時には @CacheEvict を使用して古いデータ（Stale Data）を明示的に削除します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; lombok.RequiredArgsConstructor;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.annotation.CacheEvict;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.stereotype.Service;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.transaction.annotation.Transactional;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@RequiredArgsConstructor&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;PlaceService&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;private&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;final&lt;/span&gt; PlaceRepository placeRepository;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Transactional&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@CacheEvict&lt;/span&gt;(
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cacheNames &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;placeDetail&amp;#34;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;#place.placeId&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; )
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;update&lt;/span&gt;(Place place) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; placeRepository.&lt;span style="color:#a6e22e"&gt;update&lt;/span&gt;(place);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Transactional&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@CacheEvict&lt;/span&gt;(
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cacheNames &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;placeDetail&amp;#34;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;#placeId&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; )
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;delete&lt;/span&gt;(Long placeId) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; placeRepository.&lt;span style="color:#a6e22e"&gt;delete&lt;/span&gt;(placeId);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="障害耐性の設計cacheerrorhandler"&gt;障害耐性の設計（CacheErrorHandler）
+&lt;/h2&gt;&lt;p&gt;標準状態のSpring Cacheは、Redisへの接続失敗やタイムアウト発生時に例外をそのままスローするため、リクエスト全体がエラーとなります。Redisの停止時にもPostgreSQLへフォールバックして処理を継続させるため、カスタム CacheErrorHandler を実装します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; lombok.extern.slf4j.Slf4j;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.Cache;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.annotation.CachingConfigurer;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.annotation.EnableCaching;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cache.interceptor.CacheErrorHandler;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.context.annotation.Configuration;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Slf4j&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@Configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@EnableCaching&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;CacheConfig&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;implements&lt;/span&gt; CachingConfigurer {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Override&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; CacheErrorHandler &lt;span style="color:#a6e22e"&gt;errorHandler&lt;/span&gt;() {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; CacheErrorHandler() {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Override&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;handleCacheGetError&lt;/span&gt;(RuntimeException exception, Cache cache, Object key) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; log.&lt;span style="color:#a6e22e"&gt;warn&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Cache GET failed. Bypassing to DB. Cache={}, Key={}&amp;#34;&lt;/span&gt;, cache.&lt;span style="color:#a6e22e"&gt;getName&lt;/span&gt;(), key);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Override&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;handleCachePutError&lt;/span&gt;(RuntimeException exception, Cache cache, Object key, Object value) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; log.&lt;span style="color:#a6e22e"&gt;warn&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Cache PUT failed. Proceeding without caching. Cache={}, Key={}&amp;#34;&lt;/span&gt;, cache.&lt;span style="color:#a6e22e"&gt;getName&lt;/span&gt;(), key);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Override&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;handleCacheEvictError&lt;/span&gt;(RuntimeException exception, Cache cache, Object key) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; log.&lt;span style="color:#a6e22e"&gt;warn&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Cache EVICT failed. Cache={}, Key={}&amp;#34;&lt;/span&gt;, cache.&lt;span style="color:#a6e22e"&gt;getName&lt;/span&gt;(), key);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Override&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;handleCacheClearError&lt;/span&gt;(RuntimeException exception, Cache cache) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; log.&lt;span style="color:#a6e22e"&gt;warn&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Cache CLEAR failed. Cache={}&amp;#34;&lt;/span&gt;, cache.&lt;span style="color:#a6e22e"&gt;getName&lt;/span&gt;());
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; };
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-spring-aopのself-invocation自クラス内呼び出しによるキャッシュ無効化"&gt;1. Spring AOPのSelf-Invocation（自クラス内呼び出し）によるキャッシュ無効化
+&lt;/h3&gt;&lt;p&gt;同一クラス内の別メソッドから @Cacheable が付与されたメソッドを呼び出した場合（例: this.getDetail(id)）、SpringのAOPプロキシを経由しないため、キャッシュ処理が実行されず常にデータベースへアクセスが行われます。
+&lt;b&gt;対策&lt;/b&gt;: キャッシュ対象メソッドは必ず外部のコンポーネント/サービスから呼び出す構造に分離します。&lt;/p&gt;
+&lt;h3 id="2-多変量検索クエリに対するキャッシュ適用時のキー肥大化"&gt;2. 多変量検索クエリに対するキャッシュ適用時のキー肥大化
+&lt;/h3&gt;&lt;p&gt;複数の検索条件（keyword, category, page 等）を組み合わせてキャッシュキーを生成すると、カーディナリティが高くなりキャッシュヒット率が低下します。また、Redisのメモリ領域を不要に圧迫する原因となります。
+&lt;b&gt;対策&lt;/b&gt;: 動的な複合検索クエリへのキャッシュ適用は避け、エンティティ単体の主キー検索（PK Lookups）を中心にキャッシュ設計を行います。&lt;/p&gt;
+&lt;h3 id="3-ネットワーク分断時のキャッシュ不整合"&gt;3. ネットワーク分断時のキャッシュ不整合
+&lt;/h3&gt;&lt;p&gt;PostgreSQLの更新処理成功後、Redisへの @CacheEvict がネットワーク障害等で失敗した場合、エラーハンドラによりアプリケーションはクラッシュしませんが、古いデータがRedisに残存します。
+&lt;b&gt;対策&lt;/b&gt;: データ整合性が厳格に求められるドメインでは、TTLを短く設定するか、非同期の再処理・イベント駆動によるデータ無効化機構を検討します。&lt;/p&gt;
+&lt;h2 id="動作検証コマンドログ"&gt;動作検証コマンドログ
+&lt;/h2&gt;&lt;p&gt;ローカル環境でのRedisコンテナ起動およびキーの状態確認手順です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# docker-compose.yml&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;redis&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;redis:7-alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;6379:6379&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ターミナルでの動作検証例:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose up -d redis
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[+] Running 1/1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Container app-redis-1 Started
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose exec redis redis-cli PING
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;PONG
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose exec redis redis-cli --scan --pattern &amp;#34;*placeDetail*&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;my-service:placeDetail::100
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose exec redis redis-cli TTL &amp;#34;my-service:placeDetail::100&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(integer) 582
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose exec redis redis-cli DEL &amp;#34;my-service:placeDetail::100&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(integer) 1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose exec redis redis-cli TTL &amp;#34;my-service:placeDetail::100&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(integer) -2
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;TTL コマンドの戻り値が -2 の場合はキーが存在しない（消失または消去済み）、-1 は期限なし、正の整数は残存時間を表します。&lt;/p&gt;
+&lt;h2 id="運用時の注意点"&gt;運用時の注意点
+&lt;/h2&gt;&lt;p&gt;Redisを用いたキャッシュ階層の導入は、PostgreSQLの負荷削減に寄与します。ただし、インメモリデータストアはメモリ限界値（maxmemory）や逐出ポリシー（eviction policy）の影響を受けるため、データが予期せず消失する前提で設計を行う必要があります。&lt;/p&gt;
+&lt;p&gt;更新頻度が低く参照頻度が高いデータに対して優先的にキャッシュを適用し、CacheErrorHandler による障害時のフォールバックを組み込むことが、安定したシステム運用の条件となります。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html" target="_blank" rel="noopener"
+ &gt;docs.spring.io · annotations&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/redis-cache-stampede-redisson-distributed-lock/" &gt;同じキーの期限切れで DB への読み取りが集中する場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Celery Beat の定期処理が二度届くとき</title><link>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</link><pubDate>Fri, 05 Jun 2026 12:45:41 +0900</pubDate><guid>https://klifehack.com/p/celery-distributed-job-scheduling-architecture/</guid><description>&lt;p&gt;同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。&lt;/p&gt;
 &lt;h2 id="1-celery-beatとcelery-workerの協調アーキテクチャ"&gt;1. Celery BeatとCelery Workerの協調アーキテクチャ
 &lt;/h2&gt;&lt;p&gt;Celeryにおけるスケジューリング機能は、タスクの「スケジュール管理（トリガー）」と「実行」を物理的・論理的に分離した設計になっています。これを実現するために、&lt;b&gt;Celery Beat&lt;/b&gt;と&lt;b&gt;Celery Worker&lt;/b&gt;という2つの異なるコンポーネントが協調して動作します。&lt;/p&gt;
 &lt;pre tabindex="0"&gt;&lt;code&gt;+-----------------------------------------------------------------+
@@ -175,6 +511,18 @@
 &lt;/h2&gt;&lt;p&gt;最初は配信ごとの合計、次は一意な ID ごとの合計です。差額 7 は二度届いた A の分です。&lt;/p&gt;
 &lt;p&gt;最後の A を 9 に変えると、訂正まで無視されます。訂正がある場合は更新版を区別する規則や、相殺イベントの設計が必要です。&lt;/p&gt;
 &lt;p&gt;DB 確定後に Redis 更新が失敗する場合も別に試します。再試行時に増分を加え直す代わりに、確定した合計と更新版を照合できるようにします。&lt;/p&gt;
+&lt;h2 id="再送と訂正を見分ける読み取りテスト"&gt;再送と訂正を見分ける読み取りテスト
+&lt;/h2&gt;&lt;p&gt;先ほどの DB を閉じる前に次を加えます。保存済みの金額を変えずに、同じ ID で値が違う場合を発見できます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; incoming &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;C&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;)]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key, amount &lt;span style="color:#f92672"&gt;=&lt;/span&gt; incoming
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; old &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT amount FROM events WHERE id=?&amp;#34;&lt;/span&gt;, (key,))&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; state &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;new&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replay&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;] &lt;span style="color:#f92672"&gt;==&lt;/span&gt; amount &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;conflict&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(key, amount, state)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 7 replay
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 9 conflict
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;C 1 new
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;合計は11のままです。A の9が7を置き換える正式な訂正なら、期待する合計は9 + 4 = 13です。9を加算して20にしても、無視して11にしても一致しません。&lt;/p&gt;
+&lt;p&gt;ここでは差を観察しただけで更新は行っていません。並行処理でこの SELECT と INSERT を別々に実行すると、その間に状態が変わり得ます。本番では一意制約を維持し、訂正の採否と集計を同じトランザクションで扱うなど、書き込み時の競合も別に検証します。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://www.sqlite.org/lang_conflict.html" target="_blank" rel="noopener"
  &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
 &lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/" &gt;残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Valkey 移行後に中央値は下がったのに、遅いリクエストが増えたら</title><link>https://klifehack.com/p/valkey-migration-performance-tuning/</link><pubDate>Sat, 23 May 2026 09:55:55 +0900</pubDate><guid>https://klifehack.com/p/valkey-migration-performance-tuning/</guid><description>&lt;p&gt;「移行後は半分以上のリクエストが速くなった。それでも遅いという問い合わせが来る」。こんなときは、移行前後で同じ時間帯の応答時間を並べ、遅い側の数件に何が起きたかを調べます。&lt;/p&gt;

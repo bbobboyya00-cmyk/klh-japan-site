@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Why did a firewalld rule disappear after restart?"
 description: "If a service disappears after restart, identify its zone and compare both configuration views before modifying anything."
-tags: ["Linux", "firewall"]
+tags: ["Linux", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/firewall/", "/tags/firewall/page/1/"]
 ---
 
 If a service disappears after restart, identify its zone and compare both configuration views before modifying anything.

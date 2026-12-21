@@ -3,12 +3,13 @@ slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:20+09:00
 draft: false
 image: ""
-categories: ["DevOps Logistics"]
+categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Caddy on a Mac works locally but not from outside"
 description: "Compare address resolution and response from inside and outside the LAN. If failures track Mac sleep periods, check host availability before requesting another certificate."
-tags: ["caddy", "docker-compose", "reverse-proxy"]
+tags: ["Docker", "Docker-Compose", "Reverse-Proxy", "Networking", "TLS"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/caddy/", "/tags/caddy/page/1/"]
 ---
 
 Compare address resolution and response from inside and outside the LAN. If failures track Mac sleep periods, check host availability before requesting another certificate.

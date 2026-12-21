@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Django 502: do NGINX and Gunicorn agree on the upstream?"
 description: "Before changing Django settings, locate the port or socket that NGINX expects Gunicorn to provide."
-tags: ["Django", "Gunicorn", "NGINX"]
+tags: ["Python", "NGINX", "Reverse-Proxy", "HTTP", "Process"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/django/", "/tags/django/page/1/", "/tags/gunicorn/", "/tags/gunicorn/page/1/"]
 ---
 
 Before changing Django settings, locate the port or socket that NGINX expects Gunicorn to provide.

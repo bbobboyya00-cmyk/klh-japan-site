@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Node.js の write が false を返すとき、同じデータを送り直すべきか"
 description: "低速な出力先へ書き込むとき、false を失敗と解釈して同じデータを再送すると、重複することがあります。"
-tags: ["Node.js", "streams"]
+tags: ["Node.js", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/streams/", "/tags/streams/page/1/"]
 ---
 
 低速な出力先へ書き込むとき、false を失敗と解釈して同じデータを再送すると、重複することがあります。

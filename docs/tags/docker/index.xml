@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker/</link><description>Recent content in Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker/index.xml" rel="self" type="application/rss+xml"/><item><title>Uptime Kuma が自分のサイトだけを監視できないとき</title><link>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</link><pubDate>Tue, 15 Dec 2026 10:09:16 +0900</pubDate><guid>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</guid><description>&lt;p&gt;ブラウザで開ける URL を監視コンテナでも使えるとは限りません。localhost が指す場所と名前解決の結果を比較し、監視履歴が再作成後も残るかを別に確認します。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/docker/</link><description>Recent content in Docker on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/docker/index.xml" rel="self" type="application/rss+xml"/><item><title>Uptime Kuma が自分のサイトだけを監視できないとき</title><link>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</link><pubDate>Tue, 15 Dec 2026 10:09:16 +0900</pubDate><guid>https://klifehack.com/p/uptime-kuma-container-deployment-validation/</guid><description>&lt;p&gt;ブラウザで開ける URL を監視コンテナでも使えるとは限りません。localhost が指す場所と名前解決の結果を比較し、監視履歴が再作成後も残るかを別に確認します。&lt;/p&gt;
 
  &lt;blockquote&gt;
  &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
@@ -105,7 +105,331 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;p&gt;接続後にテーブルがないと言われたら、マイグレーションの完了を確認します。稼働中の再接続も別の課題です。固定の待ち時間を延ばしても、この二つは解決できません。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/compose/how-tos/startup-order/" target="_blank" rel="noopener"
  &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる</title><link>https://klifehack.com/p/docker-buildx-bake-secrets-management/</link><pubDate>Wed, 05 Aug 2026 10:05:55 +0900</pubDate><guid>https://klifehack.com/p/docker-buildx-bake-secrets-management/</guid><description>&lt;p&gt;ビルド時だけ必要な値が次のステップにも残るかを、内容を表示せずに確認します。実際の認証情報は使いません。&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Docker の NGINX からバックエンドだけが見えないとき</title><link>https://klifehack.com/p/nginx-reverse-proxy-docker-multi-tier/</link><pubDate>Tue, 17 Nov 2026 10:47:43 +0900</pubDate><guid>https://klifehack.com/p/nginx-reverse-proxy-docker-multi-tier/</guid><description>&lt;p&gt;ホストの公開ポートとコンテナの待受ポートを表にします。バックエンドへの転送ではサービス名、コンテナ側の番号、共有ネットワークの三点を照合します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="ネットワーク構成とコンテナトポロジー"&gt;ネットワーク構成とコンテナトポロジー
+&lt;/h2&gt;&lt;p&gt;本構成では、外部からのリクエストをすべてNginxリバースプロキシ（Port 80）で受け取り、URIパスに基づいて内部Dockerブリッジネットワーク上の適切なサービスへとルーティングします。各アプリケーションコンテナは直接ホストのネットワークポートをパブリックにバインドせず、Docker内部DNSによるサービス名解決を利用して通信します。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;Docker Network (Bridge Interface)
+│
+├── nginx (Ingress / Routing Layer)
+├── frontend (Next.js Application)
+├── backend (NestJS API Engine)
+└── database (MySQL Instance)
+&lt;/code&gt;&lt;/pre&gt;&lt;h3 id="コンテナ構成ファイル-docker-composeyml"&gt;コンテナ構成ファイル (docker-compose.yml)
+&lt;/h3&gt;&lt;p&gt;サービス定義では、&lt;code&gt;ports&lt;/code&gt; セクションをNginxのみに限定し、他コンテナは &lt;code&gt;app-network&lt;/code&gt; 内部でのみ通信可能な状態にします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;version&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;3.8&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app-network&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;driver&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;bridge&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;database&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;mysql:8.0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;database&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;environment&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;MYSQL_ROOT_PASSWORD&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${MYSQL_ROOT_PASSWORD:?required}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;MYSQL_DATABASE&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;app_db&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;app-network&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;backend&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;build&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;context&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;./backend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dockerfile&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Dockerfile&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;backend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;environment&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;DATABASE_HOST&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;database&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;DATABASE_PORT&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;3306&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;PORT&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;4000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;depends_on&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;database&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;app-network&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;frontend&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;build&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;context&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;./frontend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dockerfile&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Dockerfile&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;frontend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;environment&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;PORT&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;3000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;app-network&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;nginx&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;80:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;depends_on&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;frontend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;backend&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;app-network&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="nginx-リバースプロキシの設定詳細"&gt;Nginx リバースプロキシの設定詳細
+&lt;/h2&gt;&lt;p&gt;Nginxでは、&lt;code&gt;/api/&lt;/code&gt; プレフィックスの付いたリクエストをバックエンドコンテナ（&lt;code&gt;backend:4000&lt;/code&gt;）へ、それ以外のルートリクエスト（&lt;code&gt;/&lt;/code&gt;）をフロントエンドコンテナ（&lt;code&gt;frontend:3000&lt;/code&gt;）へ転送します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;upstream&lt;/span&gt; &lt;span style="color:#e6db74"&gt;frontend&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server&lt;/span&gt; frontend:&lt;span style="color:#ae81ff"&gt;3000&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;upstream&lt;/span&gt; &lt;span style="color:#e6db74"&gt;backend&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server&lt;/span&gt; backend:&lt;span style="color:#ae81ff"&gt;4000&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;localhost&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://backend/api/&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_http_version&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;&lt;span style="color:#e6db74"&gt;.1&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Upgrade&lt;/span&gt; $http_upgrade;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Connection&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;upgrade&amp;#39;&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_cache_bypass&lt;/span&gt; $http_upgrade;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://frontend&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_http_version&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;&lt;span style="color:#e6db74"&gt;.1&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Upgrade&lt;/span&gt; $http_upgrade;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Connection&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;upgrade&amp;#39;&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_cache_bypass&lt;/span&gt; $http_upgrade;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="ポートバインディングにおける内部状態の区別"&gt;ポートバインディングにおける内部状態の区別
+&lt;/h2&gt;&lt;p&gt;コンテナネットワークを構築する際、コンテナ内部ポートの開放状態（Exposed）とホストインターフェースへの公開状態（Published）の違いを正確に把握する必要があります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;未公開の内部状態 (&lt;code&gt;80/tcp&lt;/code&gt;):&lt;/b&gt; ソケットはコンテナ内部のネットワークスタックでのみLISTENしています。Dockerネットワーク外部（ホストOSやクライアント）からの直接接続は拒否されます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;公開された外部状態 (&lt;code&gt;0.0.0.0:80-&amp;gt;80/tcp&lt;/code&gt;):&lt;/b&gt; ホストOSの全ネットワークインターフェース（&lt;code&gt;0.0.0.0&lt;/code&gt;）のポート80がコンテナ内部のポート80へ転送されます。これにより、AWS EC2などのパブリックIPまたはALB経由のトラフィックが正しくインフラ内部へと転送されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="稼働検証とステータス確認"&gt;稼働検証とステータス確認
+&lt;/h2&gt;&lt;p&gt;デプロイ後、コンテナの稼働状態およびHTTPレスポンスの完全性をターミナル上で確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker compose ps
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME IMAGE COMMAND SERVICE CREATED STATUS PORTS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;backend app-backend &amp;#34;docker-entrypoint.s…&amp;#34; backend 5 minutes ago Up 5 minutes 4000/tcp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;database mysql:8.0 &amp;#34;docker-entrypoint.s…&amp;#34; database 5 minutes ago Up 5 minutes 3306/tcp, 33060/tcp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;frontend app-frontend &amp;#34;docker-entrypoint.s…&amp;#34; frontend 5 minutes ago Up 5 minutes 3000/tcp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx nginx:alpine &amp;#34;/docker-entrypoint.…&amp;#34; nginx 5 minutes ago Up 5 minutes 0.0.0.0:80-&amp;gt;80/tcp, :::80-&amp;gt;80/tcp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i http://localhost/api/posts
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: nginx/1.25.3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Mon, 17 Nov 2026 10:00:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: application/json; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 124
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Connection: keep-alive
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Powered-By: Express
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-nginx起動時の502-bad-gatewayエラー"&gt;1. Nginx起動時の502 Bad Gatewayエラー
+&lt;/h3&gt;&lt;p&gt;Nginxコンテナ起動時にアップストリームとなるバックエンドまたはフロントエンドコンテナのアプリケーション初期化が完了していない場合、Nginxは名前解決または接続確立に失敗し &lt;code&gt;502 Bad Gateway&lt;/code&gt; を返します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;原因:&lt;/b&gt; コンテナの起動順序（&lt;code&gt;depends_on&lt;/code&gt;）は制御できても、アプリケーション層のReady状態まではDockerエンジン単体で保証されないためです。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;対策:&lt;/b&gt; Nginxの &lt;code&gt;upstream&lt;/code&gt; ブロックにダイナミックリゾルバを設定するか、ヘルスチェックロジックを統合して依存関係の成立を確認後にプロキシトラフィックの通過を許可します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-uri末尾スラッシュによるプロキシパスのミスマッチ"&gt;2. URI末尾スラッシュによるプロキシパスのミスマッチ
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;proxy_pass&lt;/code&gt; ディレクティブの末尾スラッシュ指定有無により、転送先へのパス付与動作が変化します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;proxy_pass http://backend/api/;&lt;/code&gt;（末尾スラッシュあり）: マッチした &lt;code&gt;location /api/&lt;/code&gt; 部分が置換され、&lt;code&gt;http://backend/api/posts&lt;/code&gt; へ転送されます。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;proxy_pass http://backend;&lt;/code&gt;（末尾スラッシュなし）: 元のリクエストURI全体がそのまま付加されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;設定ミスによりバックエンド側で &lt;code&gt;404 Not Found&lt;/code&gt; が発生する場合は、&lt;code&gt;proxy_pass&lt;/code&gt; の末尾スラッシュと NestJS 側のグローバルプレフィックス設定の一致を確認してください。&lt;/p&gt;
+&lt;h2 id="設定時の注意点"&gt;設定時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;基盤健全性の検証基準:&lt;/b&gt; 単にコンテナが &lt;code&gt;Up&lt;/code&gt; 状態であることだけを確認するのではなく、ALBターゲットグループのヘルスチェックエンドポイントおよびプロキシ経由のL7レスポンスコード（&lt;code&gt;HTTP 200 OK&lt;/code&gt;）を監視指標として定義する必要があります。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;最小権限のポート公開方針:&lt;/b&gt; ホスト側でポートを開放するコンテナはNginx（プロキシ層）のみに制限し、バックエンドおよびデータベースコンテナは内部ブリッジネットワークに限定配置することで、攻撃表面積を最小化できます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/compose/how-tos/networking/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Mac 上の Caddy に外からだけ接続できない場合</title><link>https://klifehack.com/p/macbook-docker-caddy-tls-reverse-proxy/</link><pubDate>Thu, 05 Nov 2026 10:44:19 +0900</pubDate><guid>https://klifehack.com/p/macbook-docker-caddy-tls-reverse-proxy/</guid><description>&lt;p&gt;同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="アーキテクチャ構成とトラフィックフロー"&gt;アーキテクチャ構成とトラフィックフロー
+&lt;/h2&gt;&lt;p&gt;パブリックドメインへのリクエストは、以下の順序でコンテナ内部のアプリケーション層へルーティングされます。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[クライアントブラウザ]
+ │
+ ▼
+[パブリックDNS解決] (Gabia Aレコード)
+ │
+ ▼
+[パブリックWAN IP] (ISPルーター / ゲートウェイ)
+ │
+ ▼
+[ポートフォワーディング処理] (外部 80/443 -&amp;gt; MacBook LAN IP)
+ │
+ ▼
+[MacBook ホストOS] (ホームサーバー)
+ │
+ ▼
+[Caddy リバースプロキシコンテナ] (ポート 80 / 443 / 443 UDP)
+ │
+ ▼
+[アプリケーションコンテナ] (Bridge Network: custom-proxy)
+&lt;/code&gt;&lt;/pre&gt;&lt;h2 id="1-ネットワークインフラとポートフォワーディング"&gt;1. ネットワークインフラとポートフォワーディング
+&lt;/h2&gt;&lt;p&gt;ローカルネットワーク内のMacBookはDHCPによりプライベートIPv4アドレスを割り当てられています。外部からのトラフィックをMacBookへ到達させるには、ISPルーター（ゲートウェイ）でポートフォワーディングを設定する必要があります。&lt;/p&gt;
+&lt;h3 id="パブリックwan-ipの確認とdouble-natのチェック"&gt;パブリックWAN IPの確認とDouble NATのチェック
+&lt;/h3&gt;&lt;p&gt;MacBookのターミナルで以下のコマンドを実行し、外部に露出しているパブリックIPv4アドレスを取得します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl ifconfig.me
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ルーターの管理画面にログインし、表示されているWAN IPアドレスが &lt;code&gt;curl ifconfig.me&lt;/code&gt; の出力結果と一致することを確認します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Double NATの注意事項&lt;/b&gt;: ルーターのWAN IPと &lt;code&gt;ifconfig.me&lt;/code&gt; の結果が異なる場合、上位に別のモデムやルーターが存在するDouble NAT構成となっています。この場合、上位ゲートウェイ側でもポートフォワーディングを設定しなければ、外部からのパケットがMacBookに到達しません。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="ルーターのポート転送ルール"&gt;ルーターのポート転送ルール
+&lt;/h3&gt;&lt;p&gt;ルーターの管理画面にて以下の転送ルールを追加します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;HTTP&lt;/b&gt;: 外部ポート &lt;code&gt;80&lt;/code&gt; -&amp;gt; MacBookのプライベートIP / 内部ポート &lt;code&gt;80&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;HTTPS&lt;/b&gt;: 外部ポート &lt;code&gt;443&lt;/code&gt; -&amp;gt; MacBookのプライベートIP / 内部ポート &lt;code&gt;443&lt;/code&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4 id="ポート80開放の必要性"&gt;ポート80開放の必要性
+&lt;/h4&gt;&lt;p&gt;アプリケーションがHTTPS（443）のみを使用する場合でも、ポート &lt;code&gt;80&lt;/code&gt; は開放しておく必要があります。CaddyはACME（Automated Certificate Management Environment）プロトコルを用いてLet&amp;rsquo;s Encrypt / ZeroSSLからTLS証明書を自動取得します。このHTTP-01チャレンジの検証プロセスにおいて、認証局がドメインのポート &lt;code&gt;80&lt;/code&gt; にアクセスするためです。&lt;/p&gt;
+&lt;h2 id="2-dnsレコードの設定と伝播検証"&gt;2. DNSレコードの設定と伝播検証
+&lt;/h2&gt;&lt;p&gt;パブリックDNSサービス（Gabiaなど）の管理コンソールから、取得したパブリックIPv4アドレスを指向するAレコードを設定します。&lt;/p&gt;
+&lt;h3 id="設定するdnsレコード"&gt;設定するDNSレコード
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;ホスト &lt;code&gt;@&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;ホスト &lt;code&gt;www&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;ホスト &lt;code&gt;*&lt;/code&gt; / タイプ &lt;code&gt;A&lt;/code&gt; / 値 &lt;code&gt;[パブリックIPv4アドレス]&lt;/code&gt; (サブドメイン用ワイルドカード)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="dns伝播の検証"&gt;DNS伝播の検証
+&lt;/h3&gt;&lt;p&gt;設定したレコードが正しく反映されているかを &lt;code&gt;dig&lt;/code&gt; ユーティリティで確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# ローカルのデフォルトDNSで検索&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig +short app.example.com A
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# CloudflareのパブリックDNS (1.1.1.1) に対して直接問い合わせ&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;NXDOMAIN&lt;code&gt;や&lt;/code&gt;SERVFAIL` が返される場合は、DNSレコードの伝播が完了していません。応答がルーターのパブリックIPアドレスと一致するまで待機します。&lt;/p&gt;
+&lt;h2 id="3-dockerおよびcaddyによるリバースプロキシ構成"&gt;3. DockerおよびCaddyによるリバースプロキシ構成
+&lt;/h2&gt;&lt;p&gt;NginxではTLS証明書の取得や自動更新に &lt;code&gt;certbot&lt;/code&gt; や外部タイマーを組み合わせる必要がありますが、CaddyはACMEを用いた証明書の要求・検証・自動更新を単体で完結させます。&lt;/p&gt;
+&lt;h3 id="docker-composeyml-の定義"&gt;&lt;code&gt;docker-compose.yml&lt;/code&gt; の定義
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;caddy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy:2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;caddy-server&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;restart&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;unless-stopped&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;80:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;443:443/udp&amp;#34;&lt;/span&gt; &lt;span style="color:#75715e"&gt;# HTTP/3 (QUIC) サポート用&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./Caddyfile:/etc/caddy/Caddyfile:ro&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/caddy:/data&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;./data/config:/config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;custom-proxy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;external&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;custom-proxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="インフラ設定上の留意点"&gt;インフラ設定上の留意点
+&lt;/h4&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;外部ネットワーク (&lt;code&gt;external: true&lt;/code&gt;)&lt;/b&gt;:
+&lt;code&gt;custom-proxy&lt;/code&gt; ネットワークを事前にCLIから手動作成しておくことで、他の独立した &lt;code&gt;docker-compose.yml&lt;/code&gt; プロジェクトから発行されたバックエンドコンテナも同一のプロキシネットワークに参加させることができます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker network create custom-proxy
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;TLSデータの永続化 (&lt;code&gt;./data/caddy&lt;/code&gt;)&lt;/b&gt;:
+&lt;code&gt;/data&lt;/code&gt; ボリュームには取得した証明書や秘密鍵、ACMEアカウント情報が保存されます。このディレクトリを削除すると、コンテナ再起動のたびに新規の証明書を発行することになり、Let&amp;rsquo;s Encryptの重複発行レートリミット（Rate Limit）に達して一時的にアクセス不可となる危険性があります。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id="caddyfile-の作成とルーティング設定"&gt;&lt;code&gt;Caddyfile&lt;/code&gt; の作成とルーティング設定
+&lt;/h3&gt;&lt;p&gt;プロキシ動作を確認するためのテスト用 &lt;code&gt;Caddyfile&lt;/code&gt; を作成します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;respond&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;Home Server is running!&amp;#34;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;200&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;コンテナを起動します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker-compose up -d
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;実運用環境でバックエンドアプリケーションコンテナへ転送する場合は、以下のように &lt;code&gt;reverse_proxy&lt;/code&gt; ディレクティブを設定します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-caddyfile" data-lang="caddyfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app.example.com {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;reverse_proxy&lt;/span&gt; my-app:&lt;span style="color:#ae81ff"&gt;3000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;これで &lt;code&gt;app.example.com&lt;/code&gt; へのHTTP/HTTPSアクセスは、Docker内部ネットワーク &lt;code&gt;custom-proxy&lt;/code&gt; 上の &lt;code&gt;my-app&lt;/code&gt; コンテナの &lt;code&gt;3000&lt;/code&gt; 番ポートへ自動的にプロキシされます。&lt;/p&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-hairpin-nat-nat-loopback-による接続障害"&gt;1. Hairpin NAT (NAT Loopback) による接続障害
+&lt;/h3&gt;&lt;p&gt;&lt;b&gt;問題現象&lt;/b&gt;: 外部ネットワーク（モバイルセルラー回線等）からはドメイン経由で正常にアクセスできるが、同一LAN内のデバイスから &lt;code&gt;https://app.example.com&lt;/code&gt; にアクセスするとタイムアウトや接続エラーが発生する。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;原因&lt;/b&gt;: 市販のルーターが Hairpin NAT（NAT Loopback）に対応していない場合、LAN内部のクライアントがルーター自身のパブリックIP宛てに送ったパケットを内部へ折り返して転送できず、パケットが破棄されます。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;解決手順と対処法&lt;/b&gt;:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;接続検証は必ず外部ネットワーク（モバイルデータ通信やテザリング）から実施してください。&lt;/li&gt;
+&lt;li&gt;LAN内部からのアクセスにおいては、ローカルDNSサーバー（Pi-hole等）や hosts ファイルでドメイン名をMacBookのプライベートIPへ直接解決させるスプリットDNS構成をとることで回避できます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="2-システム稼働状態および検証ログ"&gt;2. システム稼働状態および検証ログ
+&lt;/h3&gt;&lt;p&gt;システム構築後のネットワークソケット状態、Dockerコンテナ状態、DNSレスポンス、HTTPレスポンスの出力結果例は以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --format &amp;#34;table {{.Names}}	{{.Status}}	{{.Ports}}&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAMES STATUS PORTS
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;caddy-server Up 12 minutes 0.0.0.0:80-&amp;gt;80/tcp, 0.0.0.0:443-&amp;gt;443/tcp, 0.0.0.0:443-&amp;gt;443/udp
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep -E &amp;#39;:(80|443)&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ dig @1.1.1.1 app.example.com A +short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;203.0.113.42
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I https://app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/2 200
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;server: Caddy
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;content-type: text/plain; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;date: Thu, 05 Nov 2026 10:15:30 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://caddyserver.com/docs/automatic-https" target="_blank" rel="noopener"
+ &gt;caddyserver.com · automatic https&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/aws-ec2-certbot-ssl-setup/" &gt;EC2 で Certbot が更新したのに古い証明書が表示されるとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Buildx Bake で SSH エージェントが見えないとき</title><link>https://klifehack.com/p/docker-buildx-bake-ssh-forwarding/</link><pubDate>Fri, 07 Aug 2026 10:05:56 +0900</pubDate><guid>https://klifehack.com/p/docker-buildx-bake-ssh-forwarding/</guid><description>&lt;p&gt;ローカルの Git が成功しても、Bake のターゲットに SSH ソケットが渡るとは限りません。プライベートリポジトリを取得する前に、接続先を必要としない小さなビルドで境界を確認できます。&lt;/p&gt;
+&lt;h2 id="ターゲットとマウントの-id-を合わせる"&gt;ターゲットとマウントの ID を合わせる
+&lt;/h2&gt;&lt;p&gt;信頼できるローカルビルダーと検証用のエージェントを使います。空のディレクトリに次の順で &lt;code&gt;docker-bake.hcl&lt;/code&gt; と &lt;code&gt;Dockerfile&lt;/code&gt; を作ります。ベースイメージとフロントエンドを取得できることが前提です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;target&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;probe&amp;#34;&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; context &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;.&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; dockerfile &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;Dockerfile&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ssh &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [{ id &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;default&amp;#34;&lt;/span&gt; }]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-dockerfile" data-lang="dockerfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# syntax=docker/dockerfile:1&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;FROM&lt;/span&gt; &lt;span style="color:#e6db74"&gt;alpine:3.21&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;RUN&lt;/span&gt; --mount&lt;span style="color:#f92672"&gt;=&lt;/span&gt;type&lt;span style="color:#f92672"&gt;=&lt;/span&gt;ssh,id&lt;span style="color:#f92672"&gt;=&lt;/span&gt;default,required&lt;span style="color:#f92672"&gt;=&lt;/span&gt;true test -S &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$SSH_AUTH_SOCK&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;RUN&lt;/span&gt; test -z &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;SSH_AUTH_SOCK&lt;span style="color:#66d9ef"&gt;:-&lt;/span&gt;&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="どこまで渡ったか"&gt;どこまで渡ったか
+&lt;/h2&gt;&lt;p&gt;同じシェルで以下を実行します。&lt;code&gt;--print&lt;/code&gt; は設定の確認だけです。実際のビルドの設定には機密値が含まれる場合があるため、公開ログには貼り付けません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;test -S &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;SSH_AUTH_SOCK&lt;span style="color:#66d9ef"&gt;:-&lt;/span&gt;&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; echo socket
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ssh-add -l &amp;gt;/dev/null &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; echo identities
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker buildx bake --print probe
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ol&gt;
+&lt;li&gt;&lt;code&gt;socket&lt;/code&gt; が出なければ環境変数とソケットを確認します。&lt;code&gt;identities&lt;/code&gt; が出なければエージェントに検証用の鍵があるかを確認します。&lt;/li&gt;
+&lt;li&gt;解決された &lt;code&gt;probe&lt;/code&gt; に &lt;code&gt;ssh&lt;/code&gt; と &lt;code&gt;default&lt;/code&gt; があることを確認し、&lt;code&gt;docker buildx bake --no-cache probe&lt;/code&gt; を実行します。キャッシュされた成功を判定に使わないためです。&lt;/li&gt;
+&lt;li&gt;最初の &lt;code&gt;RUN&lt;/code&gt; はソケットの存在を、次は環境変数が引き継がれないことを見ます。比較用に &lt;code&gt;ssh&lt;/code&gt; の行だけを外し、同じコマンドで最初の &lt;code&gt;RUN&lt;/code&gt; が失敗するか調べます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;成功してもリモートの読み取り権限やサーバーの本人確認は未検証です。実際の取得では信頼できる経路で確認したホスト鍵を使います。転送されたエージェントは署名を依頼できるので、未確認の Dockerfile に接続しないでください。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/build/bake/reference/#targetssh" target="_blank" rel="noopener"
+ &gt;Docker · Bake target.ssh&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/reference/dockerfile/#run---mounttypessh" target="_blank" rel="noopener"
+ &gt;Dockerfile · SSH mounts&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-buildx-bake-secrets-management/" &gt;BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/" &gt;Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる</title><link>https://klifehack.com/p/docker-buildx-bake-secrets-management/</link><pubDate>Wed, 05 Aug 2026 10:05:55 +0900</pubDate><guid>https://klifehack.com/p/docker-buildx-bake-secrets-management/</guid><description>&lt;p&gt;ビルド時だけ必要な値が次のステップにも残るかを、内容を表示せずに確認します。実際の認証情報は使いません。&lt;/p&gt;
 &lt;h2 id="存在と不在を別の行で検査する"&gt;存在と不在を別の行で検査する
 &lt;/h2&gt;&lt;p&gt;空の検証用ディレクトリに次の Dockerfile だけを用意します。最初の RUN で空でないこと、次の RUN で見えないことを確認する構成です。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-dockerfile" data-lang="dockerfile"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# syntax=docker/dockerfile:1&lt;/span&gt;&lt;span style="color:#960050;background-color:#1e0010"&gt;
@@ -135,7 +459,74 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;p&gt;キャッシュだけで処理できる要求があるなら、この表ではサービスを止めすぎます。起動時だけ遅い場合は startup probe も別に検討します。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/" target="_blank" rel="noopener"
  &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/" &gt;PostgreSQL が running でもアプリの初回接続が失敗する理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Docker Compose で api には届くのに localhost には届かない理由</title><link>https://klifehack.com/p/docker-compose-networking-service-discovery/</link><pubDate>Fri, 19 Jun 2026 10:16:43 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-networking-service-discovery/</guid><description>&lt;p&gt;同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-compose-postgres-healthcheck-readiness/" &gt;PostgreSQL が running でもアプリの初回接続が失敗する理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Open WebUI からホスト側の Ollama に届かないとき</title><link>https://klifehack.com/p/local-llm-open-webui-ollama-docker/</link><pubDate>Fri, 03 Jul 2026 10:52:53 +0900</pubDate><guid>https://klifehack.com/p/local-llm-open-webui-ollama-docker/</guid><description>&lt;p&gt;ブラウザから UI が開くことと、UI コンテナからモデルへ接続できることは別です。ホスト名の解決と Ollama の待受先を確認し、不要な外部公開を避けます。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="構成の合理性とコンテナ化の意義"&gt;構成の合理性とコンテナ化の意義
+&lt;/h2&gt;&lt;p&gt;Open WebUIをDockerでデプロイすることは、単なる利便性の向上ではなく、インフラ管理における標準的なプラクティスです。コンテナ化により、ホスト側のネットワークスタックやファイルシステムを汚染することなく、永続的なデータボリュームの管理と、ホストゲートウェイを介した推論エンドポイントへの安全なアクセスが可能になります。これにより、OS (OSの再インストール)を伴うような致命的な設定ミスを回避しつつ、スケーラブルなインターフェースを提供できます。&lt;/p&gt;
+&lt;h2 id="デプロイメントワークフロー"&gt;デプロイメント・ワークフロー
+&lt;/h2&gt;&lt;h3 id="1-docker-runtimeの準備と仮想化の検証"&gt;1. Docker Runtimeの準備と仮想化の検証
+&lt;/h3&gt;&lt;p&gt;まず、コンテナランタイムが正常に動作していることを確認します。Windows環境ではWSL2（Windows Subsystem for Linux）のバックエンドが必須となります。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;仮想化の有効化:&lt;/b&gt; BIOS/UEFI設定で「Virtualization Technology」（VT-xまたはAMD-V）が有効であることを確認してください。これが無効な場合、Docker Engineの初期化に失敗します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;バイナリの確認:&lt;/b&gt; ターミナルで以下のコマンドを実行し、パスが通っていることを確認します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker --version
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-open-webuiコンテナの実行"&gt;2. Open WebUIコンテナの実行
+&lt;/h3&gt;&lt;p&gt;ホストマシンでOllamaサービスが稼働していることを前提とし、以下のコマンドでOpen WebUIを起動します。この際、ホストとコンテナ間の通信を確立するためのネットワークフラグが重要となります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker run -d -p 127.0.0.1:3000:8080 &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --add-host&lt;span style="color:#f92672"&gt;=&lt;/span&gt;host.docker.internal:host-gateway &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -v open-webui:/app/backend/data &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --name open-webui &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --restart always &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ghcr.io/open-webui/open-webui:main
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;主要パラメータの技術的解説:&lt;/b&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;-p 127.0.0.1:3000:8080:&lt;/b&gt; ホストの3000番ポートをコンテナ内部の8080番にマッピングします。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&amp;ndash;add-host=host.docker.internal:host-gateway:&lt;/b&gt; コンテナ内部からホスト側で動作しているOllama APIにアクセスするためのブリッジ設定です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;-v open-webui:/app/backend/data:&lt;/b&gt; チャット履歴やユーザー設定を保持するための名前付きボリュームです。コンテナを破棄してもデータは維持されます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&amp;ndash;restart always:&lt;/b&gt; システム再起動時やプロセス異常終了時に自動でコンテナを復旧させます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="ollamaとの統合とモデル管理"&gt;Ollamaとの統合とモデル管理
+&lt;/h2&gt;&lt;p&gt;コンテナが起動した後、ブラウザからポート3000番にアクセスし、管理者アカウントを作成します。データはローカルのSQLiteまたはPostgreSQLに保存され、外部への漏洩はありません。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;接続確認:&lt;/b&gt; 設定メニューからOllamaの接続ステータスを確認します。host.docker.internal経由で通信が行われます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;モデルのプル:&lt;/b&gt; UI上部のモデル選択から、必要なモデル（例: llama3:8b）を指定してダウンロードします。Llama 3 8Bモデルは約4.7GBのストレージを消費します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;p&gt;運用中に遭遇する代表的な摩擦点とその解決策を以下に示します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;ポート競合 (Port 3000 Conflict):&lt;/b&gt; 他のWebサービスが3000番を使用している場合、-p 3001:8080 のようにホスト側のポートを変更して再デプロイしてください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;接続拒否 (Connection Refused):&lt;/b&gt; Open WebUIがOllamaに接続できない場合、ホスト側のOllamaが外部接続を許可しているか確認してください。必要に応じて環境変数 OLLAMA_HOST=0.0.0.0 を設定し、サービスを再起動します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;GPUオフロードの失敗:&lt;/b&gt; 推論速度が極端に遅い（1-2 tokens/s）場合、VRAM容量が不足しているか、OllamaがCPUモードで動作しています。タスクマネージャーの「専用GPUメモリ」を確認し、モデルサイズがVRAM（8GB以下は8Bモデル推奨、16GB以上は70Bモデル検討）に収まっているか検証してください。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="稼働状態の検証"&gt;稼働状態の検証
+&lt;/h2&gt;&lt;p&gt;デプロイ完了後、以下のコマンドを使用してコンテナの整合性とネットワークの疎通を確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# コンテナのステータス確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --filter &amp;#34;name=open-webui&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CONTAINER ID IMAGE COMMAND STATUS PORTS NAMES
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;7f8e9d0c1b2a ghcr.io/open-webui/open-webui:main &amp;#34;/app/backend/start.…&amp;#34; Up 15 minutes 127.0.0.1:3000-&amp;gt;8080/tcp open-webui
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# ホスト側ポートのリッスン状態確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep :3000
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 127.0.0.1:3000 0.0.0.0:* users:((&amp;#34;docker-proxy&amp;#34;,pid=1234,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# APIエンドポイントへの疎通確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I http://localhost:3000
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 1234
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="運用時の注意点"&gt;運用時の注意点
+&lt;/h2&gt;&lt;p&gt;ローカルLLM環境の構築は、サブスクリプションコストの削減だけでなく、機密性の高いコードや内部文書を外部APIに送信することなく処理できるというセキュリティ上の大きな利点があります。Dockerによる抽象化レイヤーを維持することで、将来的なハードウェアのアップグレードや、異なる推論バックエンドへの移行も容易になります。特にVRAM 16GB以上の環境では、Llama 3 70Bクラスのモデルを実用的な速度で運用可能であり、高度な推論タスクを完全にオフラインで完結させることが可能です。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.openwebui.com/getting-started/quick-start/" target="_blank" rel="noopener"
+ &gt;docs.openwebui.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Docker Compose で api には届くのに localhost には届かない理由</title><link>https://klifehack.com/p/docker-compose-networking-service-discovery/</link><pubDate>Fri, 19 Jun 2026 10:16:43 +0900</pubDate><guid>https://klifehack.com/p/docker-compose-networking-service-discovery/</guid><description>&lt;p&gt;同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。&lt;/p&gt;
 &lt;h2 id="検証用のネットワークを作る"&gt;検証用のネットワークを作る
 &lt;/h2&gt;&lt;p&gt;空の検証用フォルダーに compose.yaml として保存します。Docker Compose v2 とイメージを取得できる環境を想定します。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
@@ -210,7 +601,313 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;p&gt;マウントも違わなければ、配信先の複数レプリカとブラウザキャッシュを確認します。切り分けのためにボリュームを消す必要はありません。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/reference/cli/docker/container/inspect/" target="_blank" rel="noopener"
  &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/" &gt;Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Windows の Immich でアップロード先を見失ったとき</title><link>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</link><pubDate>Thu, 21 May 2026 17:44:15 +0900</pubDate><guid>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</guid><description>&lt;p&gt;スマートフォンで送信が終わったのに Windows の想定フォルダーが空なら、まずサーバー側で写真を開けるか確認します。&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nextjs-buildkit-registry-cache-optimization/" &gt;Next.js の CI が遅い。BuildKit が npm ci をやり直す理由を探す&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Docker で別サイトの負荷が波及するかを確認する</title><link>https://klifehack.com/p/docker-multi-tenant-resource-isolation/</link><pubDate>Mon, 08 Jun 2026 10:02:30 +0900</pubDate><guid>https://klifehack.com/p/docker-multi-tenant-resource-isolation/</guid><description>&lt;p&gt;検証環境で対象コンテナと隣のコンテナの応答時間を同時に記録します。CPU 上限が有効でも、ディスク待ちや DB 接続の取り合いは残る可能性があります。&lt;/p&gt;
+&lt;h2 id="従来環境の課題と移行の背景"&gt;従来環境の課題と移行の背景
+&lt;/h2&gt;&lt;p&gt;従来のVM環境では、10個の異なるWebサイトが単一のVM内で動作していました。この構成には以下の技術的負債が存在していました。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;単一障害点（SPOF）のリスク&lt;/b&gt;: 1つのサイトに対するDDoS攻撃やスパムボットの活動によりCPU使用率が100%に達すると、残りの9サイトも同時にダウンタイムまたは深刻なレイテンシに見舞われます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;インシデント対応の遅延&lt;/b&gt;: 全サイトが同一のOSおよびプロセス空間を共有しているため、障害発生時にどのサイトが根本原因であるかを迅速に特定することが困難でした。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Docker Composeを用いたコンテナ化への移行により、各サイトを軽量なコンテナとして分離し、物理的なリソース制限（CPU/メモリ）を課すことで、特定のサイトの負荷が他へ波及しない「サンドボックス」環境を構築します。&lt;/p&gt;
+&lt;h2 id="技術的実装手順"&gt;技術的実装手順
+&lt;/h2&gt;&lt;h3 id="1-docker-engineのセットアップ"&gt;1. Docker Engineのセットアップ
+&lt;/h3&gt;&lt;p&gt;ホストシステムにDockerエンジンおよびComposeプラグインをインストールします。これにより、コンテナオーケストレーションの基盤を確立します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Docker Installation for Ubuntu/Debian&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-ディレクトリ構造とストレージの準備"&gt;2. ディレクトリ構造とストレージの準備
+&lt;/h3&gt;&lt;p&gt;プロキシおよび各サイトのデータを管理するためのディレクトリ階層を構築します。ここでは &lt;code&gt;/data&lt;/code&gt; にマウントされたストレージを使用し、永続性とバックアップの効率性を確保します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/docker-web/proxy/conf.d
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/docker-web/site1/html
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/docker-web/site1/logs
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/docker-web/site2/html
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;mkdir -p /data/docker-web/site2/logs
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="3-docker-composeによるリソース制限の定義"&gt;3. Docker Composeによるリソース制限の定義
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;docker-compose.yml&lt;/code&gt; において、&lt;code&gt;deploy.resources.limits&lt;/code&gt; 属性を使用し、各コンテナがホストのリソースを100%消費することを防止します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;version&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;3.8&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;site1&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:alpine&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;container_name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-site1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;/data/docker-web/site1/html:/usr/share/nginx/html&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;/data/docker-web/site1/logs:/var/log/nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;deploy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;resources&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;limits&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;cpus&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;0.50&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;memory&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;512M&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;web-network&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;networks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;web-network&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;driver&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;bridge&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="4-nginxリバースプロキシの設定"&gt;4. Nginxリバースプロキシの設定
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;nginx.conf&lt;/code&gt; を使用して、&lt;code&gt;server_name&lt;/code&gt; に基づきリクエストを適切なコンテナへルーティングします。Dockerブリッジネットワーク内では、サービス名がホスト名として機能します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;site1.example.com&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://site1:80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="運用検証とリソース隔離の論理"&gt;運用検証とリソース隔離の論理
+&lt;/h2&gt;&lt;p&gt;デプロイは以下のコマンドで実行します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose up -d
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;この構成により、例えば &lt;code&gt;site1&lt;/code&gt; でトラフィックが急増した場合でも、当該コンテナは設定された &lt;b&gt;0.5 CPUコア&lt;/b&gt; および &lt;b&gt;512MB RAM&lt;/b&gt; の範囲内に物理的に制限されます。これにより、ホスト全体の計算リソースが枯渇することを防ぎ、&lt;code&gt;site2&lt;/code&gt; から &lt;code&gt;site10&lt;/code&gt; までの他サービスは影響を受けずに稼働を継続できます。&lt;/p&gt;
+&lt;p&gt;また、各サイトのログが &lt;code&gt;/data/docker-web/siteX/logs&lt;/code&gt; に分離して出力されるため、異常が発生したサイトの特定と原因分析が迅速化されます。&lt;/p&gt;
+&lt;h2 id="設定時の注意点"&gt;設定時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Docker Compose V2の仕様&lt;/b&gt;: &lt;code&gt;version&lt;/code&gt; 指定は現在の仕様では任意となっていますが、互換性のために残しています。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;リソース制限のチューニング&lt;/b&gt;: &lt;code&gt;cpus: '0.5'&lt;/code&gt; などの数値は、実際のサービスのベースライン負荷に基づいて調整が必要です。本構成は、マルチテナント環境における最小限の安定性を確保するためのリファレンスモデルです。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ネットワーク分離&lt;/b&gt;: &lt;code&gt;web-network&lt;/code&gt; ブリッジドライバを使用することで、外部からの直接アクセスをプロキシ経由に限定し、セキュリティ境界を明確にしています。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/engine/containers/resource_constraints/" target="_blank" rel="noopener"
+ &gt;docs.docker.com&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/linux-tcp-time-wait-eaddrnotavail-optimization/" &gt;TIME_WAIT が多いときに EADDRNOTAVAIL の原因を絞る&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>GitLab Runner で Docker の接続先が競合するとき</title><link>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:46 +0900</pubDate><guid>https://klifehack.com/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;GitLab の Docker executor でジョブが始まっても、ジョブ内の Docker CLI が使うデーモンまで同じとは限りません。Runner がコンテナを作る接続先と、コンテナ内で &lt;code&gt;docker build&lt;/code&gt; を受け付ける接続先を分けて記録します。&lt;/p&gt;
+&lt;h2 id="設定と観測を照合する"&gt;設定と観測を照合する
+&lt;/h2&gt;&lt;p&gt;検証用の隔離された Runner で、既存の接続先が信頼できることを先に確認します。以下はジョブ内で実行する読み取り用の例です。環境変数の値や証明書をまとめてログに出しません。コンテキスト名も公開前に伏せます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; printenv &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;gt;/dev/null; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt; is set&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; test -S /var/run/docker.sock; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;local socket exists&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker context show
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker version --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Client.Version}} -&amp;gt; {{.Server.Version}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;観測&lt;/th&gt;
+ &lt;th&gt;次に調べる箇所&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;CLI が見つからない&lt;/td&gt;
+ &lt;td&gt;ジョブ用イメージにクライアントがあるか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;ソケットがあるが別のホストで失敗&lt;/td&gt;
+ &lt;td&gt;コマンドの明示指定、&lt;code&gt;DOCKER_CONTEXT&lt;/code&gt;、&lt;code&gt;DOCKER_HOST&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;サービス名が解決しない&lt;/td&gt;
+ &lt;td&gt;DinD サービスの有無とネットワークの別名&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;証明書のエラー&lt;/td&gt;
+ &lt;td&gt;サービスとクライアントで TLS 設定と証明書の受け渡しが一致するか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="成功しても接続先が正しいとは限らない"&gt;成功しても接続先が正しいとは限らない
+&lt;/h2&gt;&lt;p&gt;ホストのソケット共有では同じデーモン上の他のジョブにも影響し得ます。読み取り専用マウントだけでは API の操作権限を制限できません。DinD はサービス側の別デーモンを使い、その起動条件や証明書が必要です。&lt;/p&gt;
+&lt;p&gt;接続できないからといってソケット共有と DinD を同時に追加したり、権限を広げたりしません。選んだ構成に不要な設定を検証用コピーから一つずつ外し、管理者が意図した接続先と照合してからビルドを再開します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker builds&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/reference/cli/docker/" target="_blank" rel="noopener"
+ &gt;Docker · CLI environment&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/" &gt;閉域 GitLab CI で Harbor のイメージ取得が止まる場所&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-buildx-bake-secrets-management/" &gt;BuildKit の secret がどの RUN まで見えるか、ダミー値で確かめる&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>CI のイメージスキャンで検出ゼロと検査失敗を区別する</title><link>https://klifehack.com/p/container-security-scanning-cicd-automation/</link><pubDate>Sat, 30 May 2026 10:33:07 +0900</pubDate><guid>https://klifehack.com/p/container-security-scanning-cicd-automation/</guid><description>&lt;p&gt;CI の画面で「検出 0 件」と「結果ファイルなし」を同じ緑色で表示すると、取得エラーのたびに誤った合格が出ます。ここでは検査の完了とリリースの可否を別々に判定します。&lt;/p&gt;
+&lt;h2 id="先に戻り値の契約を決める"&gt;先に戻り値の契約を決める
+&lt;/h2&gt;&lt;p&gt;対象は Trivy の脆弱性検査だけです。&lt;code&gt;IMAGE&lt;/code&gt; には検証用に承認されたイメージをダイジェスト指定で渡します。結果を取り違えないよう実行ごとに空のディレクトリを作ります。Bash と jq を使い、検出時の終了値をこのスクリプト専用の 42 にします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;IMAGE:?set IMAGE to a test image pinned by digest&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;work&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;report&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$work&lt;span style="color:#e6db74"&gt;/report.json&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;report path: &lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trivy image --scanners vuln --severity HIGH,CRITICAL &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --format json --output &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; --exit-code &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$IMAGE&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 0|42&lt;span style="color:#f92672"&gt;)&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; *&lt;span style="color:#f92672"&gt;)&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;scan error (&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;)&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;count&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;jq -er &lt;span style="color:#e6db74"&gt;&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; .Results | select(type == &amp;#34;array&amp;#34; and length &amp;gt; 0)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; | [ .[] | .Vulnerabilities[]? ] | length
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no usable targets&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit 2; &lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no matching findings&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;elif&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -gt &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;blocked: &lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;else&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;inconsistent result&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="判定部分だけを試す"&gt;判定部分だけを試す
+&lt;/h2&gt;&lt;p&gt;実際のイメージを検査する前に、仮の終了値と JSON で分岐を確認しました。jq 1.7 で、&lt;code&gt;Results&lt;/code&gt; に対象が一つある場合と配列が空の場合を比較しました。下表はスクリプトの試験で、実イメージの検査結果ではありません。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Trivy の仮の終了値&lt;/th&gt;
+ &lt;th&gt;レポートの内容&lt;/th&gt;
+ &lt;th&gt;ジョブの終了値&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;対象あり、該当なし&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;td&gt;対象あり、1件&lt;/td&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;1&lt;/td&gt;
+ &lt;td&gt;前回と同じ形式の正常な JSON&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;Results: []&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;対象あり、1件&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;この方針では対象ゼロも要確認です。パッケージを含まないイメージなら妥当な場合もあります。仕組みを把握してから例外を定義してください。JSON の全スキーマや対象の網羅性はこの短い検査だけでは確認できません。&lt;/p&gt;
+&lt;h2 id="ci-に渡す記録"&gt;CI に渡す記録
+&lt;/h2&gt;&lt;p&gt;失敗時にも、検査ツールの版、DB 更新時刻、対象のダイジェストと生の終了値を追えるようにします。レポートは閲覧権限を限定し、CI の終了時に保存先と保持期間を管理します。0 は指定した重大度の検出がなかった意味に限定します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/latest/docs/configuration/others/" target="_blank" rel="noopener"
+ &gt;Trivy · Exit code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/docs/latest/configuration/reporting/" target="_blank" rel="noopener"
+ &gt;Trivy · JSON reports&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-image-orchestration-and-persistence/" &gt;Docker でイメージを更新しても古い画面が残るとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Traefik が新しいコンテナをルーティングしない場合</title><link>https://klifehack.com/p/traefik-dynamic-routing-architecture-analysis/</link><pubDate>Sun, 24 May 2026 16:36:25 +0900</pubDate><guid>https://klifehack.com/p/traefik-dynamic-routing-architecture-analysis/</guid><description>&lt;p&gt;コンテナが起動した時刻とルーターが認識された時刻を比較します。ルーターが存在しなければラベルと検出条件、存在すれば転送先ポートとネットワークを確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Docker ソケットを読み取り専用でマウントしても、API 操作の権限までは制限できません。信頼できる隔離環境に限定してください。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-静的設定と動的設定の分離構造"&gt;1. 静的設定と動的設定の分離構造
+&lt;/h2&gt;&lt;p&gt;Traefikのアーキテクチャは、その役割に応じて「静的設定（Static Configuration）」と「動的設定（Dynamic Configuration）」の2つのプレーンに厳格に分離されています。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;静的設定&lt;/b&gt;: 起動時に読み込まれる基本パラメータです。EntryPoints（ポート定義）、Providers（DockerやKubernetesなどのソース）、ログレベルなどが含まれます。これらを変更した場合はプロセスの再起動が必要です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;動的設定&lt;/b&gt;: プロバイダーからリアルタイムで取得されるルーティングルールです。Routers、Middlewares、Servicesで構成され、ホットリロードに対応しています。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="2-プラットフォーム統合dockerプロバイダーの活用"&gt;2. プラットフォーム統合：Dockerプロバイダーの活用
+&lt;/h2&gt;&lt;p&gt;Docker環境では、TraefikはDocker API（/var/run/docker.sock）を介してコンテナのライフサイクルイベントを監視します。コンテナに付与されたラベルを解析し、ルーティングテーブルを自動生成します。以下は、標準的なDocker Composeによる実装例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;reverse-proxy&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;traefik:v2.10&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;command&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;--providers.docker=true&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;--providers.docker.exposedbydefault=false&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;--entrypoints.web.address=:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;80:80&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;/var/run/docker.sock:/var/run/docker.sock:ro&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;my-service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;my-app:latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;traefik.enable=true&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;traefik.http.routers.my-service.rule=Host(`app.example.com`)&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#34;traefik.http.services.my-service.loadbalancer.server.port=8080&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="3-kubernetes環境におけるingressrouteの導入"&gt;3. Kubernetes環境におけるIngressRouteの導入
+&lt;/h2&gt;&lt;p&gt;Kubernetes環境では、標準のIngressリソースの代わりに、Traefik独自のカスタムリソース定義（CRD）である&lt;b&gt;IngressRoute&lt;/b&gt;を使用することで、より高度な制御が可能になります。これにより、アノテーションの肥大化を防ぎ、型安全な設定を実現します。&lt;/p&gt;
+&lt;h2 id="4-サービスディスカバリの自動化ループ"&gt;4. サービスディスカバリの自動化ループ
+&lt;/h2&gt;&lt;p&gt;Traefikの自動サービスディスカバリは、以下の4段階のループで動作します。&lt;b&gt;リアルタイム更新&lt;/b&gt;により、トラフィックの欠落を最小限に抑えます。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;デプロイ&lt;/b&gt;: CI/CDパイプライン等により新しいコンテナが起動。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;イベント検知&lt;/b&gt;: TraefikがAPI経由でイベント（Start/Stop）を検知。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;メタデータ解析&lt;/b&gt;: コンテナのラベルまたはアノテーションを読み取り。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ルーティング更新&lt;/b&gt;: 数ミリ秒以内に内部ルーティングテーブルを更新し、トラフィックの転送を開始。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="5-高度なトラフィック管理戦略"&gt;5. 高度なトラフィック管理戦略
+&lt;/h2&gt;&lt;h4 id="加重ラウンドロビンwrr"&gt;加重ラウンドロビン（WRR）
+&lt;/h4&gt;&lt;p&gt;リソース容量の異なるバックエンドが混在する場合、重み付けによるトラフィック分散が有効です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;http&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;weighted-service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;weighted&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;app-v1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;weight&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;app-v2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;weight&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="セッション維持sticky-sessions"&gt;セッション維持（Sticky Sessions）
+&lt;/h4&gt;&lt;p&gt;ステートフルなアプリケーション向けに、クッキーベースのセッション維持をサポートしています。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;http&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;services&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;sticky-service&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;loadBalancer&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;sticky&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;cookie&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;_traefik_session&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="6-耐障害性と自己修復メカニズム"&gt;6. 耐障害性と自己修復メカニズム
+&lt;/h2&gt;&lt;p&gt;バックエンドの障害を検知し、システム全体の可用性を維持するために、アクティブヘルスチェックとサーキットブレーカーを実装します。&lt;b&gt;連鎖的障害の防止&lt;/b&gt;は大規模システムにおいて極めて重要です。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;アクティブヘルスチェック&lt;/b&gt;: 指定したパス（/healthz等）へ定期的にリクエストを送信し、異常を検知したインスタンスをプールから即座に除外します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;サーキットブレーカー&lt;/b&gt;: エラー率が閾値を超えた場合に、バックエンドへのリクエストを遮断し、システムの完全停止を回避します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="7-オブザーバビリティと監視"&gt;7. オブザーバビリティと監視
+&lt;/h2&gt;&lt;p&gt;Traefikは標準でダッシュボード機能を提供しており、現在のルーターやサービスの稼働状況を視覚的に確認できます。また、Prometheus形式のメトリクスエクスポートに対応しており、リクエスト数、レイテンシ（p50, p90, p99）、HTTPステータスコードの分布をリアルタイムで監視可能です。&lt;/p&gt;
+&lt;h2 id="8-既存ソリューションとの比較分析"&gt;8. 既存ソリューションとの比較分析
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;項目&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Traefik&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Nginx&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;HAProxy&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;設定モデル&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;動的（ホットリロード）&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;主に静的&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的（API経由可）&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;サービス発見&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;ネイティブ対応&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;外部ツールが必要&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;外部ツールが必要&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;主な用途&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;コンテナ/マイクロサービス&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;静的コンテンツ/API&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;高スループット負荷分散&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="9-運用上の留意事項"&gt;9. 運用上の留意事項
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;設定の検証&lt;/b&gt;: 静的設定の構文エラーはプロセスの起動失敗に直結するため、ステージング環境での検証が不可欠です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;セキュリティの硬化&lt;/b&gt;: ダッシュボードはデフォルトで公開せず、認証（Basic Auth/OAuth）やVPN経由のアクセス制限を適用してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;最小権限の原則&lt;/b&gt;: DockerソケットやKubernetes APIへのアクセス権限は、ルーティング情報の読み取りに必要な最小限に留めるべきです。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/" target="_blank" rel="noopener"
+ &gt;doc.traefik.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/docker-compose-networking-service-discovery/" &gt;Docker Compose で api には届くのに localhost には届かない理由&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Windows の Immich でアップロード先を見失ったとき</title><link>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</link><pubDate>Thu, 21 May 2026 17:44:15 +0900</pubDate><guid>https://klifehack.com/p/immich-windows-tailscale-upload-optimization/</guid><description>&lt;p&gt;スマートフォンで送信が終わったのに Windows の想定フォルダーが空なら、まずサーバー側で写真を開けるか確認します。&lt;/p&gt;
 &lt;h2 id="コンテナ側のマウントを確認する"&gt;コンテナ側のマウントを確認する
 &lt;/h2&gt;&lt;p&gt;Docker Desktop と WSL2 を使う例です。Compose のディレクトリで実行し、immich_server は一覧に表示されたコンテナ名に置き換えます。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker compose ps
@@ -219,6 +916,11 @@ Webブラウザから以下のURLへアクセスします。&lt;/p&gt;
 &lt;/h2&gt;&lt;p&gt;bind なら Compose 定義のホスト側パスと実際に起動したプロジェクトを比較します。Windows 側と WSL 側から別々の設定を使っていないかも確認します。&lt;/p&gt;
 &lt;p&gt;volume なら Docker 管理の領域です。エクスプローラーで目的のフォルダーが空でも、直ちに消失とは言えません。確認のためにボリュームを削除しないでください。&lt;/p&gt;
 &lt;p&gt;サーバーにも写真がない場合は、小さなテスト画像で同一 LAN とリモート接続を比較します。送信時刻と失敗した経路だけを記録し、個人写真や位置情報をログに添付しません。&lt;/p&gt;
+&lt;h2 id="写真の保存先と-db-の保存先を分ける"&gt;写真の保存先と DB の保存先を分ける
+&lt;/h2&gt;&lt;p&gt;前の表示だけではホスト側の場所は分かりません。ローカル端末で次を確認します。パスにユーザー名が含まれる場合があるため、出力は公開しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker inspect --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{range .Mounts}}{{println .Destination .Source .Name}}{{end}}&amp;#39;&lt;/span&gt; immich_server
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;Destination&lt;/code&gt; はコンテナ内、&lt;code&gt;Source&lt;/code&gt; は Docker デーモン側から見た位置です。Docker Desktop で後者が Linux のパスでも、文字列をそのまま Windows のドライブ名に置き換えないでください。名前付きボリュームでは &lt;code&gt;Name&lt;/code&gt; を Compose の定義と照合します。&lt;/p&gt;
+&lt;p&gt;データベース用コンテナの保存場所と写真の保存場所は別です。移行前にはオリジナルを1件ダウンロードできるか確認し、写真とデータベースの両方について復元手順を用意します。確認中にファイルを直接移動すると、アプリ内の記録と一致しなくなるおそれがあります。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.docker.com/reference/cli/docker/container/inspect/" target="_blank" rel="noopener"
  &gt;docs.docker.com&lt;/a&gt;&lt;/p&gt;
 &lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/docker-image-orchestration-and-persistence/" &gt;Docker でイメージを更新しても古い画面が残るとき&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

@@ -7,169 +7,47 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why terraform init rejects variables in the S3 backend"
 description: "Check the backend block before changing variable values. Record the bucket and state key for each environment to avoid working against a different state file."
-tags: ["terraform", "s3-backend", "github-actions"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["GitHub-Actions", "AWS", "CI", "Configuration"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/terraform/", "/tags/terraform/page/1/", "/tags/s3-backend/", "/tags/s3-backend/page/1/"]
 ---
 
-Check the backend block before changing variable values. Record the bucket and state key for each environment to avoid working against a different state file.
+When `terraform init` reports `Variables not allowed` at `var.bucket` inside an S3 backend, inspect how the backend receives its inputs. The normal variable file supplied to a plan cannot populate that block.
 
-> Logs and figures below illustrate how to interpret the output. Values vary by environment.
+## Split the declaration and settings
 
-## Variable Constraints and Resolution in Terraform Backend
-
-To flexibly change the backend configuration for each environment (dev/prod), an attempt was made to write the backend "s3" block using variables defined in variables.tf. Initially, the S3 bucket name and region were defined as variables.
+Start in a clean test directory. Declare the backend type in the first file. Put the attributes directly in the second. Keep this exercise away from workspaces with production state.
 
 ```hcl
-# variables.tf
-variable "s3_backend" {
-  type        = string
-  description = "The ARN of the S3 Backend for storing Terraform State"
-}
-
-variable "region" {
-  type        = string
-  description = "AWS Region Code"
-}
-
-# backend.tf (Configuration that causes an error)
+# backend.tf
 terraform {
-  backend "s3" {
-    bucket = var.s3_backend
-    key    = "dev/"
-    region = var.region
-  }
+  backend "s3" {}
 }
 ```
-
-Executing terraform init in this state results in the following error. This is due to the specifications in Terraform's initialization process.
-
-```text
-Initializing the backend...
-
-╷
-│ Error: Variables not allowed
-│
-│   on backend.tf line 3, in terraform:
-│    3:     bucket = var.s3_backend
-│
-│ Variables may not be used here.
-╵
-```
-
-Due to Terraform's architecture, backend initialization occurs before variables, functions, and locals are evaluated. Therefore, using var. references within the backend block is not permitted by the language specification. To circumvent this constraint, one must use hardcoded strings in the backend configuration or inject values externally using the -backend-config option at runtime. In this case, the configuration was redefined as a static file.
-
-## Constraints Regarding S3 Object Key Naming Conventions
-
-When modifying the backend configuration, an error also occurred in the description of the key parameter, which specifies the path within S3. The following example demonstrates an invalid key specification.
 
 ```hcl
-terraform {
-  backend "s3" {
-    bucket = "example-static-web-sre-state-storage"
-    key    = "dev/" # Cause of the error
-    region = "ap-northeast-2"
-  }
-}
+# lab.s3.tfbackend
+bucket = "replace-with-your-lab-bucket"
+key    = "sandbox/service-a/terraform.tfstate"
+region = "ap-northeast-2"
 ```
 
-The error log emitted during execution indicates an issue with the path specification format.
+Substitute a bucket you control, an unused test key and the actual region. Supply credentials through the approved environment mechanism. Keep keys out of the file and command line.
 
-```text
-╷
-│ Error: Invalid Value
-│
-│   on backend.tf line 4, in terraform:
-│    4:     key    = "dev/"
-│
-│ The value must not start or end with "/"
-```
+Run `terraform init -backend-config=lab.s3.tfbackend`. Initialization combines the settings with the backend declaration. A second wrapping Terraform block in the settings file would introduce an unexpected level.
 
-The S3 backend key must be an object key pointing to a specific state file, not a directory. This was resolved by removing the trailing / and specifying an explicit filename.
+## Read the next message
 
-```hcl
-terraform {
-  backend "s3" {
-    bucket = "example-static-web-sre-state-storage"
-    key    = "dev/state.tfstate"
-    region = "ap-northeast-2"
-  }
-}
-```
+| Observation | Check |
+| --- | --- |
+| `Variables not allowed` | Remaining expressions in other .tf files and the current directory |
+| `AccessDenied` | Effective identity and access to the bucket and key |
+| A backend change or migration prompt | Reused working directory or existing state |
 
-## Optimization of Path Filtering with GitHub Actions
+Stop at a migration prompt until the owner has verified both the old and intended locations. Successful initialization alone cannot confirm the expected state contents. Local Terraform metadata and saved plans can include backend details. Keep them out of shared logs.
 
-In projects with monorepo structures or multiple environment directories, triggering workflows only when changes occur in specific directories helps save computational resources and ensure deployment safety. Initially, when specifying a specific directory, it was terminated with a /, but this may fail to detect file changes within subdirectories.
+## References and next steps
 
-```yaml
-on:
-  push:
-    paths:
-      - 'aws/2026/05/static-web-sre/src/environments/dev/' # Insufficient detection
-```
-
-In GitHub Actions specifications, using the ** wildcard is recommended to recursively monitor all changes under a directory. The following workflow configuration applies path filtering for the purpose of verifying IAM roles.
-
-```yaml
-name: Show Current IAM Role
-
-on:
-  push:
-    branches:
-      - dev
-    paths:
-      - 'aws/2026/05/static-web-sre/src/environments/dev/**'
-  workflow_dispatch:
-
-env:
-  AWS_REGION: ap-northeast-2
-  DEV_ROLE: arn:aws:iam::123456789012:role/github_action-dev_branch
-
-permissions:
-  id-token: write
-  contents: read
-
-jobs:
-  show-iam-role:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.2.1
-        with:
-          role-to-assume: ${{ env.DEV_ROLE }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Show IAM Role
-        run: |
-          aws sts get-caller-identity
-```
-
-## Example output
-Example output for initialization and account identity follows. Identity alone does not establish read or write access to the state file.
-
-```text
-$ terraform init
-
-Initializing the backend...
-Successfully configured the backend "s3"!
-
-$ aws s3api list-objects --bucket example-static-web-sre-state-storage --query 'Contents[].Key'
-[
-    "dev/state.tfstate",
-    "prod/"
-]
-
-$ aws sts get-caller-identity
-{
-    "UserId": "AROAXXXXXXXXXXXXXXXXX:github-actions-session",
-    "Account": "123456789012",
-    "Arn": "arn:aws:sts::123456789012:assumed-role/github_action-dev_branch/github-actions-session"
-}
-```
-
-## Further reading
-
-- [developer.hashicorp.com · backend](https://developer.hashicorp.com/terraform/language/backend)
+- [Terraform · Partial configuration](https://developer.hashicorp.com/terraform/language/backend#partial-configuration)
+- [Terraform · S3](https://developer.hashicorp.com/terraform/language/backend/s3)
 - [A GitHub Actions test disappeared after a merge](/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/)

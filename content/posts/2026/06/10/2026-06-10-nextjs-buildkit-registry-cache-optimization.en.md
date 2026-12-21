@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Find the first cache miss when changing a button label triggers a dependency installation."
 categories: ["DevOps Logistics"]
-tags: ["Next.js", "BuildKit", "Docker"]
+tags: ["Docker", "BuildKit"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/next.js/", "/tags/next.js/page/1/"]
 ---
 
 Before adding another registry, identify the first step that stopped reusing cached work. A label change can invalidate the installation layer even when the lockfile stays identical.

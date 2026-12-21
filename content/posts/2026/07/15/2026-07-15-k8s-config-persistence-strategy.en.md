@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Which configuration and data survive pod replacement?"
 description: "Trace one configuration value and one written file to their sources outside the pod. Distinguish configuration delivery from storage for application writes."
-tags: ["Kubernetes", "ConfigMap", "PVC"]
+tags: ["Kubernetes", "Storage", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/configmap/", "/tags/configmap/page/1/", "/tags/pvc/", "/tags/pvc/page/1/"]
 ---
 
 Trace one configuration value and one written file to their sources outside the pod. Distinguish configuration delivery from storage for application writes.

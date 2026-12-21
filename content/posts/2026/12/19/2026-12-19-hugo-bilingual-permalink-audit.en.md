@@ -1,14 +1,15 @@
 ---
-title: "How we matched 157 Japanese Hugo posts against 155 English posts"
+title: "Checking for missing Hugo translations with Python"
 slug: "hugo-bilingual-permalink-audit"
 date: "2026-12-19T07:32:00+09:00"
-lastmod: "2026-12-19T07:35:00+09:00"
+lastmod: 2026-12-21T15:00:00+09:00
 draft: false
 image: ""
-description: "A small Python check found two Japanese-only pages in the K-Life Hack search indexes. The two pages needed different fixes."
+description: "Compare two language indexes, then check the planned list for posts missing in both languages."
 categories: ["DevOps Logistics"]
-tags: ["Hugo", "Python", "i18n"]
+tags: ["Python", "Git", "JSON"]
 author: "K-Life Hack"
+aliases: ["/tags/hugo/", "/tags/hugo/page/1/", "/tags/i18n/", "/tags/i18n/page/1/"]
 ---
 
 A count difference of two does not prove that two translations are missing. If one article exists only in English, three must exist only in Japanese. Before editing K-Life Hack on December 19, 2026, we compared the two sets of URLs.
@@ -62,3 +63,15 @@ For translated slugs, export a common translation ID and compare that instead. A
 ## What to expect on the next build
 
 Publishing one bilingual post increases both language counts and the intersection by one. If only one count moves, check publish dates, draft flags and language suffixes. Redirect pages are outside these indexes, so test their destinations independently.
+
+## Repeat the test after the editorial review
+
+On December 21, 2026 we checked the public indexes against the repository at `f9a8c1a`. Running the same script gave this result.
+
+```text
+ja 95 en 95 pairs 95
+ja only []
+en only []
+```
+
+Each index had 99 entries. Excluding About, Archives, Disclaimer and Privacy left 95 articles per language. No translation was missing by path. A simultaneous omission from both languages would pass the pair check, so we also compared the retained URLs from the previous review with both public indexes. The sets matched.

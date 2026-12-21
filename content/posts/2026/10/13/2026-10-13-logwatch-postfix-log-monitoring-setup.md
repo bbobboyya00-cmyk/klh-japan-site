@@ -7,195 +7,45 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Logwatch のレポートが届かない。生成と配送を分けて調べる"
 description: "まず同じ集計期間のレポートを端末内で確認します。内容があるなら Postfix のキュー ID と配送結果を追い、ログ全文をメールで再送する前に宛先を点検します。"
-tags: ["logwatch", "postfix", "syslog"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Cron", "Linux", "Monitoring", "Logging"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/logwatch/", "/tags/logwatch/page/1/", "/tags/postfix/", "/tags/postfix/page/1/", "/tags/syslog/", "/tags/syslog/page/1/"]
 ---
 
-まず同じ集計期間のレポートを端末内で確認します。内容があるなら Postfix のキュー ID と配送結果を追い、ログ全文をメールで再送する前に宛先を点検します。
+定期レポートが受信箱にない場合、送信設定を変える前に、対象日のレポートが生成されるかを調べます。朝7時のジョブで「今日」を指定すると、昨夜の障害は対象から外れることがあります。
 
-## アーキテクチャと動作要件
+## メールを送らずに生成を確かめる
 
-Logwatchは各サービス（SSH, iptables, Apache, Postfix, cron, sudo等）のログファイルを走査し、指定された期間および粒度（Detailレベル）に基づいてテキストまたはHTML形式のサマリーを生成します。生成されたデータは標準出力、ファイル保存、あるいはローカルに常駐するMail Transfer Agent（MTA）経由での外部送信に対応しています。
+Debian 系で Logwatch と Postfix がある場合の例です。実行ユーザーに必要なログの読み取り権限があることを確認します。出力にはアドレスやホスト名が含まれるので、ローカルで確認します。
+
+```bash
+command -v logwatch
+logwatch --range yesterday --detail low --output stdout
+postqueue -p
+```
+
+- レポートに対象の記録がない場合は日付、タイムゾーン、ログのローテーション、対象サービスを照合します。配送設定を変えても欠けた記録は戻りません。
+- 生成できたら、実際の予約が `--output mail` で送るのか、標準出力を cron 経由で送るのか確認します。後者は `MAILTO`、出力のリダイレクト、利用可能な配送手段にも依存します。
+- Postfix のキューに残っていればキュー ID で配送ログと突き合わせます。キューが空でも、すでに引き渡した場合と最初から投入されなかった場合があります。
+
+## 予約の場所で1列変わる
+
+以下は書式の比較用です。二つを同時に登録しません。`reportuser` は例で、実際に存在するユーザー名と実行ファイルのパスを確認します。
 
 ```text
-+-------------------------------------------------------------+
-| Linux Node (Ubuntu 24.04.4 LTS)                             |
-|                                                             |
-|  /var/log/auth.log ---+                                     |
-|  /var/log/syslog   ---+--> [ Logwatch Engine ]              |
-|  /var/log/mail.log ---+       |                             |
-|                               v                             |
-|                      [ /usr/sbin/sendmail ]                 |
-|                               |                             |
-|                               v                             |
-|                       [ Postfix (MTA) ]                     |
-|                               |                             |
-+-------------------------------|-----------------------------+
-                                v (SMTP: Port 25/587)
-                     [ Remote Mail Server ]
+# user crontab (crontab -e)
+15 7 * * * /usr/sbin/logwatch --range yesterday --output stdout
+
+# /etc/cron.d/ example
+15 7 * * * reportuser /usr/sbin/logwatch --range yesterday --output stdout
 ```
 
-## パッケージ導入とMTA設定
+個人の crontab にユーザー名を入れると、その名前がコマンドとして解釈されます。逆に `/etc/cron.d/` ではユーザー欄が必要です。既存の日次処理があるなら、新規登録前にその実行履歴を確認します。
 
-### 1. Logwatchの導入
+## 参考資料と次の手順
 
-システムのパッケージリポジトリを更新し、Logwatch本体を導入します。
-
-```bash
-sudo apt update
-sudo apt install -y logwatch
-logwatch --version
-```
-
-### 2. Postfixによる配送経路の構成
-
-外部宛先にメールを中継・直接送信するため、Postfixおよび補助ユーティリティをセットアップします。
-
-```bash
-sudo apt install -y postfix mailutils
-```
-
-パッケージ設定ダイアログが表示された場合、送信要件に応じて以下を選択します。
-
-- <b>Internet Site</b>: ホストから直接宛先MXレコードへSMTP配送を行う場合（SPF/DKIM/逆引きDNSの考慮が必要）。
-- <b>Internet with smarthost</b>: 外部のリレーサーバーを経由して配送する場合。
-
-構成完了後、送信元ドメインの認識を検証します。
-
-```bash
-sudo postconf mydomain
-sudo postconf myhostname
-```
-
-## レポート生成パラメータと設定ファイル構成
-
-### 即時検証（標準出力）
-
-ターミナル上で本日の要約を直接確認する場合、以下のフラグを指定して実行します。
-
-```bash
-sudo logwatch --detail high --range today --output stdout
-```
-
-特定サービスのみを抽出する場合や期間を明示する場合は、`--service` および `--range` オプションを使用します。
-
-```bash
-# SSHサービスのみ抽出
-sudo logwatch --service sshd --range today --output stdout
-
-# 過去7日間の範囲を指定
-sudo logwatch --range 'between -7 days and today' --output stdout
-```
-
-### `/etc/logwatch/conf/logwatch.conf` の定義
-
-デフォルトの動作パラメータは `/etc/logwatch/conf/logwatch.conf` に記述します。配備例は以下の通りです。
-
-```text
-# Logwatch Default Configuration
-Output = mail
-Format = text
-Encode = none
-MailTo = admin@example.com
-MailFrom = logwatch@example.com
-Detail = High
-Range = yesterday
-
-# 監視対象外とするサービス
-Service = "-cron"
-Service = "-ntpd"
-```
-
-閾値に基づくアラートを構成する場合、個別のサービス設定ファイルをオーバーライドします。ディスク容量の警告基準を変更するには、`/etc/logwatch/conf/services/disk_space.conf` を作成・編集します。
-
-```text
-disk_space_percent_used_warning = 90
-```
-
-## 自動化とcronスケジューリング
-
-Ubuntuではデフォルトで `/etc/cron.daily/00logwatch` が配置されます。実行タイミングや配送パラメータを厳密に制御する場合は、標準のデイリージョブを無効化し、`crontab` を用いて明示的にスケジュールを登録します。
-
-まず単体テストとして、mailコマンド経由およびLogwatch単体でのメール出力を検証します。
-
-```bash
-# 配送パイプラインの疎通テスト
-echo "Test body" | mail -s "MTA Test" admin@example.com
-
-# Logwatchによる単発メール送信テスト
-sudo logwatch --output mail --mailto admin@example.com --detail high --range today
-```
-
-検証後、`/etc/cron.d/logwatch` または rootのcrontabに以下のように登録します。
-
-```text
-# 毎朝08:00に前日分のレポートを配送
-0 8 * * * /usr/sbin/logwatch --output mail --mailto admin@example.com --detail high --range yesterday
-```
-
-## 問題の切り分け
-
-Logwatchの導入およびPostfixとの連携において発生しやすい障害事象と、その切り分け手順を以下に示します。
-
-### 1. メールが外部宛先に到達せずキューに滞留する
-
-<b>原因</b>: クラウドプロバイダやISPによるOutbound Port 25 Blocking（OP25B）、またはPostfixのDNS解決・リレー設定の不備。
-
-確認コマンド:
-
-```bash
-mailq
-sudo journalctl -u postfix -n 50 --no-pager
-```
-
-キューに `Connection timed out` や `Network is unreachable` が記録されている場合、Port 25の通信が制限されています。この場合、`/etc/postfix/main.cf` 内で `relayhost` を定義し、認証付きSMTP（Port 587）経由へ迂回させる必要があります。
-
-### 2. ログファイルのパーミッション拒否（Permission Denied）
-
-<b>原因</b>: `/var/log` 配下のファイルが特定のグループ（`adm` や `systemd-journal` など）に制限されており、cron実行ユーザー権限で参照できないケース。
-
-対応手順: 実行権限の確認とログディレクトリの権限グループ照合を行います。
-
-```bash
-ls -l /var/log/auth.log
-```
-
-cronジョブを一般ユーザーで設定している場合は、必ずrootのcrontab（`sudo crontab -e`）または `/etc/cron.daily/` に配置されていることを確認してください。
-
-## 動作確認の例
-
-各種デーモンおよびプロセスの正常動作確認、ネットワークリスナーの検査プロトコルは以下の通りです。
-
-```bash
-sudo systemctl status postfix --no-pager
-sudo ss -tulpn | grep :25
-
-```
-
-```text
-● postfix@-.service - Postfix Mail Transport Agent (instance -)
-Loaded: loaded (/usr/lib/systemd/system/postfix@.service; enabled; preset: enabled)
-Active: active (running) since Tue 2026-10-13 09:12:44 UTC; 2h 15min ago
-Main PID: 12480 (master)
-Tasks: 3 (limit: 4613)
-Memory: 4.8M (peak: 5.2M)
-CPU: 120ms
-CGroup: /system.slice/system-postfix.slice/postfix@-.service
-├─12480 /usr/lib/postfix/sbin/master -w
-├─12482 qmgr -l -t unix -u
-└─15210 pickup -l -t unix -u
-
-tcp   LISTEN 0      100        127.0.0.1:25        0.0.0.0:*    users:(("master",pid=12480,fd=13))
-tcp   LISTEN 0      100            [::1]:25           [::]:*    users:(("master",pid=12480,fd=14))
-```
-
-上記のようにPostfixのマスタープロセスがループバックアドレス（127.0.0.1）でリッスンしており、Logwatch実行時にエラーなくパイプラインが終了していれば、日次の監視基盤は正常に稼働しています。
-
-## 運用時の注意点
-
-Logwatchは軽量かつ依存関係が少ないため、最小構成のLinuxサーバーにおける基本的なセキュリティ監査および死活状況の把握に適しています。ただし、ホスト数が増加した環境では個別のメールレポートを人が判読する負荷が急激に増大します。サーバ群の規模に応じて、LogwatchのHTML出力を集約スクリプトで統合するか、あるいはSyslogプロトコルを用いた集中ログ基盤（Fluentbit、OpenTelemetry、Vector等）への移行を検討する必要があります。
-
-## 関連資料
-
-- [manpages.debian.org · postqueue.1.en](https://manpages.debian.org/stable/postfix/postqueue.1.en.html)
-- [Prometheus が firing なのに通知メールが届かない場合](/p/prometheus-alertmanager-smtp-routing/)
+- [Debian · logwatch](https://manpages.debian.org/trixie/logwatch/logwatch.8.en.html)
+- [Debian · crontab](https://manpages.debian.org/trixie/cron/crontab.5.en.html)
+- [Postfix · postqueue](https://manpages.debian.org/stable/postfix/postqueue.1.en.html)
+- [cron でだけ command not found が出るときの PATH の調べ方](/p/linux-crontab-schedule-troubleshooting/)
+- [毎月第1月曜日にだけ実行するには？ Debian cron の日と曜日](/p/debian-crontab-system-administration-ops/)

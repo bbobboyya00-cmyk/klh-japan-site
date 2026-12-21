@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Reviewing a PostgreSQL dump before a Keycloak recovery drill"
 description: "A nightly dump exists. Can a user actually sign in after a restore? Define three checkpoints before starting the recovery drill."
-tags: ["Keycloak", "PostgreSQL", "backup"]
+tags: ["PostgreSQL", "Backup", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/keycloak/", "/tags/keycloak/page/1/"]
 ---
 
 A nightly dump exists. Can a user actually sign in after a restore? Define three checkpoints before starting the recovery drill.

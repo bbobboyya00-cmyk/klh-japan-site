@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "2026年12月を例に、1日または月曜日という条件と第1月曜日を比較します。"
 categories: ["Linux System Admin"]
-tags: ["cron", "Debian", "scheduling"]
+tags: ["Cron"]
 author: "K-Life Hack"
+aliases: ["/tags/debian/", "/tags/debian/page/1/", "/tags/scheduling/", "/tags/scheduling/page/1/"]
 ---
 
 `0 9 1 * 1` で第1月曜日だけを指定したつもりでも、Debian の cron では月初と毎週月曜日に起動します。日と曜日の両方を限定すると、そのどちらかが一致した日に実行されるためです。

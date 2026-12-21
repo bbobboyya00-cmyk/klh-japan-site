@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Database on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/database/</link><description>Recent content in Database on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/database/index.xml" rel="self" type="application/rss+xml"/><item><title>PostgreSQL の再起動後にどの表を先読みするか</title><link>https://klifehack.com/p/postgresql-pg-prewarm-cache-strategy/</link><pubDate>Fri, 11 Sep 2026 10:30:15 +0900</pubDate><guid>https://klifehack.com/p/postgresql-pg-prewarm-cache-strategy/</guid><description>&lt;p&gt;同じ検索を再起動直後と二度目に比較します。表全体を先読みする前に、よく使う索引と表のどちらで読み取りが増えるかを確認します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="pg_prewarmの基本構造と動作モード"&gt;pg_prewarmの基本構造と動作モード
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;pg_prewarm&lt;/code&gt;は、指定したリレーション（テーブルまたはインデックス）のデータブロックを、OSのページキャッシュまたはPostgreSQLのShared Buffersに直接読み込む機能を提供します。&lt;/p&gt;
+&lt;p&gt;基本設定手順として、データベース内で拡張機能を有効化します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;CREATE&lt;/span&gt; EXTENSION &lt;span style="color:#66d9ef"&gt;IF&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NOT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;EXISTS&lt;/span&gt; pg_prewarm;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;リレーションをShared Buffersへロードする基本クエリは以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SELECT&lt;/span&gt; pg_prewarm(&lt;span style="color:#e6db74"&gt;&amp;#39;target_relation_name&amp;#39;&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;code&gt;pg_prewarm&lt;/code&gt;関数の詳細なシグネチャと各パラメータの仕様は以下の通り設定可能です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pg_prewarm(
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; relation regclass,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;mode&lt;/span&gt; text &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;buffer&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; fork text &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;main&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; first_block bigint &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NULL&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; last_block bigint &lt;span style="color:#66d9ef"&gt;DEFAULT&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;NULL&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;) &lt;span style="color:#66d9ef"&gt;RETURNS&lt;/span&gt; bigint
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;各パラメータの機能定義：&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;relation&lt;/code&gt; (&lt;code&gt;regclass&lt;/code&gt;)&lt;/b&gt;: 対象となるテーブル名、インデックス名、またはOIDを指定します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;mode&lt;/code&gt; (&lt;code&gt;text&lt;/code&gt;)&lt;/b&gt;: メモリ転送のメカニズムを選択します。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;buffer&lt;/code&gt;: PostgreSQLのShared Buffersへ直接ロードを実行します（デフォルト）。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;read&lt;/code&gt;: Shared Buffersを経由せず、OSのページキャッシュへ同期読み込み（&lt;code&gt;read()&lt;/code&gt;）を行います。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;prefetch&lt;/code&gt;: OSの非同期プリフェッチ機能（&lt;code&gt;posix_fadvise()&lt;/code&gt;）を発行します（OS非対応時は同期読み込みへフォールバックします）。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;fork&lt;/code&gt; (&lt;code&gt;text&lt;/code&gt;)&lt;/b&gt;: ロード対象のファイルフォークを指定します。通常データは&lt;code&gt;main&lt;/code&gt;、空き領域管理は&lt;code&gt;fsm&lt;/code&gt;、可視性マップは&lt;code&gt;vm&lt;/code&gt;を指定します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;first_block&lt;/code&gt; / &lt;code&gt;last_block&lt;/code&gt; (&lt;code&gt;bigint&lt;/code&gt;)&lt;/b&gt;: 読み込み対象の8KBブロック番号範囲を制限します。&lt;code&gt;NULL&lt;/code&gt;の場合、全ブロックが処理されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="autoprewarmによるバッファ状態の自動復元"&gt;autoprewarmによるバッファ状態の自動復元
+&lt;/h2&gt;&lt;p&gt;PostgreSQL 11以降では、&lt;code&gt;pg_prewarm&lt;/code&gt;拡張機能に自動復元サブシステム&lt;code&gt;autoprewarm&lt;/code&gt;が統合されています。サーバ停止直前のShared Buffersの状態を記録し、再起動時に自動的に該当ブロックを再ロードします。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;postgresql.conf&lt;/code&gt;における必須設定パラメータ：&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-ini" data-lang="ini"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;shared_preload_libraries&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;pg_prewarm&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;pg_prewarm.autoprewarm&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;pg_prewarm.autoprewarm_interval&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;300s&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="動作機構"&gt;動作機構
+&lt;/h3&gt;&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;バックグラウンドダンプ (&lt;code&gt;autoprewarm master&lt;/code&gt;)&lt;/b&gt;:
+&lt;code&gt;autoprewarm master&lt;/code&gt;ワーカープロセスが定期的にShared Buffers上のマッピング情報を走査し、&lt;code&gt;$PGDATA/autoprewarm.blocks&lt;/code&gt;ファイルへブロックIDリストを永続化します（既定値: 300秒間隔）。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;起動時自動ロード&lt;/b&gt;:
+PostgreSQL起動時、専用のバックグラウンドワーカーが&lt;code&gt;autoprewarm.blocks&lt;/code&gt;を読み込み、ディスクからShared Buffersへ対象ブロックを順次再ロードします。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="aws-aurora-postgresqlにおけるレプリカウォームアップ自動化"&gt;AWS Aurora PostgreSQLにおけるレプリカウォームアップ自動化
+&lt;/h2&gt;&lt;p&gt;クラウドネイティブ環境であるAWS Aurora PostgreSQLでは、ストレージと計算ノードが分離されていますが、各DBインスタンスローカルのShared Buffers管理は依然として重要です。Auto Scalingにより増設されたRead Replicaは、起動直後は空のバッファ状態となります。&lt;/p&gt;
+&lt;p&gt;新規レプリカ起動時のレイテンシ増加を回避するため、Amazon EventBridgeとAWS Lambdaを連携させた自動ウォームアップ構成が活用されます。&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt;[Auto Scaling Event]
+ │
+ ▼
+[Amazon EventBridge] (インスタンス作成イベントを検知)
+ │
+ ▼
+[AWS Lambda Function] (SQL実行タスクを起動)
+ │
+ ▼
+[Aurora Read Replica] ──&amp;gt; pg_prewarm() 実行 ──&amp;gt; メモリにキャッシュロード
+&lt;/code&gt;&lt;/pre&gt;&lt;ol&gt;
+&lt;li&gt;Aurora Auto Scalingが新ターゲットをプロビジョニング。&lt;/li&gt;
+&lt;li&gt;EventBridgeが完了イベントをキャッチ。&lt;/li&gt;
+&lt;li&gt;AWS Lambdaが起動し、新レプリカノードへ接続。&lt;/li&gt;
+&lt;li&gt;事前に定義されたクリティカルテーブル群に対して&lt;code&gt;pg_prewarm&lt;/code&gt;を実行し、トラフィックルーティング前にキャッシュを完成させます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-cache-thrashingキャッシュスラッシングの発生"&gt;1. Cache Thrashing（キャッシュスラッシング）の発生
+&lt;/h3&gt;&lt;p&gt;対象リレーションのサイズが設定されている&lt;code&gt;shared_buffers&lt;/code&gt;の総容量を超えている状態で&lt;code&gt;mode =&amp;gt; &amp;lsquo;buffer&amp;rsquo;&lt;/code&gt;を実行すると、Clock Sweepアルゴリズムにより古いバッファが即座に押し出され、メモリ圧迫と不要なI/Oアロケーションが発生します。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;回避策&lt;/b&gt;: 実行前にリレーションサイズと現在のShared Buffers使用状況を確認し、必要に応じて&lt;code&gt;first_block&lt;/code&gt;および&lt;code&gt;last_block&lt;/code&gt;を指定して分割実行を行うか、&lt;code&gt;mode =&amp;gt; &amp;lsquo;read&amp;rsquo;&lt;/code&gt;を利用してOSページキャッシュ側に退避させます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SELECT&lt;/span&gt; pg_size_pretty(pg_relation_size(&lt;span style="color:#e6db74"&gt;&amp;#39;large_table_name&amp;#39;&lt;/span&gt;));
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SHOW&lt;/span&gt; shared_buffers;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-同期io負荷によるiops枯渇"&gt;2. 同期I/O負荷によるIOPs枯渇
+&lt;/h3&gt;&lt;p&gt;単一セッションで数TB規模のテーブルに&lt;code&gt;pg_prewarm&lt;/code&gt;を実行すると、ストレージ層への読み込み要求が集中し、他のトランザクションのI/Oを圧迫します。&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;回避策&lt;/b&gt;: ブロック範囲を区切ったスクリプト化を行い、実行間隔（sleep）を挟みながら分散ロードを実施します。&lt;/p&gt;
+&lt;h2 id="動作確認の例"&gt;動作確認の例
+&lt;/h2&gt;&lt;p&gt;以下は、&lt;code&gt;pg_prewarm&lt;/code&gt;実行前後のバッファロード状態を&lt;code&gt;pg_buffercache&lt;/code&gt;拡張機能を用いて検証したターミナル出力のログ例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT relname, pg_size_pretty(pg_relation_size(oid)) FROM pg_class WHERE relname = &amp;#39;orders&amp;#39;;&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; relname | pg_size_pretty
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;---------+----------------
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; orders | 256 MB
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath(&amp;#39;orders&amp;#39;::regclass)::name;&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-------
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 12
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT pg_prewarm(&amp;#39;orders&amp;#39;, &amp;#39;buffer&amp;#39;);&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; pg_prewarm
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;------------
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 32768
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ psql -U postgres -d production_db -c &amp;#34;SELECT count(*) FROM pg_buffercache WHERE relfilenode = pg_relation_filepath(&amp;#39;orders&amp;#39;::regclass)::name;&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; count
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-------
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 32768
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;(1 row)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="設定時の注意点"&gt;設定時の注意点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;pg_prewarm&lt;/code&gt;によるバッファロードはメモリピン留めを意味しないため、読み込み後も標準のClock Sweepアルゴリズムによるページ押し出しの対象となります。&lt;/li&gt;
+&lt;li&gt;大規模なデータベース運用では、&lt;code&gt;autoprewarm&lt;/code&gt;によるバックグラウンド更新間隔（&lt;code&gt;pg_prewarm.autoprewarm_interval&lt;/code&gt;）の書き込みコストとデータ精度のトレードオフを検討の上でパラメータ設定を行う必要があります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://www.postgresql.org/docs/current/pgprewarm.html" target="_blank" rel="noopener"
+ &gt;www.postgresql.org · pgprewarm&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/b-tree-index-architecture-optimization/" &gt;SQLite の複合インデックスで並べ替えが消える条件&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ</title><link>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:03 +0900</pubDate><guid>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;残席数を画面で確認してから購入ボタンを押すまでに、別の人が最後の1席を購入することがあります。予約を受け付ける側は、画面に表示した値を根拠にできません。&lt;/p&gt;
+&lt;h2 id="最小の例で差を確かめる"&gt;最小の例で差を確かめる
+&lt;/h2&gt;&lt;p&gt;Python 3.12.16 とインメモリの SQLite で、同じ席種に2回続けて更新をかけました。各試行の前に残数を1に戻します。外部の予約サービスには接続しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sqlite3&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(&lt;span style="color:#e6db74"&gt;&amp;#34;:memory:&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE seats (id INTEGER PRIMARY KEY, left_n INTEGER)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;INSERT INTO seats VALUES (1, 1)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; guarded &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (&lt;span style="color:#66d9ef"&gt;False&lt;/span&gt;, &lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;UPDATE seats SET left_n=1 WHERE id=1&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;UPDATE seats SET left_n=left_n-1 WHERE id=1&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; guarded:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;+=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34; AND left_n&amp;gt;0&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; counts &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(sql)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;rowcount &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; _ &lt;span style="color:#f92672"&gt;in&lt;/span&gt; range(&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; remaining &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT left_n FROM seats WHERE id=1&amp;#34;&lt;/span&gt;)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(guarded, counts, remaining)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;False [1, 1] -1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;True [1, 0] 0
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;角括弧内はそれぞれの更新件数、最後の数字は残席数です。無条件の更新は2回とも成功して残数がマイナスになります。条件を付けると、2回目は SQL エラーにならずに更新件数が 0 になります。例外が出なかったという理由だけで予約完了を返すと、ここで誤受付が起きます。&lt;/p&gt;
+&lt;h2 id="実装で分けて考えること"&gt;実装で分けて考えること
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;更新件数が1のときだけ予約行を作り、同じトランザクションで確定します。予約行の作成に失敗したら残席の更新も取り消します。&lt;/li&gt;
+&lt;li&gt;更新件数が0の原因には、売り切れのほかに席種 ID の誤りもあります。表示メッセージを分ける場合は ID の存在を確認します。&lt;/li&gt;
+&lt;li&gt;決済後に通信が途切れた場合は、同じ申込 ID に対して前回の結果を返せるよう、一意制約と結果の保存を組み合わせます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;この例は逐次実行です。並行接続時のロック待ち、Redis と本体 DB の同期、処理性能は測っていません。次の試験では別々の接続から同時に申請し、残数と確定予約数の両方を照合します。&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://www.sqlite.org/lang_update.html" target="_blank" rel="noopener"
+ &gt;SQLite UPDATE&lt;/a&gt; · &lt;a class="link" href="https://docs.python.org/3/library/sqlite3.html#sqlite3.Cursor.rowcount" target="_blank" rel="noopener"
+ &gt;Python sqlite3.Cursor.rowcount&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Galera に 3 台目を追加した後、いつ接続先に戻すか</title><link>https://klifehack.com/p/galera-cluster-three-node-expansion/</link><pubDate>Mon, 29 Jun 2026 11:53:20 +0900</pubDate><guid>https://klifehack.com/p/galera-cluster-three-node-expansion/</guid><description>&lt;p&gt;新しいノードで SQL に接続できても、状態転送が終わったとは限りません。3 台とも同じクラスタに参加しているかを別々に確認します。&lt;/p&gt;
+&lt;h2 id="ロードバランサーを経由しない"&gt;ロードバランサーを経由しない
+&lt;/h2&gt;&lt;p&gt;各ノードに直接接続し、状態を参照できるアカウントで次の SQL を実行します。時刻と接続先も一緒に記録します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-sql" data-lang="sql"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;SHOW&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;GLOBAL&lt;/span&gt; STATUS &lt;span style="color:#66d9ef"&gt;WHERE&lt;/span&gt; Variable_name &lt;span style="color:#66d9ef"&gt;IN&lt;/span&gt; (
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_cluster_status&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_cluster_size&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_cluster_state_uuid&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_local_state_comment&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_connected&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;wsrep_ready&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="3-台構成の判定例"&gt;3 台構成の判定例
+&lt;/h2&gt;&lt;p&gt;既存 2 台が Primary で size が 2、新規側が Joining なら、まだ想定の 3 台構成ではありません。新規ノードへの振り分けは保留し、同期の進捗をログで確認します。&lt;/p&gt;
+&lt;p&gt;全台で Primary、size が 3、同じクラスタ状態 UUID を確認し、追加先が Synced、connected と ready が ON なら、アプリの読み取り確認へ進みます。&lt;/p&gt;
+&lt;p&gt;値が揺れる場合は時間を置いて再取得します。Non-Primary の表示だけでデータ領域を初期化したりクラスタを再作成したりせず、最後に整合していた構成を記録して復旧手順を確認します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://mariadb.com/docs/maxscale/reference/maxscale-monitors/galera-monitor" target="_blank" rel="noopener"
+ &gt;mariadb.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/keycloak-postgres-backup-dr-automation/" &gt;Keycloak の復旧訓練で PostgreSQL のダンプをどう点検するか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Spring Boot と H2 で再起動後にテーブルが消える場合</title><link>https://klifehack.com/p/spring-jpa-lombok-h2-setup/</link><pubDate>Sat, 06 Jun 2026 09:50:48 +0900</pubDate><guid>https://klifehack.com/p/spring-jpa-lombok-h2-setup/</guid><description>&lt;p&gt;アプリの再起動でテーブルが消えるときは、接続したデータベースが違う場合と、同じデータベースでテーブルが作り直された場合を分けます。先に Hibernate を外して、接続先だけで差が出るか確認しました。&lt;/p&gt;
+&lt;h2 id="新しい-jvm-から同じ-url-を開く"&gt;新しい JVM から同じ URL を開く
+&lt;/h2&gt;&lt;p&gt;OpenJDK 21 と H2 2.3.232 で実行しました。空の検証用ディレクトリにこのバージョンの H2 の JAR を &lt;code&gt;h2.jar&lt;/code&gt; として置き、Bash で実行します。パスワードなしの &lt;code&gt;sa&lt;/code&gt; はこのローカルの使い捨て DB 専用です。&lt;/p&gt;
+&lt;p&gt;読み取り時に &lt;code&gt;IFEXISTS=TRUE&lt;/code&gt; を付けるのがポイントです。誤った場所に空の DB が自動作成されるのを防ぎます。最初の読み取りは意図的に失敗させ、次の試験へ進みます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;probe&lt;span style="color:#f92672"&gt;()&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; java -cp ./h2.jar org.h2.tools.Shell -url &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$1&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -user sa -password &lt;span style="color:#e6db74"&gt;&amp;#39;&amp;#39;&lt;/span&gt; -sql &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$2&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; url in &lt;span style="color:#e6db74"&gt;&amp;#39;jdbc:h2:mem:lab&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;jdbc:h2:file:&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/lab&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; probe &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$url&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;CREATE TABLE sample(id INT PRIMARY KEY); INSERT INTO sample VALUES(7);&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; ! probe &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$url&lt;span style="color:#e6db74"&gt;;IFEXISTS=TRUE&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;SELECT id FROM sample;&amp;#39;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;read failed: &lt;/span&gt;$url&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;接続先&lt;/th&gt;
+ &lt;th&gt;新しい JVM での結果&lt;/th&gt;
+ &lt;th&gt;解釈&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;mem:lab&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;Database &amp;quot;mem:lab&amp;quot; not found&lt;/code&gt;、90146&lt;/td&gt;
+ &lt;td&gt;元の JVM は終了済み&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;file:…/lab&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;ID&lt;/code&gt; が 7 の1行&lt;/td&gt;
+ &lt;td&gt;同じファイルから読めた&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;code&gt;DB_CLOSE_DELAY=-1&lt;/code&gt; は同じ JVM 内で最後の接続が閉じた後もメモリ DB を残すための設定です。JVM 自体をまたぐ保存先にはなりません。&lt;/p&gt;
+&lt;h2 id="ファイルでは成功しspring-boot-で消える場合"&gt;ファイルでは成功し、Spring Boot で消える場合
+&lt;/h2&gt;&lt;ol&gt;
+&lt;li&gt;有効なプロファイルと &lt;code&gt;spring.datasource.url&lt;/code&gt; を確認します。相対パスなら起動ディレクトリも記録します。認証情報を含む URL は共有しません。&lt;/li&gt;
+&lt;li&gt;開発用コピーで起動と停止の両方の DDL を確認します。&lt;code&gt;spring.jpa.hibernate.ddl-auto&lt;/code&gt; が &lt;code&gt;create&lt;/code&gt; や &lt;code&gt;create-drop&lt;/code&gt; なら、同じファイルでも再作成が起こり得ます。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;schema.sql&lt;/code&gt;、マイグレーション、初期データの投入処理も確認します。テーブルがあるのに行だけ消えた場合は、初期化時の削除や別スキーマも調べます。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;この試験で確認したのは H2 単体の動作です。既存環境の設定を変える前にバックアップを取り、コピーで起動前後の件数を突き合わせます。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://www.h2database.com/html/features.html" target="_blank" rel="noopener"
+ &gt;H2 · Database URLs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.spring.io/spring-boot/how-to/data-initialization.html" target="_blank" rel="noopener"
+ &gt;Spring Boot · Database initialization&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/pglite-wasm-nodejs-integration/" &gt;Node.js で PGlite を閉じた後もデータが残るか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Node.js で PGlite を閉じた後もデータが残るか</title><link>https://klifehack.com/p/pglite-wasm-nodejs-integration/</link><pubDate>Mon, 01 Jun 2026 08:12:26 +0900</pubDate><guid>https://klifehack.com/p/pglite-wasm-nodejs-integration/</guid><description>&lt;p&gt;&lt;code&gt;INSERT&lt;/code&gt; の直後に同じ接続で値が読めても、プロセス終了後の保存は確認できません。そこで同じスクリプトを「書く側」と「読む側」に分け、別々の Node.js プロセスで実行しました。&lt;/p&gt;
+&lt;h2 id="読む側でテーブルを作らない"&gt;読む側でテーブルを作らない
+&lt;/h2&gt;&lt;p&gt;空の作業用ディレクトリに &lt;code&gt;probe.mjs&lt;/code&gt; として保存します。読む側でも &lt;code&gt;CREATE TABLE IF NOT EXISTS&lt;/code&gt; を実行すると、「テーブルがない」と「テーブルはあるが行がない」の区別が消えます。ここでは &lt;code&gt;to_regclass&lt;/code&gt; で存在を先に確かめます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-javascript" data-lang="javascript"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;import&lt;/span&gt; { &lt;span style="color:#a6e22e"&gt;PGlite&lt;/span&gt; } &lt;span style="color:#a6e22e"&gt;from&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;@electric-sql/pglite&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; [&lt;span style="color:#a6e22e"&gt;mode&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;path&lt;/span&gt;] &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;process&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;argv&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;slice&lt;/span&gt;(&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; (&lt;span style="color:#f92672"&gt;!&lt;/span&gt;[&lt;span style="color:#e6db74"&gt;&amp;#39;seed&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;read&amp;#39;&lt;/span&gt;].&lt;span style="color:#a6e22e"&gt;includes&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;mode&lt;/span&gt;) &lt;span style="color:#f92672"&gt;||&lt;/span&gt; &lt;span style="color:#f92672"&gt;!&lt;/span&gt;&lt;span style="color:#a6e22e"&gt;path&lt;/span&gt;) &lt;span style="color:#66d9ef"&gt;throw&lt;/span&gt; Error(&lt;span style="color:#e6db74"&gt;&amp;#39;seed|read path&amp;#39;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;db&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;PGlite&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;path&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;try&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; (&lt;span style="color:#a6e22e"&gt;mode&lt;/span&gt; &lt;span style="color:#f92672"&gt;===&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;seed&amp;#39;&lt;/span&gt;) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;db&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;exec&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE probe(id INT PRIMARY KEY); INSERT INTO probe VALUES (7)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;q&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;db&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;query&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT to_regclass(&amp;#39;public.probe&amp;#39;) IS NOT NULL AS found&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;console&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;log&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;q&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;rows&lt;/span&gt;[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;].&lt;span style="color:#a6e22e"&gt;found&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;?&lt;/span&gt; (&lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;db&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;query&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#39;SELECT id FROM public.probe&amp;#39;&lt;/span&gt;)).&lt;span style="color:#a6e22e"&gt;rows&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;:&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;no table&amp;#39;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;} &lt;span style="color:#66d9ef"&gt;finally&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;db&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;close&lt;/span&gt;()
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="保存先だけを変えて4回起動する"&gt;保存先だけを変えて4回起動する
+&lt;/h2&gt;&lt;p&gt;Node.js 24.24.0 と PGlite 0.3.14 を使いました。以下は Bash 用です。毎回新しいディレクトリを用意し、既存のデータベースは指定しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;npm install --save-exact @electric-sql/pglite@0.3.14
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;d&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; exit &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; path in memory:// &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$d&lt;span style="color:#e6db74"&gt;/store&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; node probe.mjs seed &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$path&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; node probe.mjs read &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$path&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;上から順にメモリの書き込みと再読込、ディレクトリの書き込みと再読込です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ { id: 7 } ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;no table
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ { id: 7 } ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[ { id: 7 } ]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="2行目と4行目から分かること"&gt;2行目と4行目から分かること
+&lt;/h2&gt;&lt;p&gt;メモリでは次のプロセスにテーブルがありません。ディレクトリを共有した場合は、テーブルも行も残りました。&lt;code&gt;[]&lt;/code&gt; ならテーブルは存在し、検索結果が空という意味です。&lt;/p&gt;
+&lt;p&gt;ファイル保存を選んだのに2行目と同じ結果なら、起動元が解決した絶対パスを両方で比較します。サービスの作業ディレクトリが違うと、同じ相対パスでも別のストアを初期化できます。コンテナではマウント先も照合します。&lt;/p&gt;
+&lt;p&gt;この実験では &lt;code&gt;close()&lt;/code&gt; を待ってから次を起動しました。異常終了からの復旧、同時書き込み、ブラウザーのストレージは対象外です。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://pglite.dev/docs/filesystems" target="_blank" rel="noopener"
+ &gt;PGlite · File systems&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://pglite.dev/docs/api" target="_blank" rel="noopener"
+ &gt;PGlite · API&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/indexeddb-local-persistence-architecture/" &gt;IndexedDB に保存したはずのデータが再読み込みで消えるとき&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/spring-jpa-lombok-h2-setup/" &gt;Spring Boot と H2 で再起動後にテーブルが消える場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "AWS の通信制御と Cisco ACL で戻りの通信を追う"
 description: "HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。"
-tags: ["cisco-ios", "access-list", "ip-access-group"]
+tags: ["AWS", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/cisco-ios/", "/tags/cisco-ios/page/1/", "/tags/access-list/", "/tags/access-list/page/1/", "/tags/ip-access-group/", "/tags/ip-access-group/page/1/"]
 ---
 
 HTTPS の往路では宛先が 443 でも、復路の宛先はクライアント側のポートです。方向ごとに送信元と宛先を書き直してからルールを読みます。

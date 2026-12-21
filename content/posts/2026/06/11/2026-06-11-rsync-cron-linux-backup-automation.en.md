@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Why an rsync backup gains an extra directory"
 description: "After editing a scheduled copy, an unexpected nested folder may come from a single trailing slash on the source."
-tags: ["rsync", "backup", "cron"]
+tags: ["Cron", "Backup"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/rsync/", "/tags/rsync/page/1/"]
 ---
 
 After editing a scheduled copy, an unexpected nested folder may come from a single trailing slash on the source.

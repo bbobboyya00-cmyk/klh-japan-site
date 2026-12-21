@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "chmod と chown のどちらを調べるか。所有者と権限の読み方"
 description: "ファイルを編集できても置き換えられない場合は、親ディレクトリも確認します。保存時に一時ファイルを作って名前を変えるエディタでは、ファイル単体の書き込み権限だけでは足りません。"
-tags: ["chmod", "chown", "linux-permissions"]
+tags: ["Linux", "Permissions"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/chmod/", "/tags/chmod/page/1/", "/tags/chown/", "/tags/chown/page/1/", "/tags/linux-permissions/", "/tags/linux-permissions/page/1/"]
 ---
 
 ファイルを編集できても置き換えられない場合は、親ディレクトリも確認します。保存時に一時ファイルを作って名前を変えるエディタでは、ファイル単体の書き込み権限だけでは足りません。

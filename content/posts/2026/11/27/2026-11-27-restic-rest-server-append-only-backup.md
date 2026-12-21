@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "テスト専用リポジトリで、保存した時点の内容と復元先を照合する手順。"
 categories: ["Linux System Admin"]
-tags: ["restic", "backup"]
+tags: ["Backup"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T06:00:00+09:00
+aliases: ["/tags/restic/", "/tags/restic/page/1/"]
 ---
 
 バックアップの終了コードだけでは、障害時に必要な内容を取り出せるかは分かりません。追記専用の rest-server を使っている場合も、復元のテストは別に行います。

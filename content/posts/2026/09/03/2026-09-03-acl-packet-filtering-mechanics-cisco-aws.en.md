@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Trace reply traffic through an AWS network ACL and a Cisco ACL"
 description: "The destination of an HTTPS request may be 443 while its reply targets a client port. Reverse the endpoint pairs on paper before reading directional rules."
-tags: ["cisco-ios", "access-list", "ip-access-group"]
+tags: ["AWS", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/cisco-ios/", "/tags/cisco-ios/page/1/", "/tags/access-list/", "/tags/access-list/page/1/", "/tags/ip-access-group/", "/tags/ip-access-group/page/1/"]
 ---
 
 The destination of an HTTPS request may be 443 while its reply targets a client port. Reverse the endpoint pairs on paper before reading directional rules.

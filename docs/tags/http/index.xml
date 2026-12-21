@@ -1,4 +1,139 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>HTTP on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/http/</link><description>Recent content in HTTP on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/http/index.xml" rel="self" type="application/rss+xml"/><item><title>ping は通るのに HTTPS が遅い。curl の時間を引き算する</title><link>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</link><pubDate>Fri, 09 Oct 2026 10:46:32 +0900</pubDate><guid>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</guid><description>&lt;p&gt;ping への応答では、ブラウザが名前を解決し、接続し、最初のデータを受け取るまでの時間は分かりません。1 回の HTTPS 要求を区間に分けます。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>HTTP on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/http/</link><description>Recent content in HTTP on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/http/index.xml" rel="self" type="application/rss+xml"/><item><title>NGINX の 413 をアップロード先だけで解消するには</title><link>https://klifehack.com/p/nginx-http-413-body-size-fix/</link><pubDate>Fri, 11 Dec 2026 10:13:12 +0900</pubDate><guid>https://klifehack.com/p/nginx-http-413-body-size-fix/</guid><description>&lt;p&gt;小さいファイルだけ通るなら、同じ URL で要求全体のサイズを比べます。multipart の境界や項目名も含むため、ファイル容量と上限を同じ値にすると超過することがあります。&lt;/p&gt;
+&lt;h2 id="http-413発生の内部メカニズム"&gt;HTTP 413発生の内部メカニズム
+&lt;/h2&gt;&lt;p&gt;Nginxは受信したHTTPリクエストのヘッダーおよびストリームを検証する際、&lt;code&gt;ngx_http_core_module&lt;/code&gt;に含まれる&lt;code&gt;client_max_body_size&lt;/code&gt;ディレクティブの値を参照します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;デフォルト閾値&lt;/b&gt;: 公式ドキュメントの規定通り、初期設定値は&lt;code&gt;1m&lt;/code&gt;（1メガバイト）です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;遮断処理&lt;/b&gt;: クライアントが送信した&lt;code&gt;Content-Length&lt;/code&gt;ヘッダーの値、またはチャンク転送などで実際に読み込まれたリクエストボディの合計サイズが設定値を超過した瞬間、Nginxはアップストリームへのプロキシ転送を中断し、直ちに&lt;code&gt;HTTP 413&lt;/code&gt;ステータスコードを返却します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;クライアント側での表示不整合&lt;/b&gt;: HTTPボディの転送途中でTCP接続の切断やストリームのリセットが行われた場合、ブラウザやクライアントライブラリ側ではHTTPステータスが正しくパースされず、「接続リセット」や「ネットワークエラー」として表面化することがあります。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;この挙動により、バックエンド側のログにはリクエストの痕跡すら残らないため、トラブルシューティング時にはまずNginxのアクセスログおよびエラーログを確認する必要があります。&lt;/p&gt;
+&lt;h2 id="コンテキスト階層とスコープ設計"&gt;コンテキスト階層とスコープ設計
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;client_max_body_size&lt;/code&gt;ディレクティブは、&lt;code&gt;http&lt;/code&gt;、&lt;code&gt;server&lt;/code&gt;、&lt;code&gt;location&lt;/code&gt;の各コンテキストブロックで指定可能です。Nginxのコンフィグレーションエンジンは、より内側の狭いスコープで明示された設定を優先して適用します。&lt;/p&gt;
+&lt;p&gt;システム全体のセキュリティマージンを確保するため、一般的なAPIや静的リクエストを扱う階層では小さな許容量を維持し、ファイルアップロードを担当する特定のURIパスに対してのみ拡張された閾値を付与します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;api.example.internal&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# バーチャルホスト全体のデフォルト制限（2メガバイト）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;2m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 一般的なAPIエンドポイント（2mが継承される）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://backend_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 大容量アップロード専用エンドポイント（外側のスコープをオーバーライド）
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/upload/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client_max_body_size&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;20m&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://storage_upstream&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="client_max_body_size-0-のリスク"&gt;client_max_body_size 0; のリスク
+&lt;/h3&gt;&lt;p&gt;値を&lt;code&gt;0&lt;/code&gt;に設定した場合、リクエストボディのサイズ検証が完全に無効化されます。これにより任意のサイズのペイロードが通過可能になりますが、ディスクバッファ（&lt;code&gt;client_body_temp_path&lt;/code&gt;）の肥大化やディスク空き容量の急激な枯渇、アップストリームのスレッド枯渇を招く恐れがあります。ストリーミング処理基盤等で前段・後段のレートリミットが厳密に設計されている場合を除き、原則として&lt;code&gt;0&lt;/code&gt;の指定は避けるべきです。&lt;/p&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;p&gt;設定変更作業および運用検証時には、以下のステップで設定の整合性を検証します。&lt;/p&gt;
+&lt;h3 id="1-構文テストとゼロダウンタイムリロード"&gt;1. 構文テストとゼロダウンタイムリロード
+&lt;/h3&gt;&lt;p&gt;設定ファイルを直接編集した後は、構文エラーによるプロセスの異常終了を防ぐため、必ず&lt;code&gt;nginx -t&lt;/code&gt;を実行した上でリロードを実施します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# コンフィグ構文チェック&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# プロセスを停止させずに設定を再読み込み&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx -s reload
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# systemd環境の場合&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-動作確認とログの検証"&gt;2. 動作確認とログの検証
+&lt;/h3&gt;&lt;p&gt;意図したサイズ制限が反映されているか、&lt;code&gt;curl&lt;/code&gt;コマンドを用いてサイズ超過リクエストを送信し、ステータスコードを検証します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# 制限値を超えるダミーデータを送信して413の返却を確認&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -s -o /dev/null -w &lt;span style="color:#e6db74"&gt;&amp;#34;%{http_code}\n&amp;#34;&lt;/span&gt; -X POST https://api.example.internal/upload/ --data-binary @oversized_payload.bin
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;正常に検知およびリロードが完了している場合のLinuxターミナルにおける実行ログのプロトコル例は以下の通りです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl status nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;● nginx.service - A high performance web server and a reverse proxy server
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Loaded: loaded (/lib/systemd/system/nginx.service; enabled; vendor preset: enabled)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Active: active (running) since Thu 2026-12-11 09:12:44 UTC; 2h 15min ago
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Process: 41822 ExecReload=/usr/sbin/nginx -g &amp;#39;daemon on; master_process on;&amp;#39; -s reload (code=exited, status=0/SUCCESS)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Main PID: 30125 (nginx)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Tasks: 3 (limit: 4683)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; Memory: 6.8M
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CPU: 1.412s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; CGroup: /system.slice/nginx.service
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─30125 nginx: master process /usr/sbin/nginx -g daemon on; master_process on;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ├─41823 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; └─41824 nginx: worker process
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# tail -n 1 /var/log/nginx/error.log
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026/12/11 11:28:01 [error] 41823#41823: *1204 client intended to send too large body: 25165824 bytes, client: 192.168.1.10, server: api.example.internal, request: &amp;#34;POST /upload/ HTTP/1.1&amp;#34;, host: &amp;#34;api.example.internal&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;エラーログに出力される&lt;code&gt;client intended to send too large body&lt;/code&gt;のメッセージを確認することで、アップストリームの問題ではなくNginxの閾値判定による防御機構が機能したことを特定できます。&lt;/p&gt;
+&lt;h2 id="運用時の注意点"&gt;運用時の注意点
+&lt;/h2&gt;&lt;p&gt;ファイルアップロードを伴うアーキテクチャでは、クライアント側のエラーハンドリングだけでなく、Nginxとバックエンドアプリケーションの双方で受け入れ可能サイズを一貫して設計することが重要です。Nginx側のみ閾値を拡大し、バックエンドフレームワーク側の最大値（例: マルチパートパーサーの上限）を据え置いた場合、Nginxを通過した後にアプリケーション側から別のエラー（HTTP 400や500番台）が返却される要因となります。両レイヤーの制限値を整合させつつ、最小限のスコープに絞って変更を適用してください。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size" target="_blank" rel="noopener"
+ &gt;nginx.org · ngx_http_core_module&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/" &gt;Kong に届くパスは /items と /api/items のどちらか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Kong に届くパスは /items と /api/items のどちらか</title><link>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</link><pubDate>Wed, 09 Dec 2026 10:26:05 +0900</pubDate><guid>https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/</guid><description>&lt;p&gt;NGINX の手前では /api/items なのに、Kong でルートが見つからない。末尾のスラッシュ一つで何が変わるか、転送前後のパスを紙に書いて確認できます。&lt;/p&gt;
+&lt;h2 id="同じリクエストを二つの設定で追う"&gt;同じリクエストを二つの設定で追う
+&lt;/h2&gt;&lt;p&gt;通常の前方一致で、変数や rewrite を使わない場合を考えます。次は比較用の二案です。同じサーバーに両方を書くと同じ location が重複します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://kong:8000/&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Alternative in a separate configuration
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/api/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://kong:8000&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="ルートの定義と照合する"&gt;ルートの定義と照合する
+&lt;/h2&gt;&lt;p&gt;上の例には転送先 URI の / があり、一致した /api/ が / に置き換わります。Kong が受け取るパスは /items です。&lt;/p&gt;
+&lt;p&gt;下の例には URI 部分がなく、元の /api/items が渡ります。Kong 側で /api を条件にするなら、この違いを先に確かめます。&lt;/p&gt;
+&lt;p&gt;同じリクエスト ID で両方のアクセスログを照合します。Kong がルートを選択済みなら、次はバックエンドに渡ったパスを確認します。404 だけでは、どの層が返したかは分かりません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html" target="_blank" rel="noopener"
+ &gt;nginx.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/" &gt;NGINX の転送後に Host が内部名になるとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>MCP のツールが一つだけ見つからない。tools/list の続きを確認する</title><link>https://klifehack.com/p/mcp-agent-architecture-operational-notes/</link><pubDate>Mon, 19 Oct 2026 10:10:18 +0900</pubDate><guid>https://klifehack.com/p/mcp-agent-architecture-operational-notes/</guid><description>&lt;p&gt;同じ接続で lookup は選べるのに report が候補に出ない。まず、クライアントが受け取った一覧と、画面に表示した一覧を分けて調べます。ツールを実行する必要はありません。&lt;/p&gt;
+&lt;h2 id="応答をどこまで読んだか"&gt;応答をどこまで読んだか
+&lt;/h2&gt;&lt;p&gt;MCP 2025-06-18 の tools/list では、応答の result に nextCursor があれば、その値を次のリクエストの params.cursor に渡せます。カーソルはサーバーから返されたまま使います。次の Python 3 の例は通信を行わず、result の部分だけを再現します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; json
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;pages &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;: {&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;: [{&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;lookup&amp;#34;&lt;/span&gt;}], &lt;span style="color:#e6db74"&gt;&amp;#34;nextCursor&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;p2&amp;#34;&lt;/span&gt;},
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;p2&amp;#34;&lt;/span&gt;: {&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;: [{&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;report&amp;#34;&lt;/span&gt;}]}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cursor, seen, names &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;, set(), []
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;while&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;True&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cursor &lt;span style="color:#f92672"&gt;in&lt;/span&gt; seen:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;raise&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;ValueError&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;repeated cursor&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; seen&lt;span style="color:#f92672"&gt;.&lt;/span&gt;add(cursor)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; result &lt;span style="color:#f92672"&gt;=&lt;/span&gt; pages[cursor]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; names&lt;span style="color:#f92672"&gt;.&lt;/span&gt;extend(t[&lt;span style="color:#e6db74"&gt;&amp;#34;name&amp;#34;&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; t &lt;span style="color:#f92672"&gt;in&lt;/span&gt; result[&lt;span style="color:#e6db74"&gt;&amp;#34;tools&amp;#34;&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cursor &lt;span style="color:#f92672"&gt;=&lt;/span&gt; result&lt;span style="color:#f92672"&gt;.&lt;/span&gt;get(&lt;span style="color:#e6db74"&gt;&amp;#34;nextCursor&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; cursor &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;break&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(json&lt;span style="color:#f92672"&gt;.&lt;/span&gt;dumps(names))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[&amp;#34;lookup&amp;#34;, &amp;#34;report&amp;#34;]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;最初のページだけなら lookup しかありません。2 ページ目の辞書に &amp;ldquo;nextCursor&amp;rdquo;: &amp;ldquo;p2&amp;rdquo; を加えると、同じページを再び読む直前に例外が出ます。実装では、毎回別の値が返る場合に備え、所要時間とページ数にも上限を設けます。&lt;/p&gt;
+&lt;h2 id="調査を分ける三つの観察点"&gt;調査を分ける三つの観察点
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;最初の応答に続きがあるのに送信が 1 回だけなら、一覧取得ループを確認します。&lt;/li&gt;
+&lt;li&gt;受信した一覧に report があるなら、画面側の絞り込みとキャッシュ更新を確認します。&lt;/li&gt;
+&lt;li&gt;最後まで取得しても見つからなければ、接続先と利用者の権限が想定どおりかを確認します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;調査メモにはページ番号、件数、続きの有無を残せば、この例の問題を追えます。カーソルそのものやツールの引数は記録せずに済みます。&lt;/p&gt;
+&lt;h2 id="参考資料"&gt;参考資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://modelcontextprotocol.io/specification/2025-06-18/server/tools" target="_blank" rel="noopener"
+ &gt;MCP · Tools (2025-06-18)&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>ping は通るのに HTTPS が遅い。curl の時間を引き算する</title><link>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</link><pubDate>Fri, 09 Oct 2026 10:46:32 +0900</pubDate><guid>https://klifehack.com/p/ping-ok-tcp-connection-failed-troubleshooting/</guid><description>&lt;p&gt;ping への応答では、ブラウザが名前を解決し、接続し、最初のデータを受け取るまでの時間は分かりません。1 回の HTTPS 要求を区間に分けます。&lt;/p&gt;
 &lt;h2 id="応答本文を保存せずに時刻を取る"&gt;応答本文を保存せずに時刻を取る
 &lt;/h2&gt;&lt;p&gt;管理している公開テスト用 URL に置き換えます。プロキシやリダイレクトのない新規接続を想定し、同じ端末から測ります。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;curl -sS -o /dev/null --max-time &lt;span style="color:#ae81ff"&gt;10&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;\
@@ -10,4 +145,436 @@
 &lt;p&gt;接続失敗では後続の値がゼロになる場合があります。その場合は引き算をせず、curl のエラーと最後に完了した段階を記録します。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://curl.se/docs/manpage.html" target="_blank" rel="noopener"
  &gt;curl.se&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/linux-network-diagnostics-packet-analysis/" &gt;通信が遅いとき、パケットを保存する前に見る三つの値&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Apache 経由で Tomcat のログイン後だけ 404 になる場合</title><link>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</link><pubDate>Wed, 23 Sep 2026 10:20:37 +0900</pubDate><guid>https://klifehack.com/p/apache-tomcat-mod-proxy-integration/</guid><description>&lt;p&gt;トップ画面が開くのにログイン後だけ失敗するときは、最初の転送と次のリダイレクトを別のリクエストとして追います。&lt;/p&gt;
+&lt;h2 id="転送先を一つの例で確認する"&gt;転送先を一つの例で確認する
+&lt;/h2&gt;&lt;p&gt;Apache と Tomcat が同じホストで動く例です。設定全体ではなく、二つのパスの対応だけを示します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ProxyPass &lt;span style="color:#e6db74"&gt;&amp;#34;/app/&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;http://127.0.0.1:8080/service/&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ProxyPassReverse &lt;span style="color:#e6db74"&gt;&amp;#34;/app/&amp;#34;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;http://127.0.0.1:8080/service/&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="ブラウザが次に開いた-url-を見る"&gt;ブラウザが次に開いた URL を見る
+&lt;/h2&gt;&lt;p&gt;/app/login は Tomcat の /service/login に対応します。最初から 404 なら、アクセスログで実際に届いたパスとデプロイ先のコンテキストを比較します。&lt;/p&gt;
+&lt;p&gt;最初が 302 なら、開発者ツールで Location と次のパスを確認します。内部ホストが残る場合は ProxyPassReverse の一致条件を調べます。&lt;/p&gt;
+&lt;p&gt;HTML 内のリンクやスクリプトが /service/ に戻しているなら、アプリの公開ベース URL を確認します。レスポンスヘッダーの書き換えだけでは本文中のリンクは変わりません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://httpd.apache.org/docs/2.4/mod/mod_proxy.html" target="_blank" rel="noopener"
+ &gt;httpd.apache.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/" &gt;NGINX の転送後に Host が内部名になるとき&lt;/a&gt;&lt;/p&gt;</description></item><item><title>OpenFeign の 404 を呼び出し先とパスに分けて調べる</title><link>https://klifehack.com/p/spring-cloud-openfeign-declarative-client/</link><pubDate>Sat, 29 Aug 2026 10:19:48 +0900</pubDate><guid>https://klifehack.com/p/spring-cloud-openfeign-declarative-client/</guid><description>&lt;p&gt;テスト用の受信側で、実際のメソッドとパスを記録します。ベース URL とメソッドの定義に同じ接頭辞が含まれると、想定とは別の URL が組み上がります。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="依存関係と機能の有効化"&gt;依存関係と機能の有効化
+&lt;/h2&gt;&lt;p&gt;OpenFeignを利用するには、ビルドスクリプトにスターター依存関係を追加し、アプリケーションのコンテキスト走査対象としてアノテーションを付与する必要があります。&lt;/p&gt;
+&lt;h3 id="gradle設定-buildgradle"&gt;Gradle設定 (&lt;code&gt;build.gradle&lt;/code&gt;)
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-groovy" data-lang="groovy"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dependencies &lt;span style="color:#f92672"&gt;{&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; implementation &lt;span style="color:#e6db74"&gt;&amp;#39;org.springframework.boot:spring-boot-starter-web&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; implementation &lt;span style="color:#e6db74"&gt;&amp;#39;org.springframework.cloud:spring-cloud-starter-openfeign&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; testImplementation &lt;span style="color:#e6db74"&gt;&amp;#39;org.springframework.boot:spring-boot-starter-test&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="ブートストラップクラスでの有効化"&gt;ブートストラップクラスでの有効化
+&lt;/h3&gt;&lt;p&gt;Springの起動クラスまたは設定クラスに &lt;code&gt;@EnableFeignClients&lt;/code&gt; を付与し、実行時における動的プロキシの生成を指示します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;package&lt;/span&gt; com.example.feign;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.boot.SpringApplication;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.boot.autoconfigure.SpringBootApplication;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cloud.openfeign.EnableFeignClients;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@EnableFeignClients&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@SpringBootApplication&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;OpenFeignApplication&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;static&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;main&lt;/span&gt;(String&lt;span style="color:#f92672"&gt;[]&lt;/span&gt; args) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; SpringApplication.&lt;span style="color:#a6e22e"&gt;run&lt;/span&gt;(OpenFeignApplication.&lt;span style="color:#a6e22e"&gt;class&lt;/span&gt;, args);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="モックエンドポイントとfeignクライアントの実装"&gt;モックエンドポイントとFeignクライアントの実装
+&lt;/h2&gt;&lt;p&gt;通信の検証先となる標準的なRESTコントローラーと、それに対応する宣言的クライアントインターフェースを構築します。&lt;/p&gt;
+&lt;h3 id="コントローラーの実装"&gt;コントローラーの実装
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;package&lt;/span&gt; com.example.feign;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.web.bind.annotation.GetMapping;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.web.bind.annotation.RequestMapping;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.web.bind.annotation.RestController;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@RequestMapping&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;/test&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@RestController&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;TestController&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@GetMapping&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; String &lt;span style="color:#a6e22e"&gt;test&lt;/span&gt;() {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; System.&lt;span style="color:#a6e22e"&gt;out&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;println&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Hello, World!&amp;#34;&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;Hello, World!&amp;#34;&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="feignclient-インターフェースの定義"&gt;FeignClient インターフェースの定義
+&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;package&lt;/span&gt; com.example.feign;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.cloud.openfeign.FeignClient;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.web.bind.annotation.GetMapping;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@FeignClient&lt;/span&gt;(name &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;test&amp;#34;&lt;/span&gt;, url &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;http://localhost:8080/test&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;public&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;interface&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;TestClient&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@GetMapping&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; String &lt;span style="color:#a6e22e"&gt;test&lt;/span&gt;();
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;name&lt;/code&gt; 属性&lt;/b&gt;: クライアントの識別名であり、サービスディスカバリ連携時のサービスIDとしても機能します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;url&lt;/code&gt; 属性&lt;/b&gt;: 接続先の基底URLを指定します。明示的なURLが指定されている場合、ディスカバリクライアントによる名前解決をバイパスして直接HTTPリクエストが発行されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="統合テストによる実行検証"&gt;統合テストによる実行検証
+&lt;/h2&gt;&lt;p&gt;Spring Bootの統合テスト環境を用いて、コンテキスト内でプロキシ生成された &lt;code&gt;TestClient&lt;/code&gt; が実際にエンドポイントを呼び出し、期待通りのレスポンスを受信できるかを検証します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-java" data-lang="java"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;package&lt;/span&gt; com.example.feign;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.junit.jupiter.api.Test;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.beans.factory.annotation.Autowired;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; org.springframework.boot.test.context.SpringBootTest;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import static&lt;/span&gt; org.assertj.core.api.Assertions.assertThat;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@SpringBootTest&lt;/span&gt;(webEnvironment &lt;span style="color:#f92672"&gt;=&lt;/span&gt; SpringBootTest.&lt;span style="color:#a6e22e"&gt;WebEnvironment&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;DEFINED_PORT&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;OpenFeignApplicationTests&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Autowired&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;private&lt;/span&gt; TestClient testClient;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;@Test&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;void&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;contextLoads&lt;/span&gt;() {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; String result &lt;span style="color:#f92672"&gt;=&lt;/span&gt; testClient.&lt;span style="color:#a6e22e"&gt;test&lt;/span&gt;();
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; assertThat(result).&lt;span style="color:#a6e22e"&gt;isEqualTo&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;Hello, World!&amp;#34;&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;h3 id="1-nosuchbeandefinitionexception-クライアントbeanが見つからない"&gt;1. NoSuchBeanDefinitionException (クライアントBeanが見つからない)
+&lt;/h3&gt;&lt;p&gt;&lt;code&gt;@EnableFeignClients&lt;/code&gt; が配置されたパッケージと、&lt;code&gt;@FeignClient&lt;/code&gt; インターフェースが配置されたパッケージが異なる場合、コンポーネントスキャン対象から漏れてコンテキスト初期化時にエラーが発生します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type &amp;#39;com.example.feign.TestClient&amp;#39; available
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;対処法&lt;/b&gt;: &lt;code&gt;@EnableFeignClients(basePackages = &amp;quot;com.example.feign&amp;quot;)&lt;/code&gt; のように明示的にスキャン基底パッケージを指定してください。&lt;/p&gt;
+&lt;h3 id="2-コネクションタイムアウトおよびリードタイムアウトの明示的制御"&gt;2. コネクションタイムアウトおよびリードタイムアウトの明示的制御
+&lt;/h3&gt;&lt;p&gt;デフォルト設定ではネットワーク遅延や対象サービスのハング時にスレッドが長時間ブロックされる可能性があります。&lt;code&gt;application.yml&lt;/code&gt; でクライアントごとのタイムアウト値を定義します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;feign&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;client&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;config&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;default&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;connectTimeout&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;readTimeout&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5000&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;loggerLevel&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;full&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="出力例"&gt;出力例
+&lt;/h2&gt;&lt;p&gt;ローカル環境で &lt;code&gt;./gradlew test&lt;/code&gt; を実行した際のコンソールログおよびポート監視の出力例です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ./gradlew test
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :compileJava UP-TO-DATE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :processResources UP-TO-DATE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :classes UP-TO-DATE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :compileTestJava UP-TO-DATE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :processTestResources NO-SOURCE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :testClasses UP-TO-DATE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Task :test
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-08-29T10:15:22.103+09:00 INFO 4120 --- [ main] c.e.feign.OpenFeignApplicationTests : Starting OpenFeignApplicationTests using Java 17.0.12
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-08-29T10:15:23.450+09:00 INFO 4120 --- [ main] o.s.b.w.embedded.tomcat.TomcatWebServer : Tomcat started on port 8080 (http) with context path &amp;#39;&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Hello, World!
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-08-29T10:15:24.112+09:00 INFO 4120 --- [ main] c.e.feign.OpenFeignApplicationTests : Started OpenFeignApplicationTests in 2.215 seconds
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;BUILD SUCCESSFUL in 3s
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;3 actionable tasks: 1 executed, 2 up-to-date
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -i http://localhost:8080/test
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/plain;charset=UTF-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 13
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Sat, 29 Aug 2026 01:15:30 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Hello, World!
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.spring.io/spring-cloud-openfeign/reference/spring-cloud-openfeign.html" target="_blank" rel="noopener"
+ &gt;docs.spring.io · spring cloud openfeign&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/" &gt;Kong に届くパスは /items と /api/items のどちらか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>NGINX の転送後に Host が内部名になるとき</title><link>https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/</link><pubDate>Thu, 27 Aug 2026 10:10:06 +0900</pubDate><guid>https://klifehack.com/p/nginx-proxy-pass-host-header-preservation/</guid><description>&lt;p&gt;公開 URL から生成したリンクが内部名になる場合は、受信時と転送時の Host とスキームを比較します。転送する名前は許可したドメインに限定します。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="根本原因の解析-root-cause-analysis"&gt;根本原因の解析 (Root Cause Analysis)
+&lt;/h2&gt;&lt;p&gt;Nginxの &lt;code&gt;ngx_http_proxy_module&lt;/code&gt; は、バックエンドサーバーへリクエストを転送する際、デフォルトでHTTPリクエストヘッダーの再構築を行います。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Hostヘッダーの書き換え&lt;/b&gt;: Nginxは &lt;code&gt;proxy_pass&lt;/code&gt; で指定されたターゲットホスト名（例: &lt;code&gt;localhost:8080&lt;/code&gt;）を、アップストリームへの &lt;code&gt;Host&lt;/code&gt; ヘッダー値として自動的にセットします。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;クライアントメタデータの欠落&lt;/b&gt;: &lt;code&gt;proxy_set_header&lt;/code&gt; を明示的に設定しない限り、接続元クライアントのIPアドレス（&lt;code&gt;X-Real-IP&lt;/code&gt;）、プロキシ経由チェーン（&lt;code&gt;X-Forwarded-For&lt;/code&gt;）、および通信プロトコル（&lt;code&gt;X-Forwarded-Proto&lt;/code&gt;）の情報は破棄または集約されません。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;結果として、WAS側は受信した接続をプロキシ経由ではなく、ローカル環境から直接発生したリクエストとして処理するため、絶対URLの生成やSSLオフロード時のリダイレクト制御で不整合が生じます。&lt;/p&gt;
+&lt;h2 id="設定の修正手順"&gt;設定の修正手順
+&lt;/h2&gt;&lt;p&gt;仮想ホスト設定ファイル（&lt;code&gt;/etc/nginx/nginx.conf&lt;/code&gt; または &lt;code&gt;/etc/nginx/conf.d/*.conf&lt;/code&gt;）の &lt;code&gt;location&lt;/code&gt; ブロックを修正します。&lt;/p&gt;
+&lt;h3 id="1-従来のデフォルト設定-as-is"&gt;1 従来のデフォルト設定 (AS-IS)
+&lt;/h3&gt;&lt;p&gt;ヘッダー転送ディレクティブが存在しない場合、WASは &lt;code&gt;Host: localhost:8080&lt;/code&gt; を受信します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;app.example.com&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://localhost:8080&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-修正後の設定-to-be"&gt;2 修正後の設定 (TO-BE)
+&lt;/h3&gt;&lt;p&gt;クライアントのコンテキスト変数をプロキシリクエストヘッダーへ明示的にマッピングします。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-nginx" data-lang="nginx"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;server&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;listen&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;server_name&lt;/span&gt; &lt;span style="color:#e6db74"&gt;app.example.com&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;location&lt;/span&gt; &lt;span style="color:#e6db74"&gt;/&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_pass&lt;/span&gt; &lt;span style="color:#e6db74"&gt;http://localhost:8080&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# オリジナルのHostヘッダーを保持
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;Host&lt;/span&gt; $host;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# クライアントの実際のIPアドレスを転送
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Real-IP&lt;/span&gt; $remote_addr;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# プロキシチェーンを経由したIPアドレスリストを保持
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-For&lt;/span&gt; $proxy_add_x_forwarded_for;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#75715e"&gt;# 元のリクエストプロトコル (http または https) を転送
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;proxy_set_header&lt;/span&gt; &lt;span style="color:#e6db74"&gt;X-Forwarded-Proto&lt;/span&gt; $scheme;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="各ディレクティブの機能明細"&gt;各ディレクティブの機能明細
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;ディレクティブ&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;使用変数&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;技術的役割および機能概要&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;proxy_set_header Host&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;$host&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;クライアントが要求したオリジナルのホスト名を保持します。&lt;code&gt;$host&lt;/code&gt; にはリクエストラインのホスト名、または &lt;code&gt;Host&lt;/code&gt; ヘッダーフィールドのホスト名が含まれます。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;proxy_set_header X-Real-IP&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;$remote_addr&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Nginxに直接接続したクライアントの物理IPアドレスを渡します。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;proxy_set_header X-Forwarded-For&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;$proxy_add_x_forwarded_for&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;既存の &lt;code&gt;X-Forwarded-For&lt;/code&gt; ヘッダー値の末尾にクライアントの &lt;code&gt;$remote_addr&lt;/code&gt; を追加し、多段プロキシ環境におけるトレーサビリティを確保します。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;proxy_set_header X-Forwarded-Proto&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;code&gt;$scheme&lt;/code&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;クライアントとNginx間の転送プロトコル（&lt;code&gt;http&lt;/code&gt; または &lt;code&gt;https&lt;/code&gt;）を渡します。WAS側でのリダイレクトループ防止やSecure Cookie発行時に不可欠です。&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="apache-http-serverにおける同等設定"&gt;Apache HTTP Serverにおける同等設定
+&lt;/h2&gt;&lt;p&gt;Nginxに限らず、Apache HTTP Server（&lt;code&gt;httpd&lt;/code&gt;）を &lt;code&gt;mod_proxy&lt;/code&gt; 経由でリバースプロキシとして運用する場合も同様の動作が発生します。&lt;/p&gt;
+&lt;p&gt;Apacheではデフォルトで &lt;code&gt;Host&lt;/code&gt; ヘッダーがバックエンドのアドレスに書き換えられるため、以下の通り &lt;code&gt;ProxyPreserveHost On&lt;/code&gt; ディレクティブを仮想ホスト内に明記する必要があります。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-apache" data-lang="apache"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;VirtualHost&lt;/span&gt; &lt;span style="color:#e6db74"&gt;*:80&lt;/span&gt;&lt;span style="color:#f92672"&gt;&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ServerName app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ProxyPreserveHost &lt;span style="color:#66d9ef"&gt;On&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ProxyPass / http://localhost:8080/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ProxyPassReverse / http://localhost:8080/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;&amp;lt;/VirtualHost&amp;gt;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="トラブルシューティングおよび動作検証"&gt;トラブルシューティングおよび動作検証
+&lt;/h2&gt;&lt;p&gt;設定適用時の代表的なトラブルシューティング手順と、検証ログの例を示します。&lt;/p&gt;
+&lt;h3 id="摩擦点-friction-points"&gt;摩擦点 (Friction Points)
+&lt;/h3&gt;&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;無限リダイレクトループ&lt;/b&gt;: SSLオフロード（NginxでHTTPSを受け、WASへHTTPで転送）を行う際、&lt;code&gt;X-Forwarded-Proto&lt;/code&gt; が欠落していると、WASがHTTPSへの再リダイレクト（301/302）を応答し続け、リダイレクトループが発生します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;マルチプロキシ時のIP偽装&lt;/b&gt;: 上流にロードバランサーが存在する場合、&lt;code&gt;$remote_addr&lt;/code&gt; のみを参照するとロードバランサーのプライベートIPが記録されるため、&lt;code&gt;set_real_ip_from&lt;/code&gt; および &lt;code&gt;real_ip_header&lt;/code&gt; の適切な組み合わせ検討が必要です。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3 id="動作検証ログ"&gt;動作検証ログ
+&lt;/h3&gt;&lt;p&gt;Nginx設定構文チェックおよびリクエストヘッダー透過の検証コマンド実行ログです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;nginx: configuration file /etc/nginx/nginx.conf test is successful
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# systemctl reload nginx
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# curl -Iv -H &amp;#34;Host: app.example.com&amp;#34; http://127.0.0.1/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;* Trying 127.0.0.1:80...
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;* Connected to 127.0.0.1 (127.0.0.1) port 80 (#0)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; GET / HTTP/1.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Host: app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; User-Agent: curl/7.81.0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt; Accept: */*
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt; HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt; Server: nginx/1.24.0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt; Date: Thu, 27 Aug 2026 09:15:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt; Content-Type: text/html;charset=UTF-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt; Connection: keep-alive
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&amp;lt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;WAS側ログにおけるヘッダー認識確認:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;2026-08-27 09:15:00.102 [http-nio-8080-exec-1] DEBUG o.s.web.servlet.DispatcherServlet - GET &amp;#34;/&amp;#34;, parameters={}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;[Header Trace]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Host: app.example.com
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Real-IP: 203.0.113.195
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Forwarded-For: 203.0.113.195
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Forwarded-Proto: http
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Request URL Resolved: http://app.example.com/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header" target="_blank" rel="noopener"
+ &gt;nginx.org · ngx_http_proxy_module&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/nginx-ssl-offload-apache-mod-remoteip/" &gt;Apache のログに NGINX の IP しか出ないとき&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Django の 502 を調べる。NGINX と Gunicorn は同じ場所を見ているか</title><link>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</link><pubDate>Tue, 07 Jul 2026 10:33:05 +0900</pubDate><guid>https://klifehack.com/p/nginx-gunicorn-django-troubleshooting/</guid><description>&lt;p&gt;Django の設定を変更する前に、NGINX が接続するポートやソケットが実際に存在するか確認します。&lt;/p&gt;
+&lt;h2 id="待受の種類を確認する"&gt;待受の種類を確認する
+&lt;/h2&gt;&lt;p&gt;同じホストで systemd を使用する例です。サービス名は実際のユニットに合わせます。管理権限がある環境で設定構文を確認します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo nginx -t
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;systemctl is-active gunicorn
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -ltn
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ss -lx
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="エラーログの内容で次を決める"&gt;エラーログの内容で次を決める
+&lt;/h2&gt;&lt;p&gt;Connection refused なら接続先の IP とポートを TCP の一覧と照合します。別コンテナの場合は localhost がどちらを指すかにも注意します。&lt;/p&gt;
+&lt;p&gt;Unix ソケットで No such file が出る場合はパスを、Permission denied なら親ディレクトリの検索権限とソケットのグループを調べます。ホーム全体の権限を緩めないようにします。&lt;/p&gt;
+&lt;p&gt;接続後にアプリが 500 を返す場合は、同じ時刻のアプリログを確認します。開発サーバーやデバッグ画面を外部公開して調べる必要はありません。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.djangoproject.com/en/stable/howto/deployment/checklist/" target="_blank" rel="noopener"
+ &gt;docs.djangoproject.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/ubuntu-nginx-kong-reverse-proxy/" &gt;Kong に届くパスは /items と /api/items のどちらか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>React の画面を開き直すと SSE の受信が重なる場合</title><link>https://klifehack.com/p/react18-sse-streaming-implementation/</link><pubDate>Sat, 27 Jun 2026 10:48:23 +0900</pubDate><guid>https://klifehack.com/p/react18-sse-streaming-implementation/</guid><description>&lt;p&gt;同じ通知が二度表示されたら、サーバーから二度送られたのか、古い画面の接続が残ったのかを区別します。&lt;/p&gt;
+&lt;h2 id="接続の寿命を画面に合わせる"&gt;接続の寿命を画面に合わせる
+&lt;/h2&gt;&lt;p&gt;ブラウザ側の React で通常の message イベントを受けるフックです。最後の値だけを保存します。履歴を全件保存する用途には向きません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-javascript" data-lang="javascript"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;import&lt;/span&gt; { &lt;span style="color:#a6e22e"&gt;useEffect&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;useState&lt;/span&gt; } &lt;span style="color:#a6e22e"&gt;from&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;react&amp;#39;&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;export&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;function&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;useLastEvent&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;url&lt;/span&gt;) {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; [&lt;span style="color:#a6e22e"&gt;last&lt;/span&gt;, &lt;span style="color:#a6e22e"&gt;setLast&lt;/span&gt;] &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;useState&lt;/span&gt;(&lt;span style="color:#66d9ef"&gt;null&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;useEffect&lt;/span&gt;(() =&amp;gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;setLast&lt;/span&gt;(&lt;span style="color:#66d9ef"&gt;null&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;const&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;source&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;new&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;EventSource&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;url&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#a6e22e"&gt;source&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;onmessage&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;event&lt;/span&gt; =&amp;gt; &lt;span style="color:#a6e22e"&gt;setLast&lt;/span&gt;(&lt;span style="color:#a6e22e"&gt;event&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;data&lt;/span&gt;);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; () =&amp;gt; &lt;span style="color:#a6e22e"&gt;source&lt;/span&gt;.&lt;span style="color:#a6e22e"&gt;close&lt;/span&gt;();
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; }, [&lt;span style="color:#a6e22e"&gt;url&lt;/span&gt;]);
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;last&lt;/span&gt;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="接続とイベントを別々に数える"&gt;接続とイベントを別々に数える
+&lt;/h2&gt;&lt;p&gt;開発者ツールで画面を開き、別画面に移動して戻ります。終了済みの行を除き、同じ URL に対して受信中の接続がいくつあるかを確認します。&lt;/p&gt;
+&lt;p&gt;複数残るなら、同じフックを別コンポーネントでも呼んでいないか確認します。開発時の再実行でも、前の接続が閉じられることが重要です。&lt;/p&gt;
+&lt;p&gt;接続が一つなら、再接続前後のイベント ID を照合します。イベント名を指定して送るサーバーでは、その名前のリスナーも必要です。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events" target="_blank" rel="noopener"
+ &gt;developer.mozilla.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/python-web-interface-cgi-wsgi-asgi/" &gt;Python の WSGI と ASGI を接続の寿命から比べる&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Python の WSGI と ASGI を接続の寿命から比べる</title><link>https://klifehack.com/p/python-web-interface-cgi-wsgi-asgi/</link><pubDate>Wed, 03 Jun 2026 09:08:46 +0900</pubDate><guid>https://klifehack.com/p/python-web-interface-cgi-wsgi-asgi/</guid><description>&lt;p&gt;短い HTTP 応答と長時間続く双方向の接続を一つずつ想定します。必要なプロトコルと、処理が待ち時間に何を占有するかで実行方式を比較します。&lt;/p&gt;
+&lt;h2 id="1-cgi-common-gateway-interface-の構造と限界"&gt;1. CGI (Common Gateway Interface) の構造と限界
+&lt;/h2&gt;&lt;p&gt;CGIは、ウェブサーバーが外部プログラムと対話するための最も初期の標準プロトコルです。その核心は「リクエストごとのプロセス生成」モデルにあります。&lt;/p&gt;
+&lt;h3 id="動作ロジック"&gt;動作ロジック
+&lt;/h3&gt;&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;ウェブサーバーがHTTPリクエストを受信します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;サーバーはリクエストごとに新しいOSプロセスをフォークし、Pythonインタプリタとスクリプトを実行します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;スクリプトは標準出力（stdout）に結果を書き込み、プロセスは終了します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;サーバーがその出力をHTTPレスポンスとしてクライアントに返却します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h3 id="技術的課題"&gt;技術的課題
+&lt;/h3&gt;&lt;p&gt;このモデルは、リクエストごとにインタプリタのロードと環境の初期化が発生するため、オーバーヘッドが極めて大きく、高トラフィック環境での運用には適しません。プロセス分離による安全性は確保されますが、リソース効率の観点から現代のシステムでは殆ど採用されません。&lt;/p&gt;
+&lt;h2 id="2-wsgi-web-server-gateway-interface-による最適化"&gt;2. WSGI (Web Server Gateway Interface) による最適化
+&lt;/h2&gt;&lt;p&gt;CGIのオーバーヘッドを解消するために策定されたのがWSGIです。WSGIは、Pythonアプリケーションを永続的なプロセスとしてメモリ上に保持し、リクエストを処理する標準的なインターフェースを提供します。&lt;/p&gt;
+&lt;h3 id="実装の要諦"&gt;実装の要諦
+&lt;/h3&gt;&lt;p&gt;WSGIでは、アプリケーションは「呼び出し可能オブジェクト（Callable）」として定義されます。サーバーはこのオブジェクトを一度ロードすれば、プロセスを再起動することなく繰り返し呼び出すことが可能です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;application&lt;/span&gt;(environ, start_response):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; status &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;200 OK&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; headers &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#39;Content-Type&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;text/plain; charset=utf-8&amp;#39;&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; start_response(status, headers)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; [&lt;span style="color:#e6db74"&gt;b&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;Hello, WSGI World&amp;#34;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;現在のプロダクション環境では、Nginxをリバースプロキシとし、GunicornをWSGIサーバー（WAS）として配置する構成が一般的です。&lt;/p&gt;
+&lt;h2 id="3-asgi-asynchronous-server-gateway-interface-への移行"&gt;3. ASGI (Asynchronous Server Gateway Interface) への移行
+&lt;/h2&gt;&lt;p&gt;WSGIは同期的なリクエスト・レスポンスサイクルを前提として設計されているため、WebSocketsやLong Polling、HTTP2といったモダンな非同期通信の処理に制約があります。これを解決するために登場したのがASGIです。&lt;/p&gt;
+&lt;h3 id="asgiの特性"&gt;ASGIの特性
+&lt;/h3&gt;&lt;p&gt;ASGIはWSGIの精神を継承しつつ、Pythonの&lt;code&gt;async/await&lt;/code&gt;構文をネイティブにサポートします。これにより、単一のプロセスで数千の同時接続を非同期I/Oによって効率的に管理することが可能となりました。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;async&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;application&lt;/span&gt;(scope, receive, send):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; scope[&lt;span style="color:#e6db74"&gt;&amp;#39;type&amp;#39;&lt;/span&gt;] &lt;span style="color:#f92672"&gt;==&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;http&amp;#39;&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; send({
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;type&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;http.response.start&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;status&amp;#39;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;200&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;headers&amp;#39;&lt;/span&gt;: [
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; (&lt;span style="color:#e6db74"&gt;b&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;content-type&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;b&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;text/plain&amp;#39;&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; ],
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; })
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;await&lt;/span&gt; send({
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;type&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;http.response.body&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#e6db74"&gt;&amp;#39;body&amp;#39;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;b&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;Hello, ASGI World&amp;#39;&lt;/span&gt;,
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; })
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-was-web-application-server-レイヤーの定義"&gt;4. WAS (Web Application Server) レイヤーの定義
+&lt;/h2&gt;&lt;p&gt;システムアーキテクチャにおいて、Webサーバー（Nginx, Apache）とWAS（Gunicorn, Uvicorn）の役割分担を明確に定義することが重要です。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Web Server&lt;/b&gt;: 静的ファイルの配信、SSL/TLS終端、リバースプロキシ、負荷分散を担当します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;WAS&lt;/b&gt;: ビジネスロジックの実行、データベース操作、動的コンテンツの生成を担当します。Pythonエコシステムでは、WSGI/ASGIサーバーがこのWAS層に該当します。&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="5-フレームワークのアーキテクチャ比較"&gt;5. フレームワークのアーキテクチャ比較
+&lt;/h2&gt;&lt;h3 id="django"&gt;Django
+&lt;/h3&gt;&lt;p&gt;WSGI時代に設計されたフルスタックフレームワークであり、ORMや管理画面などの機能を包括しています。Django 3.0以降、ASGIのネイティブサポートが追加され、同期・非同期の両方のビューを共存させることが可能になりました。&lt;/p&gt;
+&lt;h3 id="fastapi"&gt;FastAPI
+&lt;/h3&gt;&lt;p&gt;最初からASGIを前提に構築されたモダンなフレームワークです。非同期I/Oを最大限に活用し、特にAI/機械学習モデルの推論エンドポイントなど、I/Oバウンドなタスクにおいて高いスループットを発揮します。型ヒントを活用した自動ドキュメント生成など、開発効率の面でも最適化されています。&lt;/p&gt;
+&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://asgi.readthedocs.io/en/latest/introduction.html" target="_blank" rel="noopener"
+ &gt;asgi.readthedocs.io · introduction&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/react18-sse-streaming-implementation/" &gt;React の画面を開き直すと SSE の受信が重なる場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>FastAPI で 422 が返るとき、どの入力を確認するか</title><link>https://klifehack.com/p/fastapi-architecture-implementation-deep-dive/</link><pubDate>Thu, 28 May 2026 10:04:17 +0900</pubDate><guid>https://klifehack.com/p/fastapi-architecture-implementation-deep-dive/</guid><description>&lt;p&gt;&lt;code&gt;POST /orders/7?size=1&lt;/code&gt; に &lt;code&gt;{&amp;quot;units&amp;quot;: 2}&lt;/code&gt; を送ると、このアプリは合計の 2 を返します。注文番号、サイズ、個数のどれを間違えても応答は同じ 422 です。画面でどの欄にエラーを付けるかは、ステータスだけでは決められません。&lt;/p&gt;
+&lt;h2 id="正常なリクエストから1か所ずつ変える"&gt;正常なリクエストから1か所ずつ変える
+&lt;/h2&gt;&lt;p&gt;次を &lt;code&gt;probe.py&lt;/code&gt; として保存します。FastAPI 標準の入力検証を使い、&lt;code&gt;TestClient&lt;/code&gt; から直接アプリを呼ぶため、待ち受けポートは不要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; typing &lt;span style="color:#f92672"&gt;import&lt;/span&gt; Annotated
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; fastapi &lt;span style="color:#f92672"&gt;import&lt;/span&gt; FastAPI, Query
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; fastapi.testclient &lt;span style="color:#f92672"&gt;import&lt;/span&gt; TestClient
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;from&lt;/span&gt; pydantic &lt;span style="color:#f92672"&gt;import&lt;/span&gt; BaseModel, Field
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;class&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;Line&lt;/span&gt;(BaseModel):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; units: int &lt;span style="color:#f92672"&gt;=&lt;/span&gt; Field(ge&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;app &lt;span style="color:#f92672"&gt;=&lt;/span&gt; FastAPI()
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#a6e22e"&gt;@app.post&lt;/span&gt;(&lt;span style="color:#e6db74"&gt;&amp;#34;/orders/&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{item}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;order&lt;/span&gt;(item: int, line: Line, size: Annotated[int, Query(ge&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;)]):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; {&lt;span style="color:#e6db74"&gt;&amp;#34;total&amp;#34;&lt;/span&gt;: size &lt;span style="color:#f92672"&gt;*&lt;/span&gt; line&lt;span style="color:#f92672"&gt;.&lt;/span&gt;units}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;with&lt;/span&gt; TestClient(app) &lt;span style="color:#66d9ef"&gt;as&lt;/span&gt; client:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; item, size, units &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;x&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;), (&lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;),
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; (&lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;x&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;)]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; res &lt;span style="color:#f92672"&gt;=&lt;/span&gt; client&lt;span style="color:#f92672"&gt;.&lt;/span&gt;post(&lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;/orders/&lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;item&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;, params&lt;span style="color:#f92672"&gt;=&lt;/span&gt;{&lt;span style="color:#e6db74"&gt;&amp;#34;size&amp;#34;&lt;/span&gt;: size},
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; json&lt;span style="color:#f92672"&gt;=&lt;/span&gt;{&lt;span style="color:#e6db74"&gt;&amp;#34;units&amp;#34;&lt;/span&gt;: units})
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; fields &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sorted(&lt;span style="color:#e6db74"&gt;&amp;#34;.&amp;#34;&lt;/span&gt;&lt;span style="color:#f92672"&gt;.&lt;/span&gt;join(map(str, e[&lt;span style="color:#e6db74"&gt;&amp;#34;loc&amp;#34;&lt;/span&gt;]))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; e &lt;span style="color:#f92672"&gt;in&lt;/span&gt; res&lt;span style="color:#f92672"&gt;.&lt;/span&gt;json()&lt;span style="color:#f92672"&gt;.&lt;/span&gt;get(&lt;span style="color:#e6db74"&gt;&amp;#34;detail&amp;#34;&lt;/span&gt;, []))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(res&lt;span style="color:#f92672"&gt;.&lt;/span&gt;status_code, fields)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Python 3.12.16 で試した構成です。空のディレクトリで実行します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;python3 -m venv .venv
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.venv/bin/python -m pip install fastapi&lt;span style="color:#f92672"&gt;==&lt;/span&gt;0.115.12 pydantic&lt;span style="color:#f92672"&gt;==&lt;/span&gt;2.11.5 httpx&lt;span style="color:#f92672"&gt;==&lt;/span&gt;0.28.1
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;.venv/bin/python probe.py
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5件の応答を比べる"&gt;5件の応答を比べる
+&lt;/h2&gt;&lt;p&gt;&lt;code&gt;detail&lt;/code&gt; の各要素から &lt;code&gt;loc&lt;/code&gt; だけを抜き出し、比較用に並べ替えた結果です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;200 []
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;422 [&amp;#39;path.item&amp;#39;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;422 [&amp;#39;query.size&amp;#39;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;422 [&amp;#39;body.units&amp;#39;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;422 [&amp;#39;body.units&amp;#39;, &amp;#39;path.item&amp;#39;, &amp;#39;query.size&amp;#39;]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;path.item&lt;/code&gt; なら URL の注文番号を確認します。&lt;code&gt;x&lt;/code&gt; は整数に変換できません。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;query.size&lt;/code&gt; なら URL の &lt;code&gt;?size=0&lt;/code&gt; を修正します。JSON を直してもこの制約には関係しません。&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;body.units&lt;/code&gt; なら JSON 内の値を確認します。&lt;code&gt;ge=1&lt;/code&gt; は 1 を含み、0 は含みません。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;最後のケースで &lt;code&gt;detail[0]&lt;/code&gt; しか表示しないと、利用者は修正と送信を何度も繰り返すことになります。フォームでは各 &lt;code&gt;loc&lt;/code&gt; を対応する入力欄に割り当てます。&lt;/p&gt;
+&lt;h2 id="この結果と違うとき"&gt;この結果と違うとき
+&lt;/h2&gt;&lt;p&gt;例外ハンドラーを差し替えている場合や、ゲートウェイが先に応答した場合は &lt;code&gt;detail&lt;/code&gt; の形が違うことがあります。まず同じテストをアプリ単体で行い、経路を一つずつ戻します。実際の入力値や認証ヘッダーを記録せず、既知のフィールド名と件数だけを比較してください。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://fastapi.tiangolo.com/tutorial/testing/" target="_blank" rel="noopener"
+ &gt;FastAPI · Testing&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://fastapi.tiangolo.com/tutorial/handling-errors/" target="_blank" rel="noopener"
+ &gt;FastAPI · Handling errors&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/python-web-interface-cgi-wsgi-asgi/" &gt;Python の WSGI と ASGI を接続の寿命から比べる&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

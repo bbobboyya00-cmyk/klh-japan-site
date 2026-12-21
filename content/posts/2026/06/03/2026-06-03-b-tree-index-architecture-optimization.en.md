@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "When a SQLite composite index removes a sorting step"
 description: "Compare two plans that return the same five rows from a team activity log ordered by sequence number."
-tags: ["SQLite", "SQL", "indexes"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Python", "SQLite", "SQL"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/indexes/", "/tags/indexes/page/1/"]
 ---
 
 Compare two plans that return the same five rows from a team activity log ordered by sequence number.
@@ -48,6 +49,27 @@ The matching sequence numbers are 952, 962, 972, 982 and 992. Both passes should
 The initial scan uses a temporary B-tree for sorting. With the index, a single fixed team selects a range already ordered by seq.
 
 Remove the team predicate and change both parameter tuples to (950,). Global sequence order now differs from index order. Check actual data distribution and write overhead before making performance claims.
+
+## Measure the unfixed leading column
+
+Append this after index creation. The SQL fragments are constants in the example. Filter values are supplied as parameters.
+
+```python
+for where, args in [("team=? AND seq>=?", (2, 950)), ("seq>=?", (950,))]:
+    sql = f"SELECT seq, note FROM events WHERE {where} ORDER BY seq"
+    seqs = [row[0] for row in db.execute(sql, args)]
+    print(len(seqs), seqs[:5])
+    print([r[-1] for r in db.execute("EXPLAIN QUERY PLAN " + sql, args)])
+```
+
+Observed with Python 3.12.16 and SQLite 3.55.0.
+
+| Filter | Rows | First five sequence numbers | Temporary B-tree for ordering |
+| --- | --- | --- | --- |
+| Only team 2 | 5 | 952, 962, 972, 982, 992 | No |
+| All teams | 50 | 950, 951, 952, 953, 954 | Yes |
+
+Sequence numbers increase within one team but can drop at the next team boundary. Global ordering therefore needs different work. The queries also return different row counts, so comparing their elapsed times cannot isolate the benefit of the index.
 
 Further reading · [www.sqlite.org](https://www.sqlite.org/eqp.html)
 

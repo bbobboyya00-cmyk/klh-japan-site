@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Monitoring on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/monitoring/</link><description>Recent content in Monitoring on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/monitoring/index.xml" rel="self" type="application/rss+xml"/><item><title>Uptime Kuma can reach other sites but misses yours</title><link>https://klifehack.com/en/p/uptime-kuma-container-deployment-validation/</link><pubDate>Tue, 15 Dec 2026 10:09:17 +0900</pubDate><guid>https://klifehack.com/en/p/uptime-kuma-container-deployment-validation/</guid><description>&lt;p&gt;Compare name resolution from the monitor with your browser. In particular, localhost points at the monitor itself. Test history persistence separately after recreation.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="container-deployment-pipeline"&gt;Container Deployment Pipeline
+&lt;/h2&gt;&lt;p&gt;Uptime Kuma adopts a single-binary/container architecture based on Node.js and SQLite, enabling environmental isolation with minimal dependencies on the host OS. The deployment procedure using the Docker CLI is shown below.&lt;/p&gt;
+&lt;h3 id="1-image-acquisition"&gt;1. Image Acquisition
+&lt;/h3&gt;&lt;p&gt;Pull the major version 2 container image of Uptime Kuma from the official registry to the local daemon.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker pull louislam/uptime-kuma:2
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-container-startup"&gt;2. Container Startup
+&lt;/h3&gt;&lt;p&gt;Start the container by specifying the following run options:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker run -d &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --restart&lt;span style="color:#f92672"&gt;=&lt;/span&gt;always &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 127.0.0.1:3001:3001 &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -v uptime-kuma:/app/data &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --name uptime-kuma &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; louislam/uptime-kuma:2
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="parameter-specifications"&gt;Parameter Specifications
+&lt;/h4&gt;&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;-d&lt;/code&gt;: Runs the process as a background daemon, detaching control from the invoking shell.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;--restart=always&lt;/code&gt;: Automatically restarts the container via the Docker daemon upon host reboot or an unexpected internal process crash.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;-p 127.0.0.1:3001:3001&lt;/code&gt;: Binds port 3001 on the host to port 3001 of the container (used for the Node.js web server and WebSocket communication).&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;-v uptime-kuma:/app/data&lt;/code&gt;: Mounts the named volume &lt;code&gt;uptime-kuma&lt;/code&gt; to &lt;code&gt;/app/data&lt;/code&gt; inside the container. This persists the internal SQLite database (&lt;code&gt;kuma.db&lt;/code&gt;) and configuration files, preventing data loss during container upgrades.&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;--name uptime-kuma&lt;/code&gt;: Assigns a unique identifier within the Docker namespace, facilitating lifecycle management.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="initial-bootstrap-and-endpoint-registration"&gt;Initial Bootstrap and Endpoint Registration
+&lt;/h2&gt;&lt;p&gt;After the container completes its startup, perform the initial administrative configuration via an HTTP client.&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Accessing the Administrative Interface&lt;/b&gt;
+Access the following URL via a web browser:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;http://localhost:3001
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;*Note: In remote environments, replace this with the appropriate host IP address or hostname.&lt;/p&gt;
+&lt;ol start="2"&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Creating the Administrator Account&lt;/b&gt;
+On the initial connection, the setup wizard will launch. Enter the administrative username and password to create the root authentication profile.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Adding Monitoring Probes&lt;/b&gt;
+Open the monitoring configuration screen via &amp;ldquo;Add&amp;rdquo; in the upper-left of the dashboard. Define the Monitor Type (HTTP(s), TCP Port, Ping, etc.), Friendly Name, target URL/IP, interval (in seconds), retry count, and notification integrations (Slack, Discord, Webhooks, etc.) to initiate health checks.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="troubleshooting"&gt;Troubleshooting
+&lt;/h2&gt;&lt;h3 id="1-host-port-conflict-eaddrinuse"&gt;1. Host Port Conflict (EADDRINUSE)
+&lt;/h3&gt;&lt;p&gt;If another service on the host is already occupying port 3001, the following bind error occurs upon starting the container:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker: Error response from daemon: driver failed programming external connectivity on endpoint uptime-kuma: Bind for 127.0.0.1:3001 failed: port is already allocated.
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;&lt;b&gt;Resolution Procedure:&lt;/b&gt; Identify the process utilizing port 3001 on the host, or modify the exposed host port and restart the container.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Check the process occupying the port&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ss -tulpn | grep :3001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# To start by mapping to a different host port (e.g., 8081)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker run -d &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --restart&lt;span style="color:#f92672"&gt;=&lt;/span&gt;always &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -p 127.0.0.1:8081:3001 &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; -v uptime-kuma:/app/data &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --name uptime-kuma &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; louislam/uptime-kuma:2
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="2-insufficient-mount-directory-write-permissions"&gt;2. Insufficient Mount Directory Write Permissions
+&lt;/h3&gt;&lt;p&gt;When bind-mounting a specific host directory (e.g., &lt;code&gt;-v /opt/uptime-kuma:/app/data&lt;/code&gt;) instead of using a named volume, the container may immediately terminate (CrashLoopBackOff) due to SQLite open failures if the in-container process (such as UID 1000) lacks write permissions.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Resolution Procedure:&lt;/b&gt; Align the ownership of the host directory with the container execution user, or use a named volume (&lt;code&gt;-v uptime-kuma:/app/data&lt;/code&gt;) to delegate permission management to the Docker daemon.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# Example of fixing permissions for bind mounts&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;stat -c &lt;span style="color:#e6db74"&gt;&amp;#34;%u:%g %a %n&amp;#34;&lt;/span&gt; /opt/uptime-kuma
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="3-dashboard-synchronization-failure-due-to-websocket-disconnection"&gt;3. Dashboard Synchronization Failure Due to WebSocket Disconnection
+&lt;/h3&gt;&lt;p&gt;When deployed behind a reverse proxy (such as NGINX or Traefik), if the configuration does not forward the &lt;code&gt;Upgrade&lt;/code&gt; and &lt;code&gt;Connection&lt;/code&gt; headers, dashboard metrics will fail to update in real time and a disconnection alert will be displayed. Verify that WebSocket pass-through settings are correctly configured on the reverse proxy.&lt;/p&gt;
+&lt;h2 id="verification-commands-and-log-inspection"&gt;Verification Commands and Log Inspection
+&lt;/h2&gt;&lt;p&gt;An example verification protocol log for confirming normal container operation is shown below:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ docker ps --filter name=uptime-kuma
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;CONTAINER ID IMAGE COMMAND CREATED STATUS PORTS NAMES
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;4c9a87d0e1b2 louislam/uptime-kuma:2 &amp;#34;/usr/bin/dumb-init …&amp;#34; 2 minutes ago Up 2 minutes (healthy) 127.0.0.1:3001-&amp;gt;3001/tcp, :::3001-&amp;gt;3001/tcp uptime-kuma
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ ss -tulpn | grep 3001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 127.0.0.1:3001 0.0.0.0:* users:((&amp;#34;docker-proxy&amp;#34;,pid=14231,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tcp LISTEN 0 4096 [::]:3001 [::]:* users:((&amp;#34;docker-proxy&amp;#34;,pid=14238,fd=4))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ curl -I http://localhost:3001
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;X-Powered-By: Express
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html; charset=utf-8
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Length: 1042
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ETag: W/&amp;#34;412-xxxxx&amp;#34;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Date: Tue, 15 Dec 2026 12:00:00 GMT
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Connection: keep-alive
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Keep-Alive: timeout=5
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="operational-considerations"&gt;Operational Considerations
+&lt;/h2&gt;&lt;p&gt;While Uptime Kuma is a lightweight, self-contained monitoring tool, it relies on a single-instance SQLite database. As a result, I/O performance can become a bottleneck when the number of monitored targets exceeds several hundred or when probe intervals are configured to be extremely short (e.g., 1 second). As operational scale expands, monitoring the host machine&amp;rsquo;s disk I/O latency and implementing periodic SQLite database &lt;code&gt;VACUUM&lt;/code&gt; routines as well as backup strategies (such as volume snapshots) is recommended.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://github.com/louislam/uptime-kuma/wiki" target="_blank" rel="noopener"
+ &gt;github.com · wiki&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/docker-compose-networking-service-discovery/" &gt;Why api works and localhost fails inside Docker Compose&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Tracing a model request without storing the prompt</title><link>https://klifehack.com/en/p/opentelemetry-genai-semantic-conventions/</link><pubDate>Sun, 29 Nov 2026 10:45:48 +0900</pubDate><guid>https://klifehack.com/en/p/opentelemetry-genai-semantic-conventions/</guid><description>&lt;p&gt;For a retried call, compare parent duration with each attempt. Use synthetic input to check whether instrumentation captures prompts, responses or authorization headers before enabling it on real requests.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="architecture-overview-and-telemetry-integration"&gt;Architecture Overview and Telemetry Integration
+&lt;/h2&gt;&lt;p&gt;OpenTelemetry is a framework that collects, processes, and exports traces, metrics, and logs by binding each signal to a unified context (Trace ID, Span ID, Resource Attributes). It does not provide storage or visualization layers itself; instead, it transmits data via OTLP (OpenTelemetry Protocol) to diverse backends such as Prometheus, Grafana Tempo, Jaeger, and Datadog.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------------------------------------------------------------------------------------------------+
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| OpenTelemetry (OTel) Scope |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| [Applications &amp;amp; AI Pipelines] |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| │ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| ▼ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Instrumentation ──────► Collection ──────► Processing / Transformation ──────► Export Pipeline |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| (Tracing, Metrics, Logs) (gRPC / HTTP OTLP) (Batching, Filtering, Sampling) (Vendor-Neutral) |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| │ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| ▼ |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| [Storage &amp;amp; Visualization Backends] |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Prometheus, Jaeger, Grafana Tempo, |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;| Datadog, Arize Phoenix, Langfuse |
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;+--------------------------------------------------------------------------------------------------+
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Context propagation utilizes the W3C TraceContext specification (&lt;code&gt;traceparent&lt;/code&gt; header). This generates a directed acyclic graph (DAG) structured span tree spanning across distributed microservices and LLM orchestrators.&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;traceparent = version-traceid-parentid-traceflags&lt;/code&gt;&lt;/p&gt;
+&lt;h2 id="select-fields-before-export"&gt;Select fields before export
+&lt;/h2&gt;&lt;p&gt;This local Python example uses no external model. Keep only approved timing fields from a dictionary that also contains a sample prompt.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sample &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {&lt;span style="color:#e6db74"&gt;&amp;#34;operation&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;chat&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;ms&amp;#34;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;420&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;attempt&amp;#34;&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;prompt&amp;#34;&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;demo&amp;#34;&lt;/span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;allowed &lt;span style="color:#f92672"&gt;=&lt;/span&gt; (&lt;span style="color:#e6db74"&gt;&amp;#34;operation&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;ms&amp;#34;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#34;attempt&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;event &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {k: sample[k] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; k &lt;span style="color:#f92672"&gt;in&lt;/span&gt; allowed}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;assert&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;prompt&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;not&lt;/span&gt; &lt;span style="color:#f92672"&gt;in&lt;/span&gt; event
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(event)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Only chat, 420 and 2 remain as values. Instrumentation can collect data independently. Send a unique synthetic marker through staging and check attributes, events, exceptions and exported logs for accidental capture.&lt;/p&gt;
+&lt;h2 id="separate-retry-time-from-call-time"&gt;Separate retry time from call time
+&lt;/h2&gt;&lt;p&gt;For sequential attempts of 300 ms and 420 ms within a 1,000 ms parent, investigate the remaining 280 ms for backoff and preparation. This subtraction does not work for overlapping calls.&lt;/p&gt;
+&lt;p&gt;Pin attribute names to the semantic convention version used by the integration. The ms field here is local, not a standard attribute.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://opentelemetry.io/docs/specs/semconv/gen-ai/" target="_blank" rel="noopener"
+ &gt;opentelemetry.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/opentelemetry-prometheus-distributed-tracing-setup/" &gt;Why an error trace may be missing from OpenTelemetry&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Logwatch mail is missing: separate generation from delivery</title><link>https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/</link><pubDate>Tue, 13 Oct 2026 10:14:12 +0900</pubDate><guid>https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/</guid><description>&lt;p&gt;Before changing the mail relay, confirm that Logwatch produced a report for the intended interval. A job running at 07:15 with a range of today can omit last night’s incident entirely.&lt;/p&gt;
+&lt;h2 id="generate-without-requesting-delivery"&gt;Generate without requesting delivery
+&lt;/h2&gt;&lt;p&gt;This example assumes a Debian-family machine with Logwatch and Postfix. Use the scheduled account with the required log access. Inspect output locally because it can contain addresses and hostnames.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;command -v logwatch
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;logwatch --range yesterday --detail low --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;postqueue -p
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;ul&gt;
+&lt;li&gt;Missing entries in the report point to dates, time zones, log rotation, service selection or permissions. Changing delivery settings cannot recover them.&lt;/li&gt;
+&lt;li&gt;For a good report, distinguish Logwatch sending with &lt;code&gt;--output mail&lt;/code&gt; from cron mailing captured output. The latter depends on &lt;code&gt;MAILTO&lt;/code&gt;, redirection and a working mail transport.&lt;/li&gt;
+&lt;li&gt;A Postfix queue entry supplies an ID to follow through delivery logs. An empty queue can mean that mail was handed off earlier or that nothing was submitted.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="one-extra-field-depends-on-the-schedule-location"&gt;One extra field depends on the schedule location
+&lt;/h2&gt;&lt;p&gt;These illustrate the two formats. Do not install both. Replace &lt;code&gt;reportuser&lt;/code&gt; with a real authorized user and confirm the binary path first.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# user crontab (crontab -e)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 7 * * * /usr/sbin/logwatch --range yesterday --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# /etc/cron.d/ example
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;15 7 * * * reportuser /usr/sbin/logwatch --range yesterday --output stdout
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;A username in a personal crontab becomes part of the command. A file under &lt;code&gt;/etc/cron.d/&lt;/code&gt; needs the username field. Check the history of any packaged daily job before introducing another schedule.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/logwatch/logwatch.8.en.html" target="_blank" rel="noopener"
+ &gt;Debian · logwatch&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/trixie/cron/crontab.5.en.html" target="_blank" rel="noopener"
+ &gt;Debian · crontab&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://manpages.debian.org/stable/postfix/postqueue.1.en.html" target="_blank" rel="noopener"
+ &gt;Postfix · postqueue&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/linux-crontab-schedule-troubleshooting/" &gt;Why a scheduled command exits with status 127&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/debian-crontab-system-administration-ops/" &gt;The first Monday of the month in Debian cron&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Why an error trace may be missing from OpenTelemetry</title><link>https://klifehack.com/en/p/opentelemetry-prometheus-distributed-tracing-setup/</link><pubDate>Thu, 20 Aug 2026 12:43:36 +0900</pubDate><guid>https://klifehack.com/en/p/opentelemetry-prometheus-distributed-tracing-setup/</guid><description>&lt;p&gt;An error retention rule cannot recover data discarded upstream. Follow 100 fictional requests through two decision points.&lt;/p&gt;
+&lt;h2 id="compare-candidate-sets-in-python"&gt;Compare candidate sets in Python
+&lt;/h2&gt;&lt;p&gt;This is a set model, not an SDK implementation. The head set is selected early. The tail set can add errors only because it sees all outcomes.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; random
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rng &lt;span style="color:#f92672"&gt;=&lt;/span&gt; random&lt;span style="color:#f92672"&gt;.&lt;/span&gt;Random(&lt;span style="color:#ae81ff"&gt;12&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;traces &lt;span style="color:#f92672"&gt;=&lt;/span&gt; list(range(&lt;span style="color:#ae81ff"&gt;100&lt;/span&gt;))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;errors &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {&lt;span style="color:#ae81ff"&gt;12&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;34&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;56&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;78&lt;/span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;head &lt;span style="color:#f92672"&gt;=&lt;/span&gt; {i &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; i &lt;span style="color:#f92672"&gt;in&lt;/span&gt; traces &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; rng&lt;span style="color:#f92672"&gt;.&lt;/span&gt;random() &lt;span style="color:#f92672"&gt;&amp;lt;&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;.10&lt;/span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;tail &lt;span style="color:#f92672"&gt;=&lt;/span&gt; errors &lt;span style="color:#f92672"&gt;|&lt;/span&gt; {i &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; i &lt;span style="color:#f92672"&gt;in&lt;/span&gt; head &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; i &lt;span style="color:#f92672"&gt;not&lt;/span&gt; &lt;span style="color:#f92672"&gt;in&lt;/span&gt; errors}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(len(errors &lt;span style="color:#f92672"&gt;&amp;amp;&lt;/span&gt; head), len(errors &lt;span style="color:#f92672"&gt;&amp;amp;&lt;/span&gt; tail))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(len((head &lt;span style="color:#f92672"&gt;&amp;amp;&lt;/span&gt; errors) &lt;span style="color:#f92672"&gt;|&lt;/span&gt; (head &lt;span style="color:#f92672"&gt;-&lt;/span&gt; errors)), len(head))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;0 4
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;14 14
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="interpret-the-two-lines"&gt;Interpret the two lines
+&lt;/h2&gt;&lt;p&gt;The first line counts retained failures. With all outcomes available, the right side can select all four.&lt;/p&gt;
+&lt;p&gt;The second line partitions only the early sample into successes and errors and joins them again. Its size cannot increase.&lt;/p&gt;
+&lt;p&gt;In a deployment, check SDK decisions, collector arrivals, decision wait time and export failures in order. Correlate a test ID without recording payloads or personal data.&lt;/p&gt;
+&lt;h2 id="identify-the-missing-ids"&gt;Identify the missing IDs
+&lt;/h2&gt;&lt;p&gt;Append this to the same script. The columns show the number received, error IDs eligible for retention and error IDs that were already unavailable.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; received &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (head, set(traces)):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; kept &lt;span style="color:#f92672"&gt;=&lt;/span&gt; errors &lt;span style="color:#f92672"&gt;&amp;amp;&lt;/span&gt; received
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(len(received), sorted(kept), sorted(errors &lt;span style="color:#f92672"&gt;-&lt;/span&gt; kept))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;14 [] [12, 34, 56, 78]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;100 [12, 34, 56, 78] []
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;With Python 3.12.16 the receiver of 14 traces had no opportunity to select the four errors. Passing the whole set made all four available under the same error condition.&lt;/p&gt;
+&lt;p&gt;The fixed seed illustrates one outcome. It cannot estimate a production loss rate. If the stage before receipt is opaque, align sender and receiver counts by service and time window before comparing them.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://opentelemetry.io/docs/concepts/sampling/" target="_blank" rel="noopener"
+ &gt;opentelemetry.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/opentelemetry-genai-semantic-conventions/" &gt;Tracing a model request without storing the prompt&lt;/a&gt;&lt;/p&gt;</description></item><item><title>An empty Grafana panel after installing monitoring with Helm</title><link>https://klifehack.com/en/p/helm-kubernetes-prometheus-grafana-observability/</link><pubDate>Mon, 27 Jul 2026 10:09:05 +0900</pubDate><guid>https://klifehack.com/en/p/helm-kubernetes-prometheus-grafana-observability/</guid><description>&lt;p&gt;A healthy monitoring release may still miss a service. Trace a single series from the workload to the panel.&lt;/p&gt;
+&lt;h2 id="separate-the-release-and-target-namespaces"&gt;Separate the release and target namespaces
+&lt;/h2&gt;&lt;p&gt;These examples place monitoring in monitoring and the api service in demo. Substitute your actual names.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;helm list -n monitoring
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get svc api -o wide
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get endpointslices -l kubernetes.io/service-name&lt;span style="color:#f92672"&gt;=&lt;/span&gt;api
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get pods --show-labels
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="find-the-first-missing-link"&gt;Find the first missing link
+&lt;/h2&gt;&lt;p&gt;For a selector-based Service with no endpoints, compare pod labels with its selector and check readiness.&lt;/p&gt;
+&lt;p&gt;If endpoints exist but the target is absent, inspect namespace selection and ServiceMonitor matching where applicable. For a DOWN target read its latest scrape error.&lt;/p&gt;
+&lt;p&gt;If Prometheus returns data, compare the Grafana data source and expanded variables over the same time window before substituting zeros for missing values.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/prometheus-alertmanager-smtp-routing/" &gt;Prometheus is firing but the email is missing&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Prometheus is firing but the email is missing</title><link>https://klifehack.com/en/p/prometheus-alertmanager-smtp-routing/</link><pubDate>Sun, 07 Jun 2026 14:07:57 +0900</pubDate><guid>https://klifehack.com/en/p/prometheus-alertmanager-smtp-routing/</guid><description>&lt;p&gt;Follow one label set from firing time through Alertmanager receipt, grouping delay and mail delivery. Trace the first notification before adjusting repeat intervals.&lt;/p&gt;
+&lt;h2 id="1-decoupled-architecture-of-evaluation-and-routing"&gt;1. Decoupled Architecture of Evaluation and Routing
+&lt;/h2&gt;&lt;p&gt;In the monitoring pipeline, Prometheus and Alertmanager divide responsibilities as follows. This separation is based on the Single Responsibility Principle.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th style="text-align: left"&gt;Component&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Role&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Specific Processing&lt;/th&gt;
+ &lt;th style="text-align: left"&gt;Output&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Prometheus&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Evaluation Engine&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Evaluates rules defined in &lt;code&gt;rule_files&lt;/code&gt; at each evaluation interval (e.g., 30 seconds).&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Generates alerts in the &amp;ldquo;firing&amp;rdquo; state when conditions are met and sends them to Alertmanager via HTTP POST.&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Alertmanager&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;&lt;b&gt;Routing Engine&lt;/b&gt;&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Applies grouping, inhibition, and silence processing to received alerts.&lt;/td&gt;
+ &lt;td style="text-align: left"&gt;Delivers organized notifications to external notification channels (Email, Slack, etc.).&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;&lt;b&gt;Why Separation is Necessary&lt;/b&gt;&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Engine Specialization&lt;/b&gt;: Prometheus specializes in read/write performance as a time-series database (TSDB). By eliminating external network protocols, retry logic, rate limiting, and state management (such as SMTP or Webhook integration), the stability of the core engine is guaranteed.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;b&gt;Ensuring High Availability&lt;/b&gt;: It becomes possible to aggregate and send alerts from multiple Prometheus servers to a redundant Alertmanager cluster, eliminating single points of failure (SPOF) in the notification path.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;hr&gt;
+&lt;h2 id="2-alert-rule-components-and-state-transitions"&gt;2. Alert Rule Components and State Transitions
+&lt;/h2&gt;&lt;p&gt;Alert rules in Prometheus are defined in YAML format. Example of a rule definition to detect GPU temperature rise:&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;alert&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;GpuHighTemperature&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;expr&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;gpu_temperature_celsius &amp;gt; 80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;for&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5m&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;severity&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;warning&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;component&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;gpu&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;annotations&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;summary&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;GPU temp on {{ $labels.host }}/{{ $labels.gpu }} = {{ $value }}°C&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;description&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; GPU {{ $labels.gpu }} on {{ $labels.host }} has been &amp;gt; 80°C for 5 minutes.
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; Threshold: 80°C / Critical: 85°C.
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; Check: nvidia-smi -q -d TEMPERATURE&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The functions of the core parameters are as follows:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;expr&lt;/code&gt;&lt;/b&gt;: The PromQL expression that serves as the evaluation condition. If this expression returns a result (time-series data), the alert condition is considered met.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;for&lt;/code&gt;&lt;/b&gt;: The waiting time from when the condition is met until the alert actually transitions to the &amp;ldquo;firing&amp;rdquo; state. This prevents false positives caused by temporary spikes.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;labels&lt;/code&gt;&lt;/b&gt;: Metadata attached to the alert. Used as criteria for routing and grouping in Alertmanager.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;annotations&lt;/code&gt;&lt;/b&gt;: Templates used for notification text. Dynamic information can be embedded using variables such as &lt;code&gt;{{ $labels.host }}&lt;/code&gt; and &lt;code&gt;{{ $value }}&lt;/code&gt;.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;Due to the presence of the &lt;code&gt;for&lt;/code&gt; parameter, the alert state transition lifecycle transitions through the following three states:&lt;/p&gt;
+&lt;pre tabindex="0"&gt;&lt;code&gt; [ When expr returned data ]
+ +------------+ --------------------&amp;gt; +------------+
+ | inactive | | pending |
+ +------------+ &amp;lt;-------------------- +------------+
+ ^ [ When the expr result is empty ] |
+ | | [ Time specified in &amp;#39;for&amp;#39; elapses ]
+ | v
+ | +------------+
+ +--------------------------------| firing |
+ [ When the expr result is empty ] +------------+
+ (Sending RESOLVED Notifications)
+&lt;/code&gt;&lt;/pre&gt;&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;inactive&lt;/code&gt;&lt;/b&gt;: Normal state. The PromQL evaluation result is empty.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;pending&lt;/code&gt;&lt;/b&gt;: Anomaly detected, but the period specified by &lt;code&gt;for&lt;/code&gt; has not elapsed yet (under validation). Notifications are not sent at this stage.&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;&lt;code&gt;firing&lt;/code&gt;&lt;/b&gt;: The anomalous state has persisted, and the notification is confirmed. Alerts are forwarded to Alertmanager. Once the condition is resolved, a &lt;code&gt;RESOLVED&lt;/code&gt; notification is automatically sent.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;hr&gt;
+&lt;h2 id="3-three-control-features-to-suppress-alert-storms"&gt;3. Three Control Features to Suppress Alert Storms
+&lt;/h2&gt;&lt;p&gt;When a large-scale failure occurs, an &amp;ldquo;alert storm&amp;rdquo; where a massive volume of notifications is sent simultaneously increases the cognitive load on operators and leads to critical failures being overlooked. Alertmanager provides three control features to prevent this.&lt;/p&gt;
+&lt;h3 id="-grouping-group_by"&gt;① Grouping (&lt;code&gt;group_by&lt;/code&gt;)
+&lt;/h3&gt;&lt;p&gt;Aggregates similar alerts into a single notification. For example, if multiple components on the same host trigger warnings simultaneously, they are grouped and notified per host rather than individually.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;route&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_by&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#39;alertname&amp;#39;&lt;/span&gt;, &lt;span style="color:#e6db74"&gt;&amp;#39;severity&amp;#39;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_wait&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;30s &lt;/span&gt; &lt;span style="color:#75715e"&gt;# Time to Buffer After First Alert Received&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;group_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5m &lt;/span&gt; &lt;span style="color:#75715e"&gt;# Interval between notification of new alerts in the same group&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="-inhibition-inhibit_rules"&gt;② Inhibition (&lt;code&gt;inhibit_rules&lt;/code&gt;)
+&lt;/h3&gt;&lt;p&gt;Suppresses notifications for related &amp;ldquo;dependent alerts&amp;rdquo; when a specific &amp;ldquo;trigger alert&amp;rdquo; has already occurred. For example, if the host itself is down (&lt;code&gt;HostDown&lt;/code&gt;), monitoring alerts for individual processes or GPUs on that host are unnecessary, so their notifications are muted.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;inhibit_rules&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;source_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;alertname=&amp;#34;HostDown&amp;#34;]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;target_matchers&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;severity=~&amp;#34;warning|info&amp;#34;]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;equal&lt;/span&gt;: [&lt;span style="color:#e6db74"&gt;&amp;#39;host&amp;#39;&lt;/span&gt;]
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The inhibition rule is applied only when the labels specified in &lt;code&gt;equal&lt;/code&gt; (in this case, &lt;code&gt;host&lt;/code&gt;) match.&lt;/p&gt;
+&lt;h3 id="-resend-control-repeat_interval"&gt;③ Resend Control (&lt;code&gt;repeat_interval&lt;/code&gt;)
+&lt;/h3&gt;&lt;p&gt;Controls the interval for repeating the same notification for unresolved alerts. This reduces the risk of alerts being left unaddressed while preventing frequent resending.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;route&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;repeat_interval&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;4h &lt;/span&gt; &lt;span style="color:#75715e"&gt;# Resend interval for unresolved alerts&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-trace-the-handoff-to-mail-delivery"&gt;4. Trace the handoff to mail delivery
+&lt;/h2&gt;&lt;p&gt;Suppose a new group starts firing at 10:00:00 with group_wait set to 30 seconds. At 10:00:10 the initial wait has not elapsed. A short alert that resolves inside this window may produce no notification.&lt;/p&gt;
+&lt;p&gt;After that window, identify the matched receiver, silences and inhibition rules. If notification was attempted, correlate the timestamp with the SMTP response and acceptance record.&lt;/p&gt;
+&lt;p&gt;Match the TLS mode and port to the provider documentation. Keep encryption enabled and send one controlled test to a dedicated mailbox.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://prometheus.io/docs/alerting/latest/configuration/" target="_blank" rel="noopener"
+ &gt;prometheus.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/" &gt;Logwatch mail is missing: separate generation from delivery&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>When an auditd record exists locally but not at the receiver</title><link>https://klifehack.com/en/p/linux-process-audit-rsyslog-implementation/</link><pubDate>Sun, 24 May 2026 10:21:24 +0900</pubDate><guid>https://klifehack.com/en/p/linux-process-audit-rsyslog-implementation/</guid><description>&lt;p&gt;Trace one synthetic event identifier through local audit storage, the forwarding queue and the receiver. Timestamps alone can confuse duplicate delivery with loss.&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;Logs and figures below illustrate how to interpret the output. Values vary by environment.&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="1-challenges-and-background-in-auditing-and-log-management"&gt;1. Challenges and Background in Auditing and Log Management
+&lt;/h2&gt;&lt;p&gt;In Linux systems, monitoring process execution states and system calls is fundamental to ensuring security. However, relying solely on standard application-level log output (such as syslog) introduces several serious challenges.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Risk of Log Tampering:&lt;/b&gt; If an attacker gains root privileges, locally stored plaintext log files (such as /var/log/auth.log) can be easily cleared or tampered with.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Lack of System Call-Level Visibility:&lt;/b&gt; Standard syslog relies on logs self-reported by applications, making it impossible to forcibly capture system calls (such as file modification or privilege escalation) executed directly by unauthorized binaries.&lt;/p&gt;
+&lt;p&gt;To address these challenges, we define the implementation steps for an auditing infrastructure that combines auditd, which intercepts system calls at the kernel level, and rsyslog, which forwards logs externally over a highly reliable TCP connection.&lt;/p&gt;
+&lt;h2 id="2-technology-selection-and-trade-offs"&gt;2. Technology Selection and Trade-offs
+&lt;/h2&gt;&lt;p&gt;In the design of system auditing and log management, the following trade-offs were considered.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Comparison of syslog and auditd:&lt;/b&gt; syslog is suitable for recording application-layer events but cannot forcibly track process behavior. On the other hand, auditd captures system calls at the kernel boundary, preventing processes from taking evasive actions. However, depending on the rule configuration, a large volume of logs may be generated, creating a trade-off that strains disk I/O and storage capacity.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Comparison of UDP Forwarding and TCP Forwarding:&lt;/b&gt; In remote forwarding via rsyslog, UDP (@) is fast but carries a risk of packet loss. TCP (@@) is connection-oriented and performs retransmission control even during temporary network disconnections, so TCP is adopted for forwarding security audit logs.&lt;/p&gt;
+&lt;h2 id="3-implementation-steps"&gt;3. Implementation Steps
+&lt;/h2&gt;&lt;h3 id="31-installing-and-enabling-auditd"&gt;3.1 Installing and Enabling auditd
+&lt;/h3&gt;&lt;p&gt;In a Debian/Ubuntu environment, run the following commands to install auditd and enable the service.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get update
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo apt-get install -y auditd audispd-plugins
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl enable --now auditd
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="32-defining-audit-rules"&gt;3.2 Defining Audit Rules
+&lt;/h3&gt;&lt;p&gt;Add custom rules to /etc/audit/rules.d/audit.rules to monitor access to critical files and directories.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-w /etc/shadow -p wa -k shadow_watch
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;-w /etc/sudoers -p wa -k sudoers_watch
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Reload the audit rules to apply the configuration.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo auigenrules --load
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="33-remote-tcp-forwarding-configuration-via-rsyslog"&gt;3.3 Remote TCP Forwarding Configuration via rsyslog
+&lt;/h3&gt;&lt;p&gt;To prevent local log tampering, add a remote forwarding rule to /etc/rsyslog.conf (or a configuration file under /etc/rsyslog.d/).&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;*.* @@remote-log-server:514
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;After modifying the configuration, restart the rsyslog service.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo systemctl restart rsyslog
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-operational-verification-and-log-analysis-pipeline"&gt;4. Operational Verification and Log Analysis Pipeline
+&lt;/h2&gt;&lt;h3 id="41-searching-audit-logs-ausearch"&gt;4.1 Searching Audit Logs (ausearch)
+&lt;/h3&gt;&lt;p&gt;Search for events matching the defined key (shadow_watch) and display them with numeric values converted to a human-readable format.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ausearch -k shadow_watch -i
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="42-detecting-deleted-executable-binaries"&gt;4.2 Detecting Deleted Executable Binaries
+&lt;/h3&gt;&lt;p&gt;Identify suspicious processes that are running in memory but have been deleted from the disk.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sudo ls -l /proc/*/exe | grep &lt;span style="color:#e6db74"&gt;&amp;#34;deleted&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="43-aggregating-ssh-brute-force-attacks"&gt;4.3 Aggregating SSH Brute-Force Attacks
+&lt;/h3&gt;&lt;p&gt;Extract IP addresses with a high number of failed login attempts from /var/log/auth.log and sort them in descending order.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;grep &lt;span style="color:#e6db74"&gt;&amp;#34;Failed password&amp;#34;&lt;/span&gt; /var/log/auth.log | awk &lt;span style="color:#e6db74"&gt;&amp;#39;{print $(NF-3)}&amp;#39;&lt;/span&gt; | sort | uniq -c | sort -nr
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="5-deployment-benefits"&gt;5. Deployment Benefits
+&lt;/h2&gt;&lt;p&gt;With the deployment of this configuration, the following benefits have been verified.&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Improved Audit Comprehensiveness:&lt;/b&gt; Modifications to /etc/shadow and /etc/sudoers are now reliably recorded at the kernel level along with the executing user ID (auid).&lt;/p&gt;
+&lt;p&gt;&lt;b&gt;Ensured Log Integrity:&lt;/b&gt; Thanks to rsyslog&amp;rsquo;s TCP forwarding configuration, even if local logs are cleared, the event history remains traceable on the remote log server.&lt;/p&gt;
+&lt;h2 id="further-reading"&gt;Further reading
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.rsyslog.com/doc/configuration/modules/omfwd.html" target="_blank" rel="noopener"
+ &gt;docs.rsyslog.com · omfwd&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/logwatch-postfix-log-monitoring-setup/" &gt;Logwatch mail is missing: separate generation from delivery&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

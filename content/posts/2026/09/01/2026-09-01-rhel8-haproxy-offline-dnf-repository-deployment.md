@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "オフラインの HAProxy 導入前に RPM の不足を見つける"
 description: "接続可能な端末で取得した RPM が、隔離した端末では依存関係エラーになることがあります。取得元に既に入っているパッケージが手掛かりです。"
-tags: ["DNF", "RPM", "HAProxy"]
-aliases: ["/p/airgapped-kubespray-rpm-repository-setup/", "/p/airgapped-kubespray-rpm-repository-setup/"]
+tags: ["HAProxy", "Linux", "Configuration"]
+aliases: ["/p/airgapped-kubespray-rpm-repository-setup/", "/tags/dnf/", "/tags/dnf/page/1/", "/tags/rpm/", "/tags/rpm/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Check existing Certbot schedules before adding a second one on Ubuntu"
 description: "Before adding a cron entry for an Apache certificate, identify which scheduler already starts the renewal process."
-tags: ["Apache", "Certbot", "Ubuntu"]
+tags: ["Cron", "Certbot", "Apache", "TLS"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/ubuntu/", "/tags/ubuntu/page/1/"]
 ---
 
 Before adding a cron entry for an Apache certificate, identify which scheduler already starts the renewal process.

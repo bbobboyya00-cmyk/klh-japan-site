@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/sqlite/</link><description>Recent content in SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/sqlite/index.xml" rel="self" type="application/rss+xml"/><item><title>残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ</title><link>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:03 +0900</pubDate><guid>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;残席数を画面で確認してから購入ボタンを押すまでに、別の人が最後の1席を購入することがあります。予約を受け付ける側は、画面に表示した値を根拠にできません。&lt;/p&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/sqlite/</link><description>Recent content in SQLite on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/sqlite/index.xml" rel="self" type="application/rss+xml"/><item><title>残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ</title><link>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</link><pubDate>Sat, 01 Aug 2026 10:09:03 +0900</pubDate><guid>https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/</guid><description>&lt;p&gt;残席数を画面で確認してから購入ボタンを押すまでに、別の人が最後の1席を購入することがあります。予約を受け付ける側は、画面に表示した値を根拠にできません。&lt;/p&gt;
 &lt;h2 id="最小の例で差を確かめる"&gt;最小の例で差を確かめる
 &lt;/h2&gt;&lt;p&gt;Python 3.12.16 とインメモリの SQLite で、同じ席種に2回続けて更新をかけました。各試行の前に残数を1に戻します。外部の予約サービスには接続しません。&lt;/p&gt;
 &lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
@@ -50,6 +50,70 @@
 &lt;/h2&gt;&lt;p&gt;該当する番号は 952、962、972、982、992 です。両方とも 5 件であることを先に確認します。&lt;/p&gt;
 &lt;p&gt;最初の計画では表を走査して並べ替え用の一時 B-tree を使います。次の計画では team が一つに絞られ、その範囲内で seq が整列済みです。&lt;/p&gt;
 &lt;p&gt;次は WHERE から team の条件を外し、引数も (950,) に変えてください。複数チーム全体の連番順は索引内の順番と異なります。速度を断定する前に、実データの分布と更新コストも調べます。&lt;/p&gt;
+&lt;h2 id="先頭列を固定しない場合も測る"&gt;先頭列を固定しない場合も測る
+&lt;/h2&gt;&lt;p&gt;上のコードの末尾に追加します。列名と条件はサンプル内の固定文字列で、入力値は引数で渡します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; where, args &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;team=? AND seq&amp;gt;=?&amp;#34;&lt;/span&gt;, (&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;950&lt;/span&gt;)), (&lt;span style="color:#e6db74"&gt;&amp;#34;seq&amp;gt;=?&amp;#34;&lt;/span&gt;, (&lt;span style="color:#ae81ff"&gt;950&lt;/span&gt;,))]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; sql &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;f&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT seq, note FROM events WHERE &lt;/span&gt;&lt;span style="color:#e6db74"&gt;{&lt;/span&gt;where&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt; ORDER BY seq&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; seqs &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [row[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; row &lt;span style="color:#f92672"&gt;in&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(sql, args)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(len(seqs), seqs[:&lt;span style="color:#ae81ff"&gt;5&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print([r[&lt;span style="color:#f92672"&gt;-&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;] &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; r &lt;span style="color:#f92672"&gt;in&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;EXPLAIN QUERY PLAN &amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;+&lt;/span&gt; sql, args)])
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Python 3.12.16、SQLite 3.55.0 での比較です。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;条件&lt;/th&gt;
+ &lt;th&gt;件数&lt;/th&gt;
+ &lt;th&gt;先頭の5件&lt;/th&gt;
+ &lt;th&gt;並べ替え用の一時 B-tree&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;チーム2だけ&lt;/td&gt;
+ &lt;td&gt;5&lt;/td&gt;
+ &lt;td&gt;952, 962, 972, 982, 992&lt;/td&gt;
+ &lt;td&gt;なし&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;全チーム&lt;/td&gt;
+ &lt;td&gt;50&lt;/td&gt;
+ &lt;td&gt;950, 951, 952, 953, 954&lt;/td&gt;
+ &lt;td&gt;あり&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;チームごとの範囲内では番号が昇順でも、次のチームに移ると番号が小さくなることがあります。全チームを対象にしたときに必要な順序は違います。2つの検索は返す行数も違うため、所要時間だけで索引の優劣を判断しません。&lt;/p&gt;
 &lt;p&gt;参考資料 · &lt;a class="link" href="https://www.sqlite.org/eqp.html" target="_blank" rel="noopener"
  &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
-&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/postgresql-pg-prewarm-cache-strategy/" &gt;PostgreSQL の再起動後にどの表を先読みするか&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/postgresql-pg-prewarm-cache-strategy/" &gt;PostgreSQL の再起動後にどの表を先読みするか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>再配信で集計がずれる。Redis に書く前にイベント ID を確認する</title><link>https://klifehack.com/p/realtime-data-aggregation-redis-pipeline/</link><pubDate>Tue, 02 Jun 2026 09:11:09 +0900</pubDate><guid>https://klifehack.com/p/realtime-data-aggregation-redis-pipeline/</guid><description>&lt;p&gt;同じ注文が再配信されると、加算だけの集計は増えすぎます。キャッシュ更新の前に、どの単位を 1 件と数えるか決めます。&lt;/p&gt;
+&lt;h2 id="3-回の配信と-2-件の注文"&gt;3 回の配信と 2 件の注文
+&lt;/h2&gt;&lt;p&gt;Python と SQLite のメモリ上で再現します。Redis への接続はありません。A と B は注文 ID で、最後の A は同じ内容の再送です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;import&lt;/span&gt; sqlite3
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db &lt;span style="color:#f92672"&gt;=&lt;/span&gt; sqlite3&lt;span style="color:#f92672"&gt;.&lt;/span&gt;connect(&lt;span style="color:#e6db74"&gt;&amp;#34;:memory:&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;CREATE TABLE events(id TEXT PRIMARY KEY, amount INTEGER)&amp;#34;&lt;/span&gt;)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rows &lt;span style="color:#f92672"&gt;=&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;B&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;4&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;)]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; row &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;INSERT INTO events VALUES(?,?) ON CONFLICT(id) DO NOTHING&amp;#34;&lt;/span&gt;, row)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(sum(n &lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; _, n &lt;span style="color:#f92672"&gt;in&lt;/span&gt; rows))
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;print(db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT sum(amount) FROM events&amp;#34;&lt;/span&gt;)&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;])
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;18
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;11
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="18-と-11-の違い"&gt;18 と 11 の違い
+&lt;/h2&gt;&lt;p&gt;最初は配信ごとの合計、次は一意な ID ごとの合計です。差額 7 は二度届いた A の分です。&lt;/p&gt;
+&lt;p&gt;最後の A を 9 に変えると、訂正まで無視されます。訂正がある場合は更新版を区別する規則や、相殺イベントの設計が必要です。&lt;/p&gt;
+&lt;p&gt;DB 確定後に Redis 更新が失敗する場合も別に試します。再試行時に増分を加え直す代わりに、確定した合計と更新版を照合できるようにします。&lt;/p&gt;
+&lt;h2 id="再送と訂正を見分ける読み取りテスト"&gt;再送と訂正を見分ける読み取りテスト
+&lt;/h2&gt;&lt;p&gt;先ほどの DB を閉じる前に次を加えます。保存済みの金額を変えずに、同じ ID で値が違う場合を発見できます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; incoming &lt;span style="color:#f92672"&gt;in&lt;/span&gt; [(&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;7&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;A&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;9&lt;/span&gt;), (&lt;span style="color:#e6db74"&gt;&amp;#34;C&amp;#34;&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;)]:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; key, amount &lt;span style="color:#f92672"&gt;=&lt;/span&gt; incoming
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; old &lt;span style="color:#f92672"&gt;=&lt;/span&gt; db&lt;span style="color:#f92672"&gt;.&lt;/span&gt;execute(&lt;span style="color:#e6db74"&gt;&amp;#34;SELECT amount FROM events WHERE id=?&amp;#34;&lt;/span&gt;, (key,))&lt;span style="color:#f92672"&gt;.&lt;/span&gt;fetchone()
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; state &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;new&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replay&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; old[&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;] &lt;span style="color:#f92672"&gt;==&lt;/span&gt; amount &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;conflict&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(key, amount, state)
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 7 replay
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;A 9 conflict
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;C 1 new
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;合計は11のままです。A の9が7を置き換える正式な訂正なら、期待する合計は9 + 4 = 13です。9を加算して20にしても、無視して11にしても一致しません。&lt;/p&gt;
+&lt;p&gt;ここでは差を観察しただけで更新は行っていません。並行処理でこの SELECT と INSERT を別々に実行すると、その間に状態が変わり得ます。本番では一意制約を維持し、訂正の採否と集計を同じトランザクションで扱うなど、書き込み時の競合も別に検証します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://www.sqlite.org/lang_conflict.html" target="_blank" rel="noopener"
+ &gt;www.sqlite.org&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/snaptix-high-concurrency-ticketing-backend/" &gt;残り1席に2回申し込むとどうなる？ SQL の更新件数で売り越しを防ぐ&lt;/a&gt;&lt;/p&gt;</description></item></channel></rss>

@@ -3,12 +3,13 @@ slug: "docker-multi-tenant-resource-isolation"
 date: 2026-06-08T10:02:30+09:00
 draft: false
 image: ""
-categories: ["Linux System Admin"]
+categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Docker で別サイトの負荷が波及するかを確認する"
 description: "検証環境で対象コンテナと隣のコンテナの応答時間を同時に記録します。CPU 上限が有効でも、ディスク待ちや DB 接続の取り合いは残る可能性があります。"
-tags: ["docker-compose", "nginx-reverse-proxy", "resource-limits"]
+tags: ["Docker", "Docker-Compose"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/nginx-reverse-proxy/", "/tags/nginx-reverse-proxy/page/1/", "/tags/resource-limits/", "/tags/resource-limits/page/1/"]
 ---
 
 検証環境で対象コンテナと隣のコンテナの応答時間を同時に記録します。CPU 上限が有効でも、ディスク待ちや DB 接続の取り合いは残る可能性があります。

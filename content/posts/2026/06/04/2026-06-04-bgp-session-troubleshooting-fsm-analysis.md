@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "BGP が Established なのに経路が見えないとき"
 description: "隣接関係の成立と経路の採用は別の段階です。目的のプレフィックスを一つ選び、どこまで届いているかを確認します。"
-tags: ["BGP", "routing"]
+tags: ["Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/bgp/", "/tags/bgp/page/1/", "/tags/routing/", "/tags/routing/page/1/"]
 ---
 
 隣接関係の成立と経路の採用は別の段階です。目的のプレフィックスを一つ選び、どこまで届いているかを確認します。

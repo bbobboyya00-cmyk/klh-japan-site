@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "ロック中と解放後を1本のシェルスクリプトで比較します。sleep も本番ジョブの変更も不要です。"
 categories: ["Linux System Admin"]
-tags: ["cron", "flock", "Linux"]
+tags: ["Cron", "Linux", "Process"]
 author: "K-Life Hack"
+aliases: ["/tags/flock/", "/tags/flock/page/1/"]
 ---
 
 5分ごとのビルドに8分かかると、前の処理が終わる前に次の処理が始まります。最新の状態を作り直すだけなら、重なった回を1回見送る方法があります。各回の処理が必要なら、キューに保存する方が適しています。

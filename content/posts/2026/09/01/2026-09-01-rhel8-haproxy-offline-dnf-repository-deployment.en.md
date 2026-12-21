@@ -7,8 +7,8 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Find missing RPMs before an offline HAProxy installation"
 description: "An RPM bundle prepared online can fail on an isolated host. The difference may be dependencies already present on the download machine."
-tags: ["DNF", "RPM", "HAProxy"]
-aliases: ["/p/airgapped-kubespray-rpm-repository-setup/", "/p/airgapped-kubespray-rpm-repository-setup/"]
+tags: ["HAProxy", "Linux", "Configuration"]
+aliases: ["/p/airgapped-kubespray-rpm-repository-setup/", "/tags/dnf/", "/tags/dnf/page/1/", "/tags/rpm/", "/tags/rpm/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

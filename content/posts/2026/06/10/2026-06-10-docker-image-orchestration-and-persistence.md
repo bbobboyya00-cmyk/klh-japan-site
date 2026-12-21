@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Docker でイメージを更新しても古い画面が残るとき"
 description: "タグを更新しても起動中のコンテナの中身は自動では変わりません。イメージとマウントを別々に追います。"
-tags: ["Docker", "images", "volumes"]
+tags: ["Docker", "Storage"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/images/", "/tags/images/page/1/", "/tags/volumes/", "/tags/volumes/page/1/"]
 ---
 
 タグを更新しても起動中のコンテナの中身は自動では変わりません。イメージとマウントを別々に追います。

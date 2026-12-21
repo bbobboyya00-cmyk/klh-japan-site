@@ -7,8 +7,8 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "セルフホストランナーを切り替える前に、どこまで確認できるか"
 description: "古いランナーを停止する前に、新しいマシンだけを選ぶ手動ジョブを準備します。ビルドの失敗と割り当ての失敗を分けるためです。"
-tags: ["GitHub-Actions", "runner"]
-aliases: ["/p/aws-lightsail-github-actions-selfhosted-runner-cd/", "/p/aws-lightsail-github-actions-selfhosted-runner-cd/"]
+tags: ["GitHub-Actions", "CI"]
+aliases: ["/p/aws-lightsail-github-actions-selfhosted-runner-cd/", "/tags/runner/", "/tags/runner/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

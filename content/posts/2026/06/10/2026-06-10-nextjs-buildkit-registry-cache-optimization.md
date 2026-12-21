@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "画面の文言だけを変えたビルドで、依存関係のインストールが再実行される箇所を特定します。"
 categories: ["DevOps Logistics"]
-tags: ["Next.js", "BuildKit", "Docker"]
+tags: ["Docker", "BuildKit"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/next.js/", "/tags/next.js/page/1/"]
 ---
 
 ボタンのラベルを変えただけなのに、毎回 npm ci から始まる。レジストリを増やす前に、ビルドログで最初にキャッシュを使えなかったステップを探します。

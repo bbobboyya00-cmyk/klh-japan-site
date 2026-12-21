@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Narrow an NGINX 413 to the upload route"
 description: "Compare total request sizes on one upload URL. A multipart request includes field names and boundaries, so a file exactly at the configured limit may still exceed it."
-tags: ["nginx", "http-413", "client-max-body-size"]
+tags: ["NGINX", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/http-413/", "/tags/http-413/page/1/", "/tags/client-max-body-size/", "/tags/client-max-body-size/page/1/"]
 ---
 
 Compare total request sizes on one upload URL. A multipart request includes field names and boundaries, so a file exactly at the configured limit may still exceed it.

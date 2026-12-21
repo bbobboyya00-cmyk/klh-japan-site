@@ -7,8 +7,8 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Stale Redis reads after a Spring Boot update"
 description: "Line up the read, database commit and cache eviction for one ID. Include the race where a read starts before the commit and repopulates stale data after eviction."
-tags: ["spring-boot-redis-cache"]
-aliases: ["/p/redis-caching-strategies-concurrency-architecture/"]
+tags: ["Redis", "Spring-Boot"]
+aliases: ["/p/redis-caching-strategies-concurrency-architecture/", "/tags/spring-boot-redis-cache/", "/tags/spring-boot-redis-cache/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

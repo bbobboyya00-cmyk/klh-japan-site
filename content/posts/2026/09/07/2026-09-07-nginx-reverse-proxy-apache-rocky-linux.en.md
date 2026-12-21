@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Resolve an Apache and NGINX listener conflict on Rocky Linux"
 description: "Record each address and port pair. Separate the public entry point from the local upstream and check whether Apache needs to listen beyond loopback."
-tags: ["nginx", "httpd", "rocky-linux-9"]
+tags: ["NGINX", "Apache"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/httpd/", "/tags/httpd/page/1/", "/tags/rocky-linux-9/", "/tags/rocky-linux-9/page/1/"]
 ---
 
 Record each address and port pair. Separate the public entry point from the local upstream and check whether Apache needs to listen beyond loopback.

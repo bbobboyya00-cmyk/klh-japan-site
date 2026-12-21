@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Helm で監視を導入したのに Grafana のグラフが空のとき"
 description: "監視基盤が動いていても、目的のサービスを収集しているとは限りません。1 本の系列がどこで途切れたかを調べます。"
-tags: ["Helm", "Kubernetes", "Prometheus"]
+tags: ["Helm", "Kubernetes", "Prometheus", "Monitoring"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

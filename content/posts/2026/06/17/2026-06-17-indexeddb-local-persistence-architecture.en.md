@@ -7,8 +7,8 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "When IndexedDB records disappear after a reload"
 description: "Keep the original data until the transaction completes and a fresh page reads the expected count from the same origin and store. A request success alone is insufficient."
-tags: ["indexeddb", "pwa", "offline-first"]
-aliases: ["/p/react-localforage-modular-decomposition-architecture/", "/p/pwa-localstorage-indexeddb-migration/"]
+tags: ["Storage"]
+aliases: ["/p/react-localforage-modular-decomposition-architecture/", "/p/pwa-localstorage-indexeddb-migration/", "/tags/indexeddb/", "/tags/indexeddb/page/1/", "/tags/pwa/", "/tags/pwa/page/1/", "/tags/offline-first/", "/tags/offline-first/page/1/"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

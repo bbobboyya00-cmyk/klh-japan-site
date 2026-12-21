@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Docker Compose で api には届くのに localhost には届かない理由"
 description: "同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。"
-tags: ["Docker", "Compose", "DNS"]
+tags: ["Docker", "Docker-Compose", "Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/dns/", "/tags/dns/page/1/"]
 ---
 
 同じホストのコンテナでも、localhost は通常そのコンテナ自身を指します。外部向けのポートを開かずにサービス名で通信する例です。

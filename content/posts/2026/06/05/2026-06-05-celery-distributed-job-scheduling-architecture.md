@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Celery Beat の定期処理が二度届くとき"
 description: "同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。"
-tags: ["celery", "celery-beat", "redis"]
+tags: ["Python", "Redis", "Process"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/celery/", "/tags/celery/page/1/", "/tags/celery-beat/", "/tags/celery-beat/page/1/"]
 ---
 
 同じ予定時刻のタスク ID と送信元を比較します。複数の Beat が発行した場合、再配信された場合、前回の処理がまだ残っている場合を分けて考えます。

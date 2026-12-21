@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Compare two search paths without editing a live crontab."
 categories: ["Linux System Admin"]
-tags: ["cron", "Linux", "PATH"]
+tags: ["Cron", "Linux", "Process"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T06:00:00+09:00
+aliases: ["/tags/path/", "/tags/path/page/1/"]
 ---
 
 If the log says `command not found`, the shell has already started. Changing the schedule will do little to help it locate the executable.

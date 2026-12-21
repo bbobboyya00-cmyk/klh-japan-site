@@ -1,141 +1,406 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CI on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/ci/</link><description>Recent content in CI on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Sat, 19 Dec 2026 18:15:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/ci/index.xml" rel="self" type="application/rss+xml"/><item><title>When a required GitHub Actions check remains pending</title><link>https://klifehack.com/en/p/github-actions-conditional-job-skip/</link><pubDate>Mon, 08 Jun 2026 14:15:57 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-conditional-job-skip/</guid><description>&lt;p&gt;Distinguish a filtered workflow from a skipped job within a run. Vary one changed path at a time and check whether the required check name is actually reported.&lt;/p&gt;
-&lt;h2 id="1-issues-caused-by-skipping-the-entire-workflow"&gt;1. Issues Caused by Skipping the Entire Workflow
-&lt;/h2&gt;&lt;p&gt;As an approach to lower CI execution costs, path filtering (&lt;code&gt;paths-ignore&lt;/code&gt;) or suppressing the entire workflow trigger via commit messages is often considered first.&lt;/p&gt;
-&lt;h3 id="configuration-example-using-path-filtering"&gt;Configuration Example Using Path Filtering
-&lt;/h3&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_request&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;main&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;paths-ignore&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;**.md&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#e6db74"&gt;&amp;#39;docs/**&amp;#39;&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h3 id="resulting-issue"&gt;Resulting Issue
-&lt;/h3&gt;&lt;p&gt;If &amp;ldquo;Required Status Checks&amp;rdquo; are enabled in GitHub&amp;rsquo;s branch protection rules, configuring the workflow itself not to trigger prevents GitHub from detecting the initialization of the corresponding status check. As a result, the status check remains in a &amp;ldquo;&lt;b&gt;Pending&lt;/b&gt;&amp;rdquo; state indefinitely on the PR screen, locking the merge button.&lt;/p&gt;
-&lt;h3 id="solution"&gt;Solution
-&lt;/h3&gt;&lt;p&gt;To avoid this issue, the &lt;b&gt;workflow itself must always be triggered&lt;/b&gt; so that GitHub recognizes the status check. Then, you can dynamically skip heavy test jobs using conditional branching (&lt;code&gt;if&lt;/code&gt;) inside the workflow. In GitHub Actions, even if a job ends with a &amp;ldquo;&lt;code&gt;skipped&lt;/code&gt;&amp;rdquo; status, it still satisfies the &amp;ldquo;Success&amp;rdquo; condition of the required status check, allowing you to safely proceed with the merge.&lt;/p&gt;
-&lt;h2 id="2-implementation-patterns-for-conditional-job-skipping"&gt;2. Implementation Patterns for Conditional Job Skipping
-&lt;/h2&gt;&lt;h3 id="pattern-1-simple-evaluation-by-pr-title"&gt;Pattern 1: Simple Evaluation by PR Title
-&lt;/h3&gt;&lt;p&gt;The simplest implementation is to determine whether the PR title contains a specific keyword (e.g., &lt;code&gt;ci skip&lt;/code&gt;).&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;The &lt;code&gt;contains&lt;/code&gt; function in GitHub Actions is case-insensitive. Therefore, it works without additional normalization processing even for variations such as &lt;code&gt;[ci skip]&lt;/code&gt;, &lt;code&gt;[CI SKIP]&lt;/code&gt;, or &lt;code&gt;Ci Skip&lt;/code&gt;.&lt;/p&gt;
-&lt;hr&gt;
-&lt;h3 id="pattern-2-separating-evaluation-logic-and-execution-jobs"&gt;Pattern 2: Separating Evaluation Logic and Execution Jobs
-&lt;/h3&gt;&lt;p&gt;While Pattern 1 is concise, it has the drawback that when the entire job is skipped, it is difficult to leave logs explaining &amp;ldquo;why it was skipped.&amp;rdquo; To resolve this, we separate the evaluation job and the execution job.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;check-skip&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;outputs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;should-skip&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ steps.skip-eval.outputs.should-skip }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;id&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;skip-eval&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [[ &amp;#34;${{ github.event.pull_request.title }}&amp;#34; =~ &amp;#34;\[ci skip\]&amp;#34; ]]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=true&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;should-skip=false&amp;#34; &amp;gt;&amp;gt; $GITHUB_OUTPUT
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;check-skip&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ needs.check-skip.outputs.should-skip != &amp;#39;true&amp;#39; }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;hr&gt;
-&lt;h3 id="pattern-3-robust-configuration-with-a-dedicated-status-check-job-ci-result"&gt;Pattern 3: Robust Configuration with a Dedicated Status Check Job (ci-result)
-&lt;/h3&gt;&lt;p&gt;In production operations, rewriting GitHub&amp;rsquo;s branch protection rules (the target name of the required status check) every time you rename or split test jobs incurs high operational overhead and invites configuration errors.&lt;/p&gt;
-&lt;p&gt;To prevent this, we recommend a configuration that defines a lightweight static job &lt;code&gt;ci-result&lt;/code&gt; that only performs the final pass/fail evaluation, and registering only this &lt;code&gt;ci-result&lt;/code&gt; in the branch protection rules.&lt;/p&gt;
-&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pr-test&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;${{ !contains(github.event.pull_request.title, &amp;#39;[ci skip]&amp;#39;) }}&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Run Tests&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;npm test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ci-result&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;needs&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;pr-test&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;if&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always()&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Check test result&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; RESULT=&amp;#34;${{ needs.pr-test.result }}&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; if [ &amp;#34;$RESULT&amp;#34; = &amp;#34;success&amp;#34; ] || [ &amp;#34;$RESULT&amp;#34; = &amp;#34;skipped&amp;#34; ]; then
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI passed or skipped successfully.&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 0
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; else
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; echo &amp;#34;CI failed.&amp;#34;
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; exit 1
-&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; fi&lt;/span&gt;
-&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="benefits-of-this-configuration"&gt;Benefits of This Configuration
-&lt;/h4&gt;&lt;ol&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Immutable Status Check Name&lt;/b&gt;: Since the branch protection rule only needs to monitor &lt;code&gt;ci-result&lt;/code&gt;, there is no need to change the protection rule even if you split or rename internal test jobs (&lt;code&gt;pr-test&lt;/code&gt;).&lt;/p&gt;
-&lt;/li&gt;
-&lt;li&gt;
-&lt;p&gt;&lt;b&gt;Deterministic Error Handling&lt;/b&gt;: If a test fails, it is reliably blocked with &lt;code&gt;exit 1&lt;/code&gt;, and if skipped, it safely allows merging with &lt;code&gt;exit 0&lt;/code&gt;.&lt;/p&gt;
-&lt;/li&gt;
-&lt;/ol&gt;
-&lt;h2 id="3-selection-criteria-for-skip-triggers"&gt;3. Selection Criteria for Skip Triggers
-&lt;/h2&gt;&lt;p&gt;When introducing conditional skipping, which trigger to adopt depends on the organization&amp;rsquo;s operational policy.&lt;/p&gt;
-&lt;table&gt;
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>CI on K-Life Hack | Systems Architecture &amp; DevOps</title><link>https://klifehack.com/en/tags/ci/</link><description>Recent content in CI on K-Life Hack | Systems Architecture &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>en</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/en/tags/ci/index.xml" rel="self" type="application/rss+xml"/><item><title>Where an offline GitLab pipeline stops pulling from Harbor</title><link>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</link><pubDate>Fri, 13 Nov 2026 11:32:58 +0900</pubDate><guid>https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/</guid><description>&lt;p&gt;When a Harbor pull fails, first establish whether a shell started at all. The GitLab Docker executor needs the job image to create the container that will eventually run the script.&lt;/p&gt;
+&lt;h2 id="isolate-one-image-pull"&gt;Isolate one image pull
+&lt;/h2&gt;&lt;p&gt;Use a trusted test runner in a separate project without inherited services or setup steps. Substitute your own registry, image and runner tag. Choose a small image known to start a shell and verify that the runner permits the &lt;code&gt;always&lt;/code&gt; policy.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;pull_probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;harbor.example.org/ci/shell:probe&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_policy&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;always&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tags&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;harbor-test]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;variables&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;GIT_STRATEGY&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;none&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;script&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#ae81ff"&gt;echo &amp;#34;job shell reached&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="read-the-first-failure-in-context"&gt;Read the first failure in context
+&lt;/h2&gt;&lt;table&gt;
  &lt;thead&gt;
  &lt;tr&gt;
- &lt;th style="text-align: left"&gt;Skip Strategy&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Implementation Mechanism&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Pros&lt;/th&gt;
- &lt;th style="text-align: left"&gt;Cons&lt;/th&gt;
+ &lt;th&gt;Last observation&lt;/th&gt;
+ &lt;th&gt;Check first&lt;/th&gt;
  &lt;/tr&gt;
  &lt;/thead&gt;
  &lt;tbody&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;Path-based (&lt;code&gt;paths-ignore&lt;/code&gt;)&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Skip when specific extensions or directories are modified&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Fully automated&lt;br/&gt;- No manual operation required by developers&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Conflicts with required status checks occur&lt;br/&gt;- Cannot handle modifications of only comments in code&lt;/td&gt;
+ &lt;td&gt;Still pending&lt;/td&gt;
+ &lt;td&gt;Runner eligibility and tags. The pull has not started&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;PR Title-based&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Include phrases like &lt;code&gt;[ci skip]&lt;/code&gt; in the PR title&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Skip intent is clearly visible from the PR list&lt;br/&gt;- Easy to configure&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Risk of skipping due to developer misoperation&lt;/td&gt;
+ &lt;td&gt;Immediately after &lt;code&gt;Pulling docker image&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;The exact image name. A helper image may be failing instead of the job image&lt;/td&gt;
  &lt;/tr&gt;
  &lt;tr&gt;
- &lt;td style="text-align: left"&gt;&lt;b&gt;Label-based&lt;/b&gt;&lt;/td&gt;
- &lt;td style="text-align: left"&gt;Add a &lt;code&gt;ci-skip&lt;/code&gt; label to the PR&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Permission management is possible (e.g., allowing only reviewers to add labels)&lt;/td&gt;
- &lt;td style="text-align: left"&gt;- Incurs the effort of adding labels&lt;/td&gt;
+ &lt;td&gt;&lt;code&gt;x509&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Registry hostname and CA trust on the daemon making the pull&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;unauthorized&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Credentials available at pull time and read access to that project&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A separate build fails after &lt;code&gt;job shell reached&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;The Dockerfile base image and the builder’s DNS, certificate trust and credentials&lt;/td&gt;
  &lt;/tr&gt;
  &lt;/tbody&gt;
 &lt;/table&gt;
-&lt;h2 id="4-operational-governance-and-impact-on-production-cd"&gt;4. Operational Governance and Impact on Production CD
-&lt;/h2&gt;&lt;p&gt;While CI skipping is a powerful feature, its abuse increases the risk of unverified code mixing into the main branch. We recommend establishing the following guidelines.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;&lt;b&gt;Definition of Targets Prohibited from Skipping&lt;/b&gt;: For PRs that modify the following files, CI skipping is prohibited regardless of the title.
-&lt;ul&gt;
-&lt;li&gt;Authentication and authorization logic&lt;/li&gt;
-&lt;li&gt;Database migration scripts (DDL/DML)&lt;/li&gt;
-&lt;li&gt;Infrastructure definition files (Terraform, CloudFormation, etc.)&lt;/li&gt;
-&lt;li&gt;Dockerfile and container orchestration configurations&lt;/li&gt;
-&lt;li&gt;CI/CD definitions themselves under &lt;code&gt;.github/workflows/&lt;/code&gt;&lt;/li&gt;
-&lt;/ul&gt;
-&lt;/li&gt;
-&lt;li&gt;&lt;b&gt;Separation from Production CD Pipelines&lt;/b&gt;: Even if CI skipping is allowed during the PR phase, design the deployment (CD) pipeline after merging into the main branch to &lt;b&gt;never allow skipping&lt;/b&gt;. By always running full tests and builds during post-merge artifact creation and deployment to staging environments, you ensure final safety.&lt;/li&gt;
-&lt;/ul&gt;
-&lt;h2 id="further-reading"&gt;Further reading
+&lt;p&gt;A login in &lt;code&gt;before_script&lt;/code&gt; cannot fix the initial job image pull because that shell does not exist yet. In a disconnected network account for the helper image registry as well. Keep certificate verification enabled and credentials out of logs.&lt;/p&gt;
+&lt;h2 id="if-the-probe-passes-and-the-original-fails"&gt;If the probe passes and the original fails
+&lt;/h2&gt;&lt;p&gt;The probe skipped source checkout and built nothing. Match the runner, image digest and pull policy first. Then restore services, checkout and build one at a time to locate the first failing dependency.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
 &lt;/h2&gt;&lt;ul&gt;
-&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions" target="_blank" rel="noopener"
- &gt;docs.github.com · control jobs with conditions&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_images/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker images in jobs&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/runner/executors/docker/" target="_blank" rel="noopener"
+ &gt;GitLab Runner · Docker executor&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/gitlab-ci-dind-dood-architecture-conflict/" &gt;Conflicting Docker endpoints in a GitLab runner&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>A GitHub Actions test disappeared after a merge</title><link>https://klifehack.com/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</link><pubDate>Sun, 25 Oct 2026 10:35:56 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/</guid><description>&lt;p&gt;The pull request passed its tests but main shows no run after the merge. Running Gradle locally cannot tell you whether GitHub found a workflow at the merged revision.&lt;/p&gt;
+&lt;h2 id="inspect-the-committed-tree"&gt;Inspect the committed tree
+&lt;/h2&gt;&lt;p&gt;These read-only commands assume the merged commit is available locally as HEAD. Stop if the first SHA differs from the revision on GitHub. The final command also requires the first parent in local history.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git rev-parse --verify HEAD
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git ls-tree -r --name-only HEAD -- .github/workflows/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git log -5 --oneline -- .github/workflows/
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git diff --name-status -M HEAD^1 HEAD -- .github/workflows/ docs/
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;An illustrative result is &lt;code&gt;R100 .github/workflows/ci.yml docs/ci.yml&lt;/code&gt;. The file moved without a content change. GitHub looks for workflow YAML directly under &lt;code&gt;.github/workflows/&lt;/code&gt;. An uncommitted local repair will not show up in &lt;code&gt;git ls-tree&lt;/code&gt;.&lt;/p&gt;
+&lt;h2 id="if-the-file-exists-compare-the-events"&gt;If the file exists, compare the events
+&lt;/h2&gt;&lt;p&gt;Read &lt;code&gt;git show HEAD:.github/workflows/ci.yml&lt;/code&gt;, substituting the name from the listing. Check event eligibility before investigating the build tool.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Configuration&lt;/th&gt;
+ &lt;th&gt;PR update targeting main&lt;/th&gt;
+ &lt;th&gt;Push to main after merge&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Only &lt;code&gt;pull_request&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Eligible&lt;/td&gt;
+ &lt;td&gt;Excluded&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Only &lt;code&gt;push&lt;/code&gt; on &lt;code&gt;branches: [main]&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;PR event excluded&lt;/td&gt;
+ &lt;td&gt;Eligible&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Both&lt;/td&gt;
+ &lt;td&gt;Eligible&lt;/td&gt;
+ &lt;td&gt;Eligible&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;This assumes no additional filters. Also inspect path rules, permissions, Actions settings and skip instructions in commit messages.&lt;/p&gt;
+&lt;h2 id="verify-the-repair"&gt;Verify the repair
+&lt;/h2&gt;&lt;p&gt;Restore the definition in a reviewed branch and include only the intended events. After merging, check for a push run at the target SHA and inspect the test count. A pending required check on the PR itself calls for a different investigation.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax" target="_blank" rel="noopener"
+ &gt;GitHub · Workflow syntax&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://git-scm.com/docs/git-ls-tree" target="_blank" rel="noopener"
+ &gt;Git · ls-tree&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/github-actions-conditional-job-skip/" &gt;When a required GitHub Actions check remains pending&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/github-actions-ssh-cd-automation/" &gt;SSH deployment succeeded in Actions but the old version is still live&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Check a replacement self-hosted runner before moving builds</title><link>https://klifehack.com/en/p/github-actions-self-hosted-runner-migration/</link><pubDate>Thu, 17 Sep 2026 10:13:20 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-self-hosted-runner-migration/</guid><description>&lt;p&gt;Before retiring a runner, isolate its replacement with a manual job. Separate scheduling failures from build failures.&lt;/p&gt;
+&lt;h2 id="use-a-pilot-label"&gt;Use a pilot label
+&lt;/h2&gt;&lt;p&gt;Use a trusted private test repository. Assign pilot only to the replacement Linux runner. No checkout or production secrets are needed.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Runner identity&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;workflow_dispatch&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;: {}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;probe&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;self-hosted, linux, pilot]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: |&lt;span style="color:#e6db74"&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -s
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; uname -m
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; git --version&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="queued-versus-failed"&gt;Queued versus failed
+&lt;/h2&gt;&lt;p&gt;If queued, check all labels on one runner, repository eligibility for the group and online status.&lt;/p&gt;
+&lt;p&gt;If Git is missing, compare service-account command resolution with the interactive shell. Avoid printing the entire environment.&lt;/p&gt;
+&lt;p&gt;A passing probe says nothing about output parity. Build the same commit on both runners and compare tests before moving jobs in batches.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/github-actions-k8s-self-hosted-runner/" &gt;When only the GitHub Actions runner cannot reach Kubernetes&lt;/a&gt;&lt;/p&gt;</description></item><item><title>SSH deployment succeeded in Actions but the old version is still live</title><link>https://klifehack.com/en/p/github-actions-ssh-cd-automation/</link><pubDate>Tue, 21 Jul 2026 10:17:23 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-ssh-cd-automation/</guid><description>&lt;p&gt;A zero SSH exit status cannot identify the version reaching users. Compare the workflow, checkout and running application.&lt;/p&gt;
+&lt;h2 id="read-the-deployment-checkout"&gt;Read the deployment checkout
+&lt;/h2&gt;&lt;p&gt;For a Git-based deployment, run these read-only checks inside the authorized staging checkout.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git rev-parse HEAD
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git status --short
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;git log -1 --format&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;%h %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="trace-the-revision-boundary"&gt;Trace the revision boundary
+&lt;/h2&gt;&lt;p&gt;Compare HEAD with the full SHA used by the build. Fetching the branch tip again during deployment can select another commit.&lt;/p&gt;
+&lt;p&gt;A matching revision can still have local modifications. Identify their owner before touching the working tree.&lt;/p&gt;
+&lt;p&gt;If the checkout is clean, compare the running build identifier across targets. Before redeployment, verify approval requirements and a known-good artifact. Keep SSH keys out of logs.&lt;/p&gt;
+&lt;h2 id="compare-three-identifiers"&gt;Compare three identifiers
+&lt;/h2&gt;&lt;p&gt;The letters below stand for revisions. Use full commit IDs in practice and resolve build numbers through release records.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Job target&lt;/th&gt;
+ &lt;th&gt;Remote HEAD&lt;/th&gt;
+ &lt;th&gt;Serving version&lt;/th&gt;
+ &lt;th&gt;Next check&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;Did the branch advance after the job began?&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;B&lt;/td&gt;
+ &lt;td&gt;Process start time and working directory&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;A&lt;/td&gt;
+ &lt;td&gt;Both A and B&lt;/td&gt;
+ &lt;td&gt;Rollout progress across all serving targets&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;For a static Hugo site, compare generated files in place of a process. Compare the set of post URLs in the published search index with the same revision built locally. Matching URLs alone cannot detect a stale article body, so verify a changed heading as well.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/workflows-and-actions/deployment-environments" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/github-actions-self-hosted-runner-migration/" &gt;Check a replacement self-hosted runner before moving builds&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a class="link" href="https://klifehack.com/en/p/hugo-bilingual-permalink-audit/" &gt;How we matched 157 Japanese Hugo posts against 155 English posts&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Why terraform init rejects variables in the S3 backend</title><link>https://klifehack.com/en/p/terraform-s3-backend-gha-optimization/</link><pubDate>Mon, 13 Jul 2026 10:13:56 +0900</pubDate><guid>https://klifehack.com/en/p/terraform-s3-backend-gha-optimization/</guid><description>&lt;p&gt;When &lt;code&gt;terraform init&lt;/code&gt; reports &lt;code&gt;Variables not allowed&lt;/code&gt; at &lt;code&gt;var.bucket&lt;/code&gt; inside an S3 backend, inspect how the backend receives its inputs. The normal variable file supplied to a plan cannot populate that block.&lt;/p&gt;
+&lt;h2 id="split-the-declaration-and-settings"&gt;Split the declaration and settings
+&lt;/h2&gt;&lt;p&gt;Start in a clean test directory. Declare the backend type in the first file. Put the attributes directly in the second. Keep this exercise away from workspaces with production state.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# backend.tf
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;terraform&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;backend&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;s3&amp;#34;&lt;/span&gt; {}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# lab.s3.tfbackend
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replace-with-your-lab-bucket&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;sandbox/service-a/terraform.tfstate&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;region &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;ap-northeast-2&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Substitute a bucket you control, an unused test key and the actual region. Supply credentials through the approved environment mechanism. Keep keys out of the file and command line.&lt;/p&gt;
+&lt;p&gt;Run &lt;code&gt;terraform init -backend-config=lab.s3.tfbackend&lt;/code&gt;. Initialization combines the settings with the backend declaration. A second wrapping Terraform block in the settings file would introduce an unexpected level.&lt;/p&gt;
+&lt;h2 id="read-the-next-message"&gt;Read the next message
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Observation&lt;/th&gt;
+ &lt;th&gt;Check&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;Variables not allowed&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Remaining expressions in other .tf files and the current directory&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;AccessDenied&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Effective identity and access to the bucket and key&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A backend change or migration prompt&lt;/td&gt;
+ &lt;td&gt;Reused working directory or existing state&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Stop at a migration prompt until the owner has verified both the old and intended locations. Successful initialization alone cannot confirm the expected state contents. Local Terraform metadata and saved plans can include backend details. Keep them out of shared logs.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend#partial-configuration" target="_blank" rel="noopener"
+ &gt;Terraform · Partial configuration&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend/s3" target="_blank" rel="noopener"
+ &gt;Terraform · S3&lt;/a&gt;&lt;/li&gt;
 &lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;A GitHub Actions test disappeared after a merge&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>When a required GitHub Actions check remains pending</title><link>https://klifehack.com/en/p/github-actions-conditional-job-skip/</link><pubDate>Mon, 08 Jun 2026 14:15:57 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-conditional-job-skip/</guid><description>&lt;p&gt;Record the exact required check name and commit before retrying a pending pull request. In Actions, look for a run that corresponds to that revision. A workflow that never started and a job waiting for a runner have different owners.&lt;/p&gt;
+&lt;h2 id="compare-like-with-like"&gt;Compare like with like
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Observation&lt;/th&gt;
+ &lt;th&gt;Inspect&lt;/th&gt;
+ &lt;th&gt;Control&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;No run on a docs-only PR&lt;/td&gt;
+ &lt;td&gt;Paths, ignored paths and base branch&lt;/td&gt;
+ &lt;td&gt;A source-only PR against the same base&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;A skipped job inside a run&lt;/td&gt;
+ &lt;td&gt;Job conditions and dependencies&lt;/td&gt;
+ &lt;td&gt;Confirm that tests actually ran&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Successful run but pending requirement&lt;/td&gt;
+ &lt;td&gt;Expected name, provider and SHA&lt;/td&gt;
+ &lt;td&gt;Check for a rule referring to the former job name&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Pending only after queue entry&lt;/td&gt;
+ &lt;td&gt;Subscription to &lt;code&gt;merge_group&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;Compare the PR run with the merge group run&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;Filtering out an entire workflow can leave a required result unreported. A skipped job inside a workflow can count as successful, so its status alone cannot demonstrate that tests ran.&lt;/p&gt;
+&lt;h2 id="keep-the-required-test-independent-of-path-filters"&gt;Keep the required test independent of path filters
+&lt;/h2&gt;&lt;p&gt;This example assumes a Python project targeting main, a merge queue and standard-library tests in &lt;code&gt;tests/test_*.py&lt;/code&gt;. Omit the merge group trigger for a repository without a queue.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Python checks&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;on&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;pull_request&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;branches&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;main]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;merge_group&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;types&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;checks_requested]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;permissions&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;contents&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;read&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;jobs&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;unit&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;python-unit&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;runs-on&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ubuntu-latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;steps&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;uses&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;actions/checkout@v4&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;run&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;python3 -m unittest discover -s tests -v&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;Use a test repository to compare a docs-only change with a deliberately failing test. Check the number of executed tests because unittest can succeed with zero discovered tests.&lt;/p&gt;
+&lt;p&gt;Keep the required job’s name and purpose stable. Do not let a PR title waive a mandatory test or interpolate it into a shell command. Put expensive optional work in a different job.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks" target="_blank" rel="noopener"
+ &gt;GitHub · Required checks&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.github.com/en/actions/concepts/security/script-injections" target="_blank" rel="noopener"
+ &gt;GitHub · Script injections&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;A GitHub Actions test disappeared after a merge&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/github-actions-self-hosted-runner-migration/" &gt;Check a replacement self-hosted runner before moving builds&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>When only the GitHub Actions runner cannot reach Kubernetes</title><link>https://klifehack.com/en/p/github-actions-k8s-self-hosted-runner/</link><pubDate>Thu, 04 Jun 2026 18:02:35 +0900</pubDate><guid>https://klifehack.com/en/p/github-actions-k8s-self-hosted-runner/</guid><description>&lt;p&gt;A laptop and a runner can resolve different endpoints or identities. Separate a queued job from a kubectl failure inside a running job.&lt;/p&gt;
+&lt;h2 id="identify-the-execution-environment"&gt;Identify the execution environment
+&lt;/h2&gt;&lt;p&gt;For a queued job, check runs-on labels, runner group access and online status. Inside a trusted running job, replace staging with the intended namespace and run these checks.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl config current-context
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl auth can-i get deployments -n staging
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n staging get deployments
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="start-at-the-last-successful-step"&gt;Start at the last successful step
+&lt;/h2&gt;&lt;p&gt;Reading the context is a local operation. If the next step fails on DNS or times out, check name resolution and reachability from the runner.&lt;/p&gt;
+&lt;p&gt;A no answer calls for an identity, namespace and verb check. Listing deployments requires list. If get returns yes and enumeration fails, repeat the authorization check with list.&lt;/p&gt;
+&lt;p&gt;For a certificate parsing error, verify line breaks and double encoding at the provisioning step. Base64 is reversible. Keep certificate verification enabled and never print the full configuration or decoded credentials.&lt;/p&gt;
+&lt;p&gt;Further reading · &lt;a class="link" href="https://docs.github.com/en/actions/concepts/runners/self-hosted-runners" target="_blank" rel="noopener"
+ &gt;docs.github.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;Related guide · &lt;a class="link" href="https://klifehack.com/en/p/k8s-oidc-keycloak-rbac-integration/" &gt;Keycloak login works but Kubernetes pod logs are forbidden&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Conflicting Docker endpoints in a GitLab runner</title><link>https://klifehack.com/en/p/gitlab-ci-dind-dood-architecture-conflict/</link><pubDate>Wed, 03 Jun 2026 23:55:47 +0900</pubDate><guid>https://klifehack.com/en/p/gitlab-ci-dind-dood-architecture-conflict/</guid><description>&lt;p&gt;A GitLab Docker executor can start a job successfully even when the Docker client inside the job cannot reach its own daemon. Record which connection creates the job and which one receives its build requests.&lt;/p&gt;
+&lt;h2 id="match-observations-to-configuration"&gt;Match observations to configuration
+&lt;/h2&gt;&lt;p&gt;Use an isolated test runner. Verify that the configured endpoint is trusted first. These read-only checks run inside the job and avoid dumping environment values and certificates. Redact context names before sharing output.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; key in DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; printenv &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &amp;gt;/dev/null; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$key&lt;span style="color:#e6db74"&gt; is set&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; test -S /var/run/docker.sock; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;local socket exists&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker context show
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;docker version --format &lt;span style="color:#e6db74"&gt;&amp;#39;{{.Client.Version}} -&amp;gt; {{.Server.Version}}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Observation&lt;/th&gt;
+ &lt;th&gt;Next check&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;No CLI&lt;/td&gt;
+ &lt;td&gt;Whether the job image contains the client&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Socket exists but a different host fails&lt;/td&gt;
+ &lt;td&gt;Explicit command options, &lt;code&gt;DOCKER_CONTEXT&lt;/code&gt; and &lt;code&gt;DOCKER_HOST&lt;/code&gt;&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Service name cannot resolve&lt;/td&gt;
+ &lt;td&gt;DinD service and network alias&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;Certificate error&lt;/td&gt;
+ &lt;td&gt;TLS mode and certificate sharing between client and service&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2 id="a-successful-connection-can-still-reach-the-wrong-daemon"&gt;A successful connection can still reach the wrong daemon
+&lt;/h2&gt;&lt;p&gt;Sharing the host socket can affect other jobs on the same daemon. A read-only socket mount does not restrict the operations accepted by the API. Docker-in-Docker uses a separate daemon in a service with its own startup and certificate requirements.&lt;/p&gt;
+&lt;p&gt;Avoid mixing both techniques or broadening privileges to make the error disappear. On an isolated copy, remove one conflicting setting at a time. Verify the target against the runner owner’s design before resuming builds.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.gitlab.com/ci/docker/using_docker_build/" target="_blank" rel="noopener"
+ &gt;GitLab · Docker builds&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.docker.com/reference/cli/docker/" target="_blank" rel="noopener"
+ &gt;Docker · CLI environment&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/airgap-gitlab-ci-harbor-pipeline/" &gt;Where an offline GitLab pipeline stops pulling from Harbor&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/docker-buildx-bake-secrets-management/" &gt;Testing the lifetime of a BuildKit secret with dummy data&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Distinguish a clean image scan from a failed CI scan</title><link>https://klifehack.com/en/p/container-security-scanning-cicd-automation/</link><pubDate>Sat, 30 May 2026 10:33:07 +0900</pubDate><guid>https://klifehack.com/en/p/container-security-scanning-cicd-automation/</guid><description>&lt;p&gt;An empty findings panel can mean the scan completed or the report was never produced. A CI gate needs a third state for incomplete evidence.&lt;/p&gt;
+&lt;h2 id="define-the-exit-contract"&gt;Define the exit contract
+&lt;/h2&gt;&lt;p&gt;Set &lt;code&gt;IMAGE&lt;/code&gt; to an approved test image pinned by digest. This Bash example selects the vulnerability scanner only and reserves 42 for matching findings. A fresh directory prevents an earlier report from being reused. The reader uses jq.&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;set -eu
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#e6db74"&gt;${&lt;/span&gt;IMAGE:?set IMAGE to a test image pinned by digest&lt;span style="color:#e6db74"&gt;}&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;work&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;mktemp -d&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;report&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$work&lt;span style="color:#e6db74"&gt;/report.json&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;echo &lt;span style="color:#e6db74"&gt;&amp;#34;report path: &lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#ae81ff"&gt;0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;trivy image --scanners vuln --severity HIGH,CRITICAL &lt;span style="color:#ae81ff"&gt;\
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; --format json --output &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; --exit-code &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$IMAGE&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; rc&lt;span style="color:#f92672"&gt;=&lt;/span&gt;$?
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;case&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; in
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; 0|42&lt;span style="color:#f92672"&gt;)&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; *&lt;span style="color:#f92672"&gt;)&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;scan error (&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;)&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt; ;;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;esac&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;count&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;$(&lt;/span&gt;jq -er &lt;span style="color:#e6db74"&gt;&amp;#39;
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; .Results | select(type == &amp;#34;array&amp;#34; and length &amp;gt; 0)
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt; | [ .[] | .Vulnerabilities[]? ] | length
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$report&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;&lt;span style="color:#66d9ef"&gt;)&lt;/span&gt; &lt;span style="color:#f92672"&gt;||&lt;/span&gt; &lt;span style="color:#f92672"&gt;{&lt;/span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no usable targets&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;2; exit 2; &lt;span style="color:#f92672"&gt;}&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;no matching findings&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;elif&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$rc&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt; &lt;span style="color:#f92672"&gt;&amp;amp;&amp;amp;&lt;/span&gt; &lt;span style="color:#f92672"&gt;[&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt; -gt &lt;span style="color:#ae81ff"&gt;0&lt;/span&gt; &lt;span style="color:#f92672"&gt;]&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;blocked: &lt;/span&gt;$count&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;42&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;else&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo &lt;span style="color:#e6db74"&gt;&amp;#34;inconsistent result&amp;#34;&lt;/span&gt; &amp;gt;&amp;amp;&lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; exit &lt;span style="color:#ae81ff"&gt;2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="test-the-decision-separately"&gt;Test the decision separately
+&lt;/h2&gt;&lt;p&gt;We exercised the branch logic with synthetic return codes and JSON fixtures using jq 1.7. The table describes a shell test, not results from a real image scan.&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;Simulated scanner exit&lt;/th&gt;
+ &lt;th&gt;Report&lt;/th&gt;
+ &lt;th&gt;Job exit&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;One target, no matches&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;td&gt;One target, one finding&lt;/td&gt;
+ &lt;td&gt;42&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;1&lt;/td&gt;
+ &lt;td&gt;A valid-looking report&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;Empty &lt;code&gt;Results&lt;/code&gt; array&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;One target, one finding&lt;/td&gt;
+ &lt;td&gt;2&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;This policy sends zero targets for review. An image with no installed packages might legitimately produce that outcome. Document any exceptions separately. The short check does not validate the entire JSON schema or prove coverage.&lt;/p&gt;
+&lt;h2 id="keep-the-evidence"&gt;Keep the evidence
+&lt;/h2&gt;&lt;p&gt;Retain the scanner version, database timestamp, digest and original exit code even on a failed job. Restrict report access and manage retention in CI. A zero means only that the chosen scope and severity filter yielded no matches.&lt;/p&gt;
+&lt;h2 id="references-and-next-steps"&gt;References and next steps
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/latest/docs/configuration/others/" target="_blank" rel="noopener"
+ &gt;Trivy · Exit code&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://trivy.dev/docs/latest/configuration/reporting/" target="_blank" rel="noopener"
+ &gt;Trivy · JSON reports&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/en/p/docker-image-orchestration-and-persistence/" &gt;Docker pulled a new image but the old page remains&lt;/a&gt;&lt;/li&gt;
 &lt;/ul&gt;</description></item></channel></rss>

@@ -7,7 +7,7 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "PostgreSQL が running でもアプリの初回接続が失敗する理由"
 description: "Compose で起動直後だけ接続に失敗する場合は、コンテナの開始、DB の接続受付、アプリの初期化を別の時刻として記録します。"
-tags: ["Docker", "Compose", "PostgreSQL"]
+tags: ["Docker", "Docker-Compose", "PostgreSQL"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

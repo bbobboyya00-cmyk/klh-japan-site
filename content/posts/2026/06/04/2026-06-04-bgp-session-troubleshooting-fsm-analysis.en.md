@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "BGP is Established but the route is missing"
 description: "A session can be up without installing the desired route. Follow one prefix across the control plane and routing table."
-tags: ["BGP", "routing"]
+tags: ["Networking"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/bgp/", "/tags/bgp/page/1/", "/tags/routing/", "/tags/routing/page/1/"]
 ---
 
 A session can be up without installing the desired route. Follow one prefix across the control plane and routing table.

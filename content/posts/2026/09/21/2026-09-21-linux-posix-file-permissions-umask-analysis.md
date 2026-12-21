@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "ファイルとディレクトリを4種類のマスクで作成し、引き算では説明できない差を調べます。"
 categories: ["Linux System Admin"]
-tags: ["Linux", "umask", "permissions"]
+tags: ["Linux", "Permissions"]
 author: "K-Life Hack"
+aliases: ["/tags/umask/", "/tags/umask/page/1/"]
 ---
 
 `0666 - 0033` を計算すると `0633` です。では、なぜ実際のファイルは `0644` になるのでしょうか。umask は、作成時に要求された権限から、指定したビットだけを取り除きます。

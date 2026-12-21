@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "OpenFeign の 404 を呼び出し先とパスに分けて調べる"
 description: "テスト用の受信側で、実際のメソッドとパスを記録します。ベース URL とメソッドの定義に同じ接頭辞が含まれると、想定とは別の URL が組み上がります。"
-tags: ["spring-cloud-openfeign", "spring-boot", "feignclient"]
+tags: ["Spring-Boot", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/spring-cloud-openfeign/", "/tags/spring-cloud-openfeign/page/1/", "/tags/feignclient/", "/tags/feignclient/page/1/"]
 ---
 
 テスト用の受信側で、実際のメソッドとパスを記録します。ベース URL とメソッドの定義に同じ接頭辞が含まれると、想定とは別の URL が組み上がります。

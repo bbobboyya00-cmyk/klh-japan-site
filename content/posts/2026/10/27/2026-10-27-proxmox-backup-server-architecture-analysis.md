@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Proxmox Backup Server で転送量と復元容量が違う理由"
 description: "小さな転送で終了したバックアップを一つ選び、転送した差分と復元対象の全容量を区別します。別の検証先でファイルを開けるかも確認します。"
-tags: ["proxmox-backup"]
+tags: ["Backup", "Storage"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/proxmox-backup/", "/tags/proxmox-backup/page/1/"]
 ---
 
 小さな転送で終了したバックアップを一つ選び、転送した差分と復元対象の全容量を区別します。別の検証先でファイルを開けるかも確認します。

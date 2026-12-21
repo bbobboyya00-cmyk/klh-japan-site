@@ -7,178 +7,59 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Ansible の blockinfile で同じ行が増える理由"
 description: "同じ内容で二度実行し、二度目の変更箇所を見ます。ループ内でマーカーが重複する場合と、マーカー名が実行ごとに変わる場合では起きる問題が異なります。"
-tags: ["ansible", "blockinfile", "idempotency"]
-lastmod: 2026-12-19T18:15:00+09:00
+tags: ["Ansible", "Configuration"]
+lastmod: 2026-12-21T15:00:00+09:00
+aliases: ["/tags/blockinfile/", "/tags/blockinfile/page/1/", "/tags/idempotency/", "/tags/idempotency/page/1/"]
 ---
 
-同じ内容で二度実行し、二度目の変更箇所を見ます。ループ内でマーカーが重複する場合と、マーカー名が実行ごとに変わる場合では起きる問題が異なります。
+設定ファイルの末尾に同じブロックが増える場合と、最後のサービスしか残らない場合があります。どちらも追記の問題に見えますが、前者では境界が見つからず、後者では別の項目を同じブロックとして更新しています。
 
-> 以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。
+## 同じ入力を2回渡す
 
-## 冪等性の数理的定義と命令型スクリプトの破綻
-
-冪等性とは、ある操作を1回適用した結果と、複数回適用した結果が常に等しくなる性質を指します。
-
-`f(f(x)) = f(x)`
-
-インフラ構成管理における命令型（Imperative）スクリプトでは、実行時の状態判定を行わずにリダイレクト演算子（`>>`）等でテキストを単純追加することが多く、これが非冪等な動作を引き起こします。
-
-### シェルスクリプトによる重複発生の検証
-
-例として、`/etc/ansible/hosts` に対してインベントリグループ `[tester]` を追記する処理を実行します。
-
-```bash
-vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" >> /etc/ansible/hosts'
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-[tester]
-192.168.1.13
-```
-
-このコマンドを再度実行した場合、状態の検証が行われないため同一ブロックが重複して書き込まれます。
-
-```bash
-vagrant@Ansible-Server:~$ sudo bash -c 'echo -e "[tester]
-192.168.1.13" >> /etc/ansible/hosts'
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-[tester]
-192.168.1.13
-[tester]
-192.168.1.13
-```
-
-同一のセクショングループが複数存在することにより、後続のパーサー処理でパースエラーや予期せぬパターンの上書きが発生し、運用上のリスクとなります。
-
-## Ansibleによる宣言的ブロック管理の実装
-
-Ansibleは目的とする「最終状態」を定義し、ターゲットノードの現状と比較した上で差分がある場合のみ更新を適用します。複数行の設定ブロックを挿入・管理する場合、`ansible.builtin.blockinfile` モジュールを使用します。
-
-### Playbook定義 (`./playbook/Ansible_vim.yml`)
+空の作業用ディレクトリに `play.yml` を保存します。対象は隣に作る `sample.conf` だけです。管理者権限も実機のインベントリも使いません。
 
 ```yaml
----
-- name: Ansible_vim
-  hosts: localhost
-  gather_facts: true
-
+- hosts: localhost
+  connection: local
+  gather_facts: false
   tasks:
-    - name: Add ansible hosts
-      ansible.builtin.blockinfile:
-        path: /etc/ansible/hosts
+    - ansible.builtin.blockinfile:
+        path: "{{ playbook_dir }}/sample.conf"
         create: true
-        mode: '0644'
-        marker: "# {mark} ANSIBLE MANAGED BLOCK"
-        block: |
-          [tester]
-          192.168.1.11
-          192.168.1.12
-          192.168.1.13
+        mode: "0600"
+        marker: "# {mark} service {{ item }}"
+        block: "name={{ item }}"
+      loop: [web, worker]
 ```
-
-#### 設定パラメータの役割
-
-- `path`: 更新対象のファイルパスを指定します。
-- `create`: ファイルが存在しない場合に新規作成を許可します。
-- `mode`: ファイルのパーミッションを明示的に固定します。
-- `marker`: Ansibleが管理対象領域を識別するためのデリミタ文字列を指定します（デフォルトは `# {mark} ANSIBLE MANAGED BLOCK`）。
-- `block`: 挿入する設定内容を複数行リテラルで定義します。
-
-## 実行検証と状態遷移の確認
-
-### 初回実行（差分適用）
-
-対象ファイルに指定ブロックが存在しない状態でPlaybookを実行します。
-
-```text
-vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
-
-PLAY [Ansible_vim] *******************************************************************************************************************************************************
-
-TASK [Gathering Facts] ***************************************************************************************************************************************************
-ok: [localhost]
-
-TASK [Add ansible hosts] *************************************************************************************************************************************************
-changed: [localhost]
-
-PLAY RECAP ***************************************************************************************************************************************************************
-localhost                  : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
-```
-
-ファイル内容を確認すると、マーカータグに囲まれた状態でブロックが挿入されます。
-
-```text
-vagrant@Ansible-Server:~$ cat /etc/ansible/hosts
-# BEGIN ANSIBLE MANAGED BLOCK
-[tester]
-192.168.1.11
-192.168.1.12
-192.168.1.13
-# END ANSIBLE MANAGED BLOCK
-```
-
-### 2回目実行（冪等性の実証）
-
-全く同じPlaybookを再実行します。
-
-```text
-vagrant@Ansible-Server:~$ sudo ansible-playbook ./playbook/Ansible_vim.yml
-
-PLAY [Ansible_vim] *******************************************************************************************************************************************************
-
-TASK [Gathering Facts] ***************************************************************************************************************************************************
-ok: [localhost]
-
-TASK [Add ansible hosts] *************************************************************************************************************************************************
-ok: [localhost]
-
-PLAY RECAP ***************************************************************************************************************************************************************
-localhost                  : ok=2    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
-```
-
-タスクステータスは `changed` ではなく `ok` となり、`PLAY RECAP` においても `changed=0` と記録されます。Ansibleがマーカー内のコンテンツとPlaybookの定義を比較し、差分がないことを検知してディスク書き込みをスキップしたことが確認できます。
-
-## 問題の切り分け
-
-### 1. マーカーの手動改変によるブロック重複
-
-#### 発生事象
-
-運用者が対象ファイル内の `# BEGIN ANSIBLE MANAGED BLOCK` や `# END ANSIBLE MANAGED BLOCK` を手作業で編集または削除した場合、Ansibleは管理ブロックが存在しないと判定し、末尾に新たな管理ブロックを追加して設定が重複します。
-
-#### 対処手順
-
-- マーカー行は手動で変更せず、変更が必要な場合はPlaybook側の `marker` パラメータでカスタムマーカー名を定義して一元管理します。
-- 重複が発生した場合は、一度 `state: absent` を指定して既存ブロックをパージしてから再適用します。
-
-```yaml
-- name: Clean up corrupt block
-  ansible.builtin.blockinfile:
-    path: /etc/ansible/hosts
-    marker: "# {mark} ANSIBLE MANAGED BLOCK"
-    state: absent
-```
-
-### 2. ファイルアクセス権限およびSELinuxコンテキストの拒否
-
-#### 発生事象
-Playbookの実行ユーザーが `/etc/ansible/hosts` に対する書き込み権限を持たない場合、あるいはSELinuxが有効な環境でテンポラリファイルの作成がブロックされる場合に `Permission denied` エラーが発生します。
-
-#### 対処手順
-
-- Playbook実行時に `become: true` を指定して昇格を行うか、実行権限を確認します。
-- ファイルのSELinuxコンテキストが適切か確認します。
 
 ```bash
-vagrant@Ansible-Server:~$ ls -lZ /etc/ansible/hosts
--rw-r--r--. 1 root root system_u:object_r:etc_t:s0 /etc/ansible/hosts
+ansible-playbook -i localhost, play.yml
+ansible-playbook -i localhost, play.yml
+cat sample.conf
 ```
 
-## 運用時の注意点
+ansible-core 2.18.6 での結果です。1回目は `changed=1`、2回目は `changed=0` でした。集計はタスク単位なので、1回目に作ったブロックが一つという意味ではありません。
 
-- 単一行の厳密な管理には `ansible.builtin.lineinfile` を検討し、セクション単位のまとまった設定ブロックには `ansible.builtin.blockinfile` または `ansible.builtin.template`（Jinja2テンプレート）を適材適所で使い分ける構成が推奨されます。
-- CI/CDパイプラインに組み込む際は、`--check` オプションを付与したDry-run実行を組み込み、想定外の `changed` が発生しないか定期的に検証することで、構成ドリフトを早期に検知可能です。
+```text
+# BEGIN service web
+name=web
+# END service web
+# BEGIN service worker
+name=worker
+# END service worker
+```
 
-## 関連資料
+## マーカーからサービス名を外したらどうなるか
 
-- [docs.ansible.com · blockinfile_module](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
+別の空ディレクトリで `marker: "# {mark} service"` に変えて同じ手順を試しました。2回目も `changed=1` で、ファイルには `name=worker` だけが残りました。毎回 web が worker の場所を書き換え、続いて worker が元に戻すからです。実行前後のファイルを比較するだけでは途中の変更を見逃します。
+
+逆に `{mark}` 自体を外したり、毎回違う日時を入れたりすると、以前の境界を認識できず重複することがあります。
+
+## 既存の重複を直す前に
+
+既存ファイルをコピーし、開始行・終了行とサービス名が一対一か調べます。マーカーの変更だけでは古い行は消えません。コピー上で差分を確認し、管理対象外の手書き行を残したまま2回目に変更がないことを確認します。
+
+## 参考資料と次の手順
+
+- [Ansible · blockinfile marker](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html)
 - [Ansible template の validate はどのファイルを検査するか](/p/ansible-template-jinja2-dynamic-config/)

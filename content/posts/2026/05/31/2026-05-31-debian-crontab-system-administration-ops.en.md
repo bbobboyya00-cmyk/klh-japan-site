@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "Use a December 2026 calendar to see why restricting both day fields runs a job more often than expected."
 categories: ["Linux System Admin"]
-tags: ["cron", "Debian", "scheduling"]
+tags: ["Cron"]
 author: "K-Life Hack"
+aliases: ["/tags/debian/", "/tags/debian/page/1/", "/tags/scheduling/", "/tags/scheduling/page/1/"]
 ---
 
 In Debian cron, `0 9 1 * 1` selects the first day of the month and every Monday. When both day fields are restricted, a match in either field is enough.

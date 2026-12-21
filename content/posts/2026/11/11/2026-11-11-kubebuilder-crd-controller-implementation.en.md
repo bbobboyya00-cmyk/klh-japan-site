@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why a Kubebuilder reconciler keeps writing"
 description: "If writes continue after the desired replica count is reached, isolate the decision outside the cluster."
-tags: ["Kubernetes", "Kubebuilder"]
+tags: ["Python", "Kubernetes", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/kubebuilder/", "/tags/kubebuilder/page/1/"]
 ---
 
 If writes continue after the desired replica count is reached, isolate the decision outside the cluster.

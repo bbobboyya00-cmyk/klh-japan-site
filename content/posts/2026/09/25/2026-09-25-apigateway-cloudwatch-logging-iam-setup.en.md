@@ -7,7 +7,7 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Missing REST API execution logs in CloudWatch"
 description: "For a REST API, match stage, region and execution logging role. If only access logs appear, compare destinations before enabling any request body tracing."
-tags: ["api-gateway"]
+tags: ["API-Gateway", "AWS", "Logging"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

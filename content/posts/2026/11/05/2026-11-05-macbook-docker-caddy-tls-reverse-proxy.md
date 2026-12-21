@@ -3,12 +3,13 @@ slug: "macbook-docker-caddy-tls-reverse-proxy"
 date: 2026-11-05T10:44:19+09:00
 draft: false
 image: ""
-categories: ["DevOps Logistics"]
+categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Mac 上の Caddy に外からだけ接続できない場合"
 description: "同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。"
-tags: ["caddy", "docker-compose", "reverse-proxy"]
+tags: ["Docker", "Docker-Compose", "Reverse-Proxy", "Networking", "TLS"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/caddy/", "/tags/caddy/page/1/"]
 ---
 
 同じホスト名を LAN 内と外から参照して、解決先と応答を比べます。Mac のスリープ中だけ失敗するなら証明書を取り直す前に稼働時間を確認します。

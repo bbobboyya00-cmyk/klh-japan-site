@@ -7,7 +7,7 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Three observations before capturing network traffic"
 description: "Start a latency investigation with a time window, host and interface. Several useful observations require no packet payloads."
-tags: ["Linux", "networking"]
+tags: ["Linux", "TCP", "Networking", "Latency"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

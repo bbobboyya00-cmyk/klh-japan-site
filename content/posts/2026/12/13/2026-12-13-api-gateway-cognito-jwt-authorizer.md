@@ -7,7 +7,7 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "API Gateway の JWT 認証で GET だけが通る場合"
 description: "同じアクセストークンで一覧を取得できても、注文を登録できるとは限りません。HTTP API のルートごとに必要なスコープを見直します。"
-tags: ["AWS", "API-Gateway", "JWT"]
+tags: ["API-Gateway", "JWT", "AWS", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
 ---
 

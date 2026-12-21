@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "Why the upstream sees an internal Host after NGINX forwarding"
 description: "When generated links use an internal name, compare the incoming and forwarded host and scheme. Restrict accepted hostnames before forwarding them to the application."
-tags: ["nginx", "proxy-pass", "proxy-set-header"]
+tags: ["NGINX", "Reverse-Proxy", "HTTP"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/proxy-pass/", "/tags/proxy-pass/page/1/", "/tags/proxy-set-header/", "/tags/proxy-set-header/page/1/"]
 ---
 
 When generated links use an internal name, compare the incoming and forwarded host and scheme. Restrict accepted hostnames before forwarding them to the application.

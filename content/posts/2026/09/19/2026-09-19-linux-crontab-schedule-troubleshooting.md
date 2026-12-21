@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "一時ディレクトリに作った同じコマンドで、終了コードが 127 から 0 に変わる条件を比べます。"
 categories: ["Linux System Admin"]
-tags: ["cron", "Linux", "PATH"]
+tags: ["Cron", "Linux", "Process"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T06:00:00+09:00
+aliases: ["/tags/path/", "/tags/path/page/1/"]
 ---
 
 端末では動くのに、定時実行で `not found` と出たら、最初に調べるのは「どのディレクトリからコマンドを探したか」です。時刻の指定を直しても、起動済みのシェルがコマンドを見つけられない問題は残ります。

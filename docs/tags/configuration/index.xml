@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</title><link>https://klifehack.com/tags/configuration/</link><description>Recent content in Configuration on K-Life Hack | システムアーキテクチャ &amp; DevOps</description><generator>Hugo -- gohugo.io</generator><language>ja</language><lastBuildDate>Mon, 21 Dec 2026 15:00:00 +0900</lastBuildDate><atom:link href="https://klifehack.com/tags/configuration/index.xml" rel="self" type="application/rss+xml"/><item><title>Ansible template の validate はどのファイルを検査するか</title><link>https://klifehack.com/p/ansible-template-jinja2-dynamic-config/</link><pubDate>Sat, 19 Dec 2026 10:26:33 +0900</pubDate><guid>https://klifehack.com/p/ansible-template-jinja2-dynamic-config/</guid><description>&lt;p&gt;テンプレートを変更した直後に検査が通っても、コマンドが既存の設定を読んでいれば変更分は未確認です。HAProxy の例で引数を追います。&lt;/p&gt;
+&lt;h2 id="検査対象を一時ファイルにする"&gt;検査対象を一時ファイルにする
+&lt;/h2&gt;&lt;p&gt;HAProxy が指定の場所にある検証機で、完全な設定を渡すタスクの抜粋です。実行にはテンプレート、必要な権限、同名のハンドラーが必要です。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Validate the complete HAProxy configuration&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ansible.builtin.template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;src&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;haproxy.cfg.j2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dest&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/etc/haproxy/haproxy.cfg&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mode&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;0640&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#39;/usr/sbin/haproxy -c -f %s&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;notify&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Reload HAProxy&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="失敗と変更なしの違い"&gt;失敗と変更なしの違い
+&lt;/h2&gt;&lt;p&gt;%s に入るのは反映前のファイルです。-f の後に本番のパスを固定すると、意図した変更内容を検査できません。&lt;/p&gt;
+&lt;p&gt;検証環境で無効なディレクティブを含む候補が拒否されるかを確認し、配布先が元のままであることを照合します。有効な同一内容の再実行では changed の有無を見ます。&lt;/p&gt;
+&lt;p&gt;設定の構文、ハンドラーの成否、実際の応答は別々に確認します。設定の一部分だけを配る場合は、依存ファイルも含めた検査方法を用意します。&lt;/p&gt;
+&lt;h2 id="haproxy-を動かさずに拒否と変更なしを再現する"&gt;HAProxy を動かさずに拒否と変更なしを再現する
+&lt;/h2&gt;&lt;p&gt;空の作業ディレクトリで &lt;code&gt;test.yml&lt;/code&gt; を作り、次の Bash コマンドを同じ場所で実行します。&lt;code&gt;grep&lt;/code&gt; の場所は &lt;code&gt;command -v grep&lt;/code&gt; で確認してください。1行のファイル専用のテストで、実際の HAProxy 設定の検証には使えません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;hosts&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;localhost&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;connection&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;local&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;gather_facts&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;false&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tasks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;ansible.builtin.template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;src&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;mode.j2&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;dest&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;{{ playbook_dir }}/mode.txt&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mode&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;0600&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;validate&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;/usr/bin/grep -qx mode=on %s&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;printf &lt;span style="color:#e6db74"&gt;&amp;#39;mode={{ value }}\n&amp;#39;&lt;/span&gt; &amp;gt;mode.j2
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; value in on off on; &lt;span style="color:#66d9ef"&gt;do&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; ansible-playbook -i localhost, test.yml -e &lt;span style="color:#e6db74"&gt;&amp;#34;value=&lt;/span&gt;$value&lt;span style="color:#e6db74"&gt;&amp;#34;&lt;/span&gt;; &lt;span style="color:#66d9ef"&gt;then&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo accepted
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; echo rejected
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;fi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; cat mode.txt
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;done&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ansible-core 2.18.6 で確認した結果です。2回目は検査を意図的に失敗させます。&lt;/p&gt;
+&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;入力&lt;/th&gt;
+ &lt;th&gt;changed&lt;/th&gt;
+ &lt;th&gt;failed&lt;/th&gt;
+ &lt;th&gt;保存された内容&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;on&lt;/td&gt;
+ &lt;td&gt;1&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;mode=on&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;off&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;1&lt;/td&gt;
+ &lt;td&gt;mode=on&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;on&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;0&lt;/td&gt;
+ &lt;td&gt;mode=on&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;2回目と3回目はどちらも変更0件です。&lt;code&gt;failed&lt;/code&gt; と実ファイルの両方を見ると、検証拒否と同一内容を区別できます。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/template_module.html" target="_blank" rel="noopener"
+ &gt;docs.ansible.com&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/ansible-idempotency-blockinfile-hosts-management/" &gt;Ansible の blockinfile で同じ行が増える理由&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Kubebuilder の Reconcile が更新を繰り返すとき</title><link>https://klifehack.com/p/kubebuilder-crd-controller-implementation/</link><pubDate>Wed, 11 Nov 2026 11:00:34 +0900</pubDate><guid>https://klifehack.com/p/kubebuilder-crd-controller-implementation/</guid><description>&lt;p&gt;希望する台数と現在の台数が同じでも更新が続く場合、更新条件をクラスタの外で切り出してみます。&lt;/p&gt;
+&lt;h2 id="制御対象を一つに絞る"&gt;制御対象を一つに絞る
+&lt;/h2&gt;&lt;p&gt;Python の例で None は子リソースが存在しない状態です。API の失敗はこの状態に含めません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-python" data-lang="python"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;def&lt;/span&gt; &lt;span style="color:#a6e22e"&gt;plan&lt;/span&gt;(desired, actual):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; actual &lt;span style="color:#f92672"&gt;is&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;create&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;return&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;update&amp;#34;&lt;/span&gt; &lt;span style="color:#66d9ef"&gt;if&lt;/span&gt; desired &lt;span style="color:#f92672"&gt;!=&lt;/span&gt; actual &lt;span style="color:#66d9ef"&gt;else&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;skip&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;for&lt;/span&gt; replicas &lt;span style="color:#f92672"&gt;in&lt;/span&gt; (&lt;span style="color:#66d9ef"&gt;None&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;1&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;, &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;):
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; print(replicas, plan(&lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;, replicas))
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;None create
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;1 update
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;3 skip
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;3 skip
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="最後の-2-回を見る"&gt;最後の 2 回を見る
+&lt;/h2&gt;&lt;p&gt;どちらも skip です。実装が毎回書き込む場合は、比較対象に時刻や API が付与したメタデータが含まれていないか確認します。&lt;/p&gt;
+&lt;p&gt;親の spec と子の spec で管理するフィールドだけを対応させます。子の実際の準備状況は status として別に観察します。&lt;/p&gt;
+&lt;p&gt;実際のコントローラーでは権限不足、競合、削除中のリソースも区別します。同じイベントを二度処理し、2 回目の書き込みが増えないかをテストします。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://book.kubebuilder.io/cronjob-tutorial/controller-implementation" target="_blank" rel="noopener"
+ &gt;book.kubebuilder.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-statefulset-architecture-storage/" &gt;StatefulSet で Pod 名は同じなのにデータが違う場合&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Kubernetes Secret 更新後に環境変数が古いままになる理由</title><link>https://klifehack.com/p/k8s-secret-management-pod-environment/</link><pubDate>Fri, 23 Oct 2026 10:30:20 +0900</pubDate><guid>https://klifehack.com/p/k8s-secret-management-pod-environment/</guid><description>&lt;p&gt;Secret を変更した時刻と、値を読み込んだコンテナの起動時刻を比較します。まず、環境変数として渡しているのかファイルとして渡しているのかを確認します。&lt;/p&gt;
+&lt;h2 id="値を出さずに参照名を確認する"&gt;値を出さずに参照名を確認する
+&lt;/h2&gt;&lt;p&gt;読み取り権限がある検証環境での例です。2 行目は env の個別参照だけを表示します。名前や Pod は環境に合わせて変更します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get secret app-config -o name
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl -n demo get pod web -o jsonpath&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;{.spec.containers[*].env[*].valueFrom.secretKeyRef.name}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="結果が空だったら"&gt;結果が空だったら
+&lt;/h2&gt;&lt;p&gt;envFrom とボリュームの設定も確認します。空の出力だけで参照がないとは判断できません。&lt;/p&gt;
+&lt;p&gt;環境変数は起動時に渡されるため、既存コンテナには更新が届きません。検証用の新しいコンテナで接続結果を確かめてから、段階的な切り替えを計画します。&lt;/p&gt;
+&lt;p&gt;通常のボリュームでは更新に時間差があり、アプリ側の再読み込みも必要な場合があります。subPath のマウントは自動更新の対象外です。値そのものをログに残さず、疎通結果を比較します。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://kubernetes.io/docs/concepts/configuration/secret/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/k8s-config-persistence-strategy/" &gt;Pod を作り直した後、設定とデータはどこに残るか&lt;/a&gt;&lt;/p&gt;</description></item><item><title>オフラインの HAProxy 導入前に RPM の不足を見つける</title><link>https://klifehack.com/p/rhel8-haproxy-offline-dnf-repository-deployment/</link><pubDate>Tue, 01 Sep 2026 10:17:28 +0900</pubDate><guid>https://klifehack.com/p/rhel8-haproxy-offline-dnf-repository-deployment/</guid><description>&lt;p&gt;接続可能な端末で取得した RPM が、隔離した端末では依存関係エラーになることがあります。取得元に既に入っているパッケージが手掛かりです。&lt;/p&gt;
+&lt;h2 id="対象に近い検証機で照合する"&gt;対象に近い検証機で照合する
+&lt;/h2&gt;&lt;p&gt;同じ OS の版とアーキテクチャの検証機を使います。信頼できる配布元の鍵を照合済みとし、rpms に今回の候補だけを置きます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rpm -E &lt;span style="color:#e6db74"&gt;&amp;#39;%{_arch}&amp;#39;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;rpm -K ./rpms/*.rpm
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;dnf --disablerepo&lt;span style="color:#f92672"&gt;=&lt;/span&gt;&lt;span style="color:#e6db74"&gt;&amp;#39;*&amp;#39;&lt;/span&gt; --assumeno install ./rpms/*.rpm
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="確認を断った終了と解決失敗を区別する"&gt;確認を断った終了と解決失敗を区別する
+&lt;/h2&gt;&lt;p&gt;署名が検証できなければ配布元と鍵を確認します。署名検査を無効にして進まないでください。&lt;/p&gt;
+&lt;p&gt;&amp;ndash;assumeno はトランザクションを承認しません。終了コードだけで判断せず、不足する依存名が出たか、インストール予定の一覧まで進んだかを見ます。&lt;/p&gt;
+&lt;p&gt;取得側では download プラグインの &amp;ndash;resolve と &amp;ndash;alldeps を組み合わせると導入済みの依存も取得対象になります。Kubespray 用の資材では別途コンテナイメージの一覧も必要です。&lt;/p&gt;
+&lt;p&gt;参考資料 · &lt;a class="link" href="https://dnf-plugins-core.readthedocs.io/en/latest/download.html" target="_blank" rel="noopener"
+ &gt;dnf-plugins-core.readthedocs.io&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;関連記事 · &lt;a class="link" href="https://klifehack.com/p/airgap-gitlab-ci-harbor-pipeline/" &gt;閉域 GitLab CI で Harbor のイメージ取得が止まる場所&lt;/a&gt;&lt;/p&gt;</description></item><item><title>Ansible の blockinfile で同じ行が増える理由</title><link>https://klifehack.com/p/ansible-idempotency-blockinfile-hosts-management/</link><pubDate>Fri, 21 Aug 2026 10:06:02 +0900</pubDate><guid>https://klifehack.com/p/ansible-idempotency-blockinfile-hosts-management/</guid><description>&lt;p&gt;設定ファイルの末尾に同じブロックが増える場合と、最後のサービスしか残らない場合があります。どちらも追記の問題に見えますが、前者では境界が見つからず、後者では別の項目を同じブロックとして更新しています。&lt;/p&gt;
+&lt;h2 id="同じ入力を2回渡す"&gt;同じ入力を2回渡す
+&lt;/h2&gt;&lt;p&gt;空の作業用ディレクトリに &lt;code&gt;play.yml&lt;/code&gt; を保存します。対象は隣に作る &lt;code&gt;sample.conf&lt;/code&gt; だけです。管理者権限も実機のインベントリも使いません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;- &lt;span style="color:#f92672"&gt;hosts&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;localhost&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;connection&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;local&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;gather_facts&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;false&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;tasks&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;ansible.builtin.blockinfile&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;path&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;{{ playbook_dir }}/sample.conf&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;create&lt;/span&gt;: &lt;span style="color:#66d9ef"&gt;true&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mode&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;0600&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;marker&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;# {mark} service {{ item }}&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;block&lt;/span&gt;: &lt;span style="color:#e6db74"&gt;&amp;#34;name={{ item }}&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;loop&lt;/span&gt;: [&lt;span style="color:#ae81ff"&gt;web, worker]&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ansible-playbook -i localhost, play.yml
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;ansible-playbook -i localhost, play.yml
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;cat sample.conf
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;ansible-core 2.18.6 での結果です。1回目は &lt;code&gt;changed=1&lt;/code&gt;、2回目は &lt;code&gt;changed=0&lt;/code&gt; でした。集計はタスク単位なので、1回目に作ったブロックが一つという意味ではありません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# BEGIN service web
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;name=web
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# END service web
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# BEGIN service worker
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;name=worker
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# END service worker
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="マーカーからサービス名を外したらどうなるか"&gt;マーカーからサービス名を外したらどうなるか
+&lt;/h2&gt;&lt;p&gt;別の空ディレクトリで &lt;code&gt;marker: &amp;quot;# {mark} service&amp;quot;&lt;/code&gt; に変えて同じ手順を試しました。2回目も &lt;code&gt;changed=1&lt;/code&gt; で、ファイルには &lt;code&gt;name=worker&lt;/code&gt; だけが残りました。毎回 web が worker の場所を書き換え、続いて worker が元に戻すからです。実行前後のファイルを比較するだけでは途中の変更を見逃します。&lt;/p&gt;
+&lt;p&gt;逆に &lt;code&gt;{mark}&lt;/code&gt; 自体を外したり、毎回違う日時を入れたりすると、以前の境界を認識できず重複することがあります。&lt;/p&gt;
+&lt;h2 id="既存の重複を直す前に"&gt;既存の重複を直す前に
+&lt;/h2&gt;&lt;p&gt;既存ファイルをコピーし、開始行・終了行とサービス名が一対一か調べます。マーカーの変更だけでは古い行は消えません。コピー上で差分を確認し、管理対象外の手書き行を残したまま2回目に変更がないことを確認します。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://docs.ansible.com/ansible/latest/collections/ansible/builtin/blockinfile_module.html" target="_blank" rel="noopener"
+ &gt;Ansible · blockinfile marker&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/ansible-template-jinja2-dynamic-config/" &gt;Ansible template の validate はどのファイルを検査するか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Pod を作り直した後、設定とデータはどこに残るか</title><link>https://klifehack.com/p/k8s-config-persistence-strategy/</link><pubDate>Wed, 15 Jul 2026 10:11:40 +0900</pubDate><guid>https://klifehack.com/p/k8s-config-persistence-strategy/</guid><description>&lt;p&gt;一つの設定値と一つの保存ファイルを選び、Pod の外にある参照元をたどります。設定を配布する仕組みと書き込み結果の保存先を分けると、消えた理由を絞れます。&lt;/p&gt;
+
+ &lt;blockquote&gt;
+ &lt;p&gt;以下のログと数値は読み方を示す例です。環境ごとに出力は異なります。&lt;/p&gt;
+
+ &lt;/blockquote&gt;
+&lt;h2 id="設定管理の分離configmapの導入"&gt;設定管理の分離：ConfigMapの導入
+&lt;/h2&gt;&lt;p&gt;アプリケーションの動作を制御する環境変数や設定ファイルをコンテナイメージに含める（Baking）手法は、環境ごとのイメージ作成を強いるため、デプロイパイプラインの柔軟性を著しく低下させます。ConfigMapを利用することで、イメージを不変（Immutable）に保ちながら、実行時に設定を注入することが可能になります。&lt;/p&gt;
+&lt;h3 id="configmapの作成と注入"&gt;ConfigMapの作成と注入
+&lt;/h3&gt;&lt;p&gt;まず、実務的な設定データを持つConfigMapを定義します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-bash" data-lang="bash"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# リテラルからのConfigMap作成例&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;kubectl create configmap app-config --from-literal&lt;span style="color:#f92672"&gt;=&lt;/span&gt;APP_ENV&lt;span style="color:#f92672"&gt;=&lt;/span&gt;production --from-literal&lt;span style="color:#f92672"&gt;=&lt;/span&gt;LOG_LEVEL&lt;span style="color:#f92672"&gt;=&lt;/span&gt;info
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;作成されたConfigMapをPodに注入する方法には、主に「環境変数」と「ボリュームマウント」の2種類が存在します。&lt;/p&gt;
+&lt;h4 id="1-環境変数による注入"&gt;1. 環境変数による注入
+&lt;/h4&gt;&lt;p&gt;単純なキー・バリュー形式の設定に適しています。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;apiVersion&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;v1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;kind&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Pod&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;backend-api&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;api-container&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;backend-service:v1.2.0&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;env&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;APP_ENVIRONMENT&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;valueFrom&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;configMapKeyRef&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;app-config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;key&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;APP_ENV&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h4 id="2-ボリュームマウントによる注入"&gt;2. ボリュームマウントによる注入
+&lt;/h4&gt;&lt;p&gt;nginx.confやapplication.yamlなどの複雑な設定ファイルを扱う場合に適しています。ConfigMapの内容がファイルとしてディレクトリ内に展開されます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-server&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:1.25&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumeMounts&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;config-volume&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;mountPath&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;/etc/config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumes&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;config-volume&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;configMap&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;app-config&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="データ永続化の抽象化pvとpvc"&gt;データ永続化の抽象化：PVとPVC
+&lt;/h2&gt;&lt;p&gt;データベースのストレージやログ出力先など、Podのライフサイクルを超えて維持されるべきデータについては、Persistent Volume (PV) と Persistent Volume Claim (PVC) による抽象化レイヤーを構築します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;Persistent Volume (PV)&lt;/b&gt;: クラスター内の物理ストレージ実体。管理者によってプロビジョニングされます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;Persistent Volume Claim (PVC)&lt;/b&gt;: ユーザーによるストレージ要求。必要な容量やアクセスモード（ReadWriteOnceなど）を指定します。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;この分離により、開発者は背後のストレージ基盤（NFS、クラウドのブロックストレージ等）を意識することなく、標準化されたインターフェースで永続ストレージを利用できます。&lt;/p&gt;
+&lt;h2 id="ワークロード管理と自己修復"&gt;ワークロード管理と自己修復
+&lt;/h2&gt;&lt;p&gt;設定とデータが分離されたPodは、コントローラーによって管理されることで真の可用性を獲得します。&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;b&gt;Deployment&lt;/b&gt;: 指定されたレプリカ数を維持し、ローリングアップデートやロールバックを自動化します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ReplicaSet&lt;/b&gt;: Podの生存状態を監視し、異常終了したPodを即座に再作成する自己修復（Self-healing）メカニズムを提供します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;DaemonSet&lt;/b&gt;: ログ収集エージェントやモニタリングツールなど、すべてのノードで一様に実行されるべきPodの配置を保証します。&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;p&gt;実務環境で直面する代表的な課題と解決策を以下に示します。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;ConfigMap更新の反映遅延&lt;/b&gt;: 環境変数として注入された設定は、Podの再起動なしには更新されません。ボリュームマウントの場合、Kubeletの同期サイクル（デフォルト約1分）に従って更新されますが、アプリケーション側でファイルの変更を監視（Watch）するロジックが必要です。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;PVCのBinding失敗&lt;/b&gt;: PVCがPending状態から遷移しない場合、要求されたaccessModesやstorageClassNameが既存のPVまたはStorageClassと一致しているか確認してください。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;権限エラー&lt;/b&gt;: ボリュームマウントされたディレクトリに対して、コンテナ内の非ルートユーザーが書き込み権限を持たない場合があります。securityContextのfsGroupを設定することで解決可能です。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="動作確認の例"&gt;動作確認の例
+&lt;/h2&gt;&lt;p&gt;デプロイ後の整合性を確認するための標準的な検証コマンドです。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# ConfigMapのデータ整合性確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl describe configmap app-config
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# コンテナ内環境変数の注入確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl exec -it backend-api -- env | grep APP_
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;APP_ENVIRONMENT=production
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# ボリュームマウントの状態確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl exec -it web-server -- ls -l /etc/config
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;total 0
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;lrwxrwxrwx 1 root root 14 Jul 15 10:00 APP_ENV -&amp;gt; ..data/APP_ENV
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# PVCのバインド状態確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;$ kubectl get pvc
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME STATUS VOLUME CAPACITY ACCESS MODES STORAGECLASS AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;data-claim Bound pvc-550e8400-e29b-41d4-a716-446655440000 10Gi RWO standard 5m
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://kubernetes.io/docs/concepts/storage/persistent-volumes/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/k8s-statefulset-architecture-storage/" &gt;StatefulSet で Pod 名は同じなのにデータが違う場合&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>Terraform init で S3 バックエンドに変数を使えないとき</title><link>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</link><pubDate>Mon, 13 Jul 2026 10:13:55 +0900</pubDate><guid>https://klifehack.com/p/terraform-s3-backend-gha-optimization/</guid><description>&lt;p&gt;&lt;code&gt;terraform init&lt;/code&gt; が &lt;code&gt;Variables not allowed&lt;/code&gt; で止まり、エラーが &lt;code&gt;backend &amp;quot;s3&amp;quot;&lt;/code&gt; 内の &lt;code&gt;var.bucket&lt;/code&gt; を指していれば、先にバックエンドの入力方法を確認します。&lt;code&gt;-var-file&lt;/code&gt; は通常の入力変数用で、バックエンドの設定を渡す場所ではありません。&lt;/p&gt;
+&lt;h2 id="どのファイルに何を書くか"&gt;どのファイルに何を書くか
+&lt;/h2&gt;&lt;p&gt;新規の検証専用ディレクトリを使います。最初のファイルにバックエンドの種類だけを書き、次のファイルには属性を直接書きます。既存の本番環境では試しません。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# backend.tf
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#66d9ef"&gt;terraform&lt;/span&gt; {
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#66d9ef"&gt;backend&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;s3&amp;#34;&lt;/span&gt; {}
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;}
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-hcl" data-lang="hcl"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#75715e"&gt;# lab.s3.tfbackend
+&lt;/span&gt;&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;bucket &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;replace-with-your-lab-bucket&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;key &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;sandbox/service-a/terraform.tfstate&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;region &lt;span style="color:#f92672"&gt;=&lt;/span&gt; &lt;span style="color:#e6db74"&gt;&amp;#34;ap-northeast-2&amp;#34;&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;検証用に所有しているバケットの名前、未使用のキー、実際のリージョンに置き換えます。認証は許可された環境の仕組みから与え、鍵をファイルにもコマンド引数にも入れません。&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;terraform init -backend-config=lab.s3.tfbackend&lt;/code&gt; を実行すると、初期化時に2つを組み合わせます。バックエンド用のファイルにもう一度 &lt;code&gt;terraform { ... }&lt;/code&gt; を書く必要はありません。&lt;/p&gt;
+&lt;h2 id="次に出たメッセージを区別する"&gt;次に出たメッセージを区別する
+&lt;/h2&gt;&lt;table&gt;
+ &lt;thead&gt;
+ &lt;tr&gt;
+ &lt;th&gt;表示&lt;/th&gt;
+ &lt;th&gt;確認先&lt;/th&gt;
+ &lt;/tr&gt;
+ &lt;/thead&gt;
+ &lt;tbody&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;Variables not allowed&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;他の &lt;code&gt;.tf&lt;/code&gt; に残る参照式、実行ディレクトリ&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;&lt;code&gt;AccessDenied&lt;/code&gt;&lt;/td&gt;
+ &lt;td&gt;実行主体とバケット、キーへの権限&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;tr&gt;
+ &lt;td&gt;バックエンドの変更や移行の確認&lt;/td&gt;
+ &lt;td&gt;以前の作業ディレクトリや既存 state を使っていないか&lt;/td&gt;
+ &lt;/tr&gt;
+ &lt;/tbody&gt;
+&lt;/table&gt;
+&lt;p&gt;最後のケースではその場で移行を選択せず、元の保存先と意図した保存先を所有者と確認します。初期化に成功しても state の内容が意図どおりとは限りません。&lt;code&gt;.terraform&lt;/code&gt; と保存した plan はバックエンド情報を含み得るので、共有ログに添付しません。&lt;/p&gt;
+&lt;h2 id="参考資料と次の手順"&gt;参考資料と次の手順
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend#partial-configuration" target="_blank" rel="noopener"
+ &gt;Terraform · Partial configuration&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://developer.hashicorp.com/terraform/language/backend/s3" target="_blank" rel="noopener"
+ &gt;Terraform · S3&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/github-actions-ci-pipeline-diagnostics-merge-resolution/" &gt;マージ後に GitHub Actions のテストが消えたら&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item><item><title>StatefulSet で Pod 名は同じなのにデータが違う場合</title><link>https://klifehack.com/p/k8s-statefulset-architecture-storage/</link><pubDate>Tue, 23 Jun 2026 10:11:29 +0900</pubDate><guid>https://klifehack.com/p/k8s-statefulset-architecture-storage/</guid><description>&lt;p&gt;再作成された Pod の番号、PVC の名前、対応する PV を照合します。Pod 名が同じでも、意図したボリュームが同じ場所にマウントされているかは別途確認します。&lt;/p&gt;
+&lt;h2 id="1-statefulsetとdeploymentの構造的相違"&gt;1. StatefulSetとDeploymentの構造的相違
+&lt;/h2&gt;&lt;p&gt;StatefulSetは、ポッドの「順序性」と「一意性」を保証するために設計されています。Deploymentとの主な違いは以下の通りです。&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;b&gt;識別子&lt;/b&gt;: Deploymentはランダムなサフィックスを付与しますが、StatefulSetは &lt;code&gt;mysql-0&lt;/code&gt;, &lt;code&gt;mysql-1&lt;/code&gt; のように固定の序数インデックスを付与します。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;ストレージ&lt;/b&gt;: Deploymentは全レプリカで同一のボリュームを共有（またはボリュームなし）しますが、StatefulSetは各ポッドに専用のPVC（PersistentVolumeClaim）を1対1で割り当てます。&lt;/li&gt;
+&lt;li&gt;&lt;b&gt;デプロイ順序&lt;/b&gt;: Deploymentは並列で作成・削除されますが、StatefulSetはインデックス0から順次作成され、削除時は逆順（OrderedReady）で実行されます。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="2-headless-serviceによるネットワーク識別子の固定"&gt;2. Headless Serviceによるネットワーク識別子の固定
+&lt;/h2&gt;&lt;p&gt;StatefulSetのポッドが固定のFQDN（Fully Qualified Domain Name）を持つためには、Headless Serviceとの連携が不可欠です。&lt;code&gt;clusterIP: None&lt;/code&gt; を設定することで、Serviceは仮想IPを持たず、DNSクエリに対して個々のポッドのIPアドレスを直接返します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;apiVersion&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;v1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;kind&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;Service&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;sfs-service01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;selector&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-sfs01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;type&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;ClusterIP&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;clusterIP&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;None&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;ports&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;protocol&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;TCP&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;port&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;80&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;p&gt;この設定により、各ポッドは &lt;code&gt;[Pod Name].[Service Name].[Namespace].svc.cluster.local&lt;/code&gt; という形式で相互に通信可能となります。これは、クラスタ内でのリーダー選定やデータ同期において、特定のノードを明示的に指定する必要がある分散データベースにおいて極めて重要です。&lt;/p&gt;
+&lt;h2 id="3-statefulsetの実装とポッドのライフサイクル"&gt;3. StatefulSetの実装とポッドのライフサイクル
+&lt;/h2&gt;&lt;p&gt;以下は、Nginxイメージを使用したStatefulSetの基本構成です。&lt;code&gt;serviceName&lt;/code&gt; フィールドによって、前述のHeadless Serviceと明示的に紐付けられます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;apiVersion&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;apps/v1&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;kind&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;StatefulSet&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;sfs-test01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;&lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;replicas&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;3&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;selector&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;matchLabels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-sfs01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;serviceName&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;sfs-service01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;template&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;labels&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;app.kubernetes.io/name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;web-sfs01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;containers&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;image&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;nginx:latest&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="4-volumeclaimtemplatesによる動的プロビジョニング"&gt;4. VolumeClaimTemplatesによる動的プロビジョニング
+&lt;/h2&gt;&lt;p&gt;StatefulSetの最も強力な機能の一つは、&lt;code&gt;volumeClaimTemplates&lt;/code&gt; です。これにより、ポッドごとに独立したストレージが自動的にプロビジョニングされます。ポッドが削除されてもPVCは保持されるため、再起動後のポッドは以前と同じデータボリュームに再マウントされます。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-yaml" data-lang="yaml"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;volumeClaimTemplates&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; - &lt;span style="color:#f92672"&gt;metadata&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;name&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;sfs-vol01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;spec&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;accessModes&lt;/span&gt;: [ &lt;span style="color:#e6db74"&gt;&amp;#34;ReadWriteOnce&amp;#34;&lt;/span&gt; ]
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;storageClassName&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;pv-sfs-test01&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;resources&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;requests&lt;/span&gt;:
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt; &lt;span style="color:#f92672"&gt;storage&lt;/span&gt;: &lt;span style="color:#ae81ff"&gt;5Mi&lt;/span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="問題の切り分け"&gt;問題の切り分け
+&lt;/h2&gt;&lt;p&gt;StatefulSetの運用において最も頻繁に遭遇する問題は、スケーリング時の &lt;b&gt;PVCのPending状態&lt;/b&gt; です。手動でPersistentVolume（PV）を管理している環境において、&lt;code&gt;replicas&lt;/code&gt; を増やした際、対応する &lt;code&gt;storageClassName&lt;/code&gt; を持つ利用可能なPVが不足していると、新しいポッドは &lt;code&gt;Pending&lt;/code&gt; のまま起動しません。&lt;/p&gt;
+&lt;p&gt;また、StatefulSetを削除してもPVCは自動削除されないため、ディスク容量の枯渇を招く可能性があります。不要になったデータは、StatefulSetの削除後に手動で &lt;code&gt;kubectl delete pvc&lt;/code&gt; を実行してクリーンアップする必要があります。&lt;/p&gt;
+&lt;h2 id="動作確認の例"&gt;動作確認の例
+&lt;/h2&gt;&lt;p&gt;デプロイ後のリソース状態およびネットワーク疎通の確認ログを以下に示します。&lt;/p&gt;
+&lt;div class="highlight"&gt;&lt;pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none;"&gt;&lt;code class="language-text" data-lang="text"&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# リソースの起動確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;% kubectl get pod -o wide
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME READY STATUS RESTARTS AGE IP NODE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sfs-test01-0 1/1 Running 0 80s 10.244.2.9 worker-node-01
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sfs-test01-1 1/1 Running 0 80s 10.244.1.17 worker-node-02
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sfs-test01-2 1/1 Running 0 79s 10.244.1.18 worker-node-02
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# Headless Serviceの確認
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;% kubectl get svc sfs-service01
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;NAME TYPE CLUSTER-IP EXTERNAL-IP PORT(S) AGE
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;sfs-service01 ClusterIP None &amp;lt;none&amp;gt; 80/TCP 14m
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;# 特定ポッドへの疎通確認 (Pod 1への直接アクセス)
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;% kubectl exec -it nginx-client -- curl -I sfs-test01-1.sfs-service01.default.svc.cluster.local
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;HTTP/1.1 200 OK
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Server: nginx/1.25.x
+&lt;/span&gt;&lt;/span&gt;&lt;span style="display:flex;"&gt;&lt;span&gt;Content-Type: text/html
+&lt;/span&gt;&lt;/span&gt;&lt;/code&gt;&lt;/pre&gt;&lt;/div&gt;&lt;h2 id="関連資料"&gt;関連資料
+&lt;/h2&gt;&lt;ul&gt;
+&lt;li&gt;&lt;a class="link" href="https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/" target="_blank" rel="noopener"
+ &gt;kubernetes.io&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;&lt;a class="link" href="https://klifehack.com/p/k8s-config-persistence-strategy/" &gt;Pod を作り直した後、設定とデータはどこに残るか&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;</description></item></channel></rss>

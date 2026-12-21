@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "接続先の証明書と EC2 上のファイルを照合し、更新と配信のどちらで止まったかを調べます。"
 categories: ["Linux System Admin"]
-tags: ["EC2", "Certbot", "TLS"]
+tags: ["Certbot", "AWS", "TLS"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/ec2/", "/tags/ec2/page/1/"]
 ---
 
 更新処理の成功と、利用者が新しい証明書を受け取ったことは別々に確認できます。まず TLS を終端する場所を図に書き出します。ブラウザと EC2 の間にロードバランサーがあれば、利用者が見る証明書はそちらで管理されているかもしれません。

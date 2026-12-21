@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Keycloak でログインできても Pod のログだけ読めないとき"
 description: "Pod 一覧を見られる人がログを読めない場合、認証のやり直しより先に、要求しているリソースと操作を比較します。"
-tags: ["Kubernetes", "OIDC", "RBAC"]
+tags: ["Kubernetes", "Access-Control", "Authentication"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/oidc/", "/tags/oidc/page/1/", "/tags/rbac/", "/tags/rbac/page/1/"]
 ---
 
 Pod 一覧を見られる人がログを読めない場合、認証のやり直しより先に、要求しているリソースと操作を比較します。

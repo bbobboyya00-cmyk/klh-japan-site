@@ -7,8 +7,9 @@ categories: ["DevOps Logistics"]
 author: "K-Life Hack"
 title: "Why a container still sees an old environment variable after a Secret update"
 description: "Compare the Secret change time with container startup. First determine whether the application receives a variable or reads a mounted file."
-tags: ["Kubernetes", "Secret"]
+tags: ["Kubernetes", "Access-Control", "Configuration"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/secret/", "/tags/secret/page/1/"]
 ---
 
 Compare the Secret change time with container startup. First determine whether the application receives a variable or reads a mounted file.

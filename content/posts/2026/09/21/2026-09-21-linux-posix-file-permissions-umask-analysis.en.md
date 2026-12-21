@@ -7,8 +7,9 @@ draft: false
 image: ""
 description: "Compare four masks for files and directories and see where arithmetic subtraction gives the wrong answer."
 categories: ["Linux System Admin"]
-tags: ["Linux", "umask", "permissions"]
+tags: ["Linux", "Permissions"]
 author: "K-Life Hack"
+aliases: ["/tags/umask/", "/tags/umask/page/1/"]
 ---
 
 Subtracting 0033 from 0666 gives 0633. In the test below the file has mode 0644. A creation mask clears specific bits in the requested mode, so a bit that was never requested cannot be taken away twice.

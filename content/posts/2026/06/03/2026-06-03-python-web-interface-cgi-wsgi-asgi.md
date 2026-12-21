@@ -7,8 +7,9 @@ categories: ["Backend Architecture"]
 author: "K-Life Hack"
 title: "Python の WSGI と ASGI を接続の寿命から比べる"
 description: "短い HTTP 応答と長時間続く双方向の接続を一つずつ想定します。必要なプロトコルと、処理が待ち時間に何を占有するかで実行方式を比較します。"
-tags: ["python", "wsgi", "asgi"]
+tags: ["Python", "HTTP", "Streaming"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/wsgi/", "/tags/wsgi/page/1/", "/tags/asgi/", "/tags/asgi/page/1/"]
 ---
 
 短い HTTP 応答と長時間続く双方向の接続を一つずつ想定します。必要なプロトコルと、処理が待ち時間に何を占有するかで実行方式を比較します。

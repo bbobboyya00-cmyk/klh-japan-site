@@ -6,9 +6,10 @@ draft: false
 image: ""
 description: "Compare the certificate served to clients with the file on EC2 to separate renewal from deployment."
 categories: ["Linux System Admin"]
-tags: ["EC2", "Certbot", "TLS"]
+tags: ["Certbot", "AWS", "TLS"]
 author: "K-Life Hack"
 lastmod: 2026-12-19T17:55:00+09:00
+aliases: ["/tags/ec2/", "/tags/ec2/page/1/"]
 ---
 
 Start by locating TLS termination. A load balancer in front of EC2 may serve its own certificate. A successful renewal on the instance alone cannot tell you what a visitor received.

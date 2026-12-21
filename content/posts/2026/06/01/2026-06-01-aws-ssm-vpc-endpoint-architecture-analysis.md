@@ -7,8 +7,9 @@ categories: ["Linux System Admin"]
 author: "K-Life Hack"
 title: "プライベートサブネットの EC2 が SSM でオフラインになる場合"
 description: "対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。"
-tags: ["aws-ssm", "vpc-endpoint", "privatelink"]
+tags: ["AWS", "Networking", "Access-Control"]
 lastmod: 2026-12-19T18:15:00+09:00
+aliases: ["/tags/aws-ssm/", "/tags/aws-ssm/page/1/", "/tags/vpc-endpoint/", "/tags/vpc-endpoint/page/1/", "/tags/privatelink/", "/tags/privatelink/page/1/"]
 ---
 
 対象リージョンのサービス名、プライベート DNS の応答、エンドポイントへの通信、インスタンスの権限を別々に確認します。DNS が解決できても認証の成功は保証されません。
